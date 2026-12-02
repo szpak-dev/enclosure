@@ -28,15 +28,21 @@ class ArchitectureContractComparator:
             sorted(
                 (
                     *bindings.findings,
-                    *self.signatures.compare(manifest, bindings, observation),
-                    *self.observation_coverage.evaluate(manifest, observation),
+                    *self.signatures.compare(manifest, bindings),
+                    *self.observation_coverage.evaluate(manifest, bindings, observation),
                     *self.contract_coverage.compare(manifest, observation),
                 ),
                 key=lambda finding: finding.model_dump_json(),
             )
         )
         unverified_count = sum(
-            finding.root.kind in (ArchitectureFindingKind.UNVERIFIED, ArchitectureFindingKind.UNSUPPORTED_TYPE)
+            finding.root.kind
+            in (
+                ArchitectureFindingKind.UNVERIFIED,
+                ArchitectureFindingKind.UNSUPPORTED_TYPE,
+                ArchitectureFindingKind.UNVERIFIED_INVENTORY,
+                ArchitectureFindingKind.UNSUPPORTED_PARAMETER,
+            )
             for finding in findings
         )
         failed_count = len(findings) - unverified_count
@@ -48,7 +54,7 @@ class ArchitectureContractComparator:
             else ArchitectureComparisonConclusion.CONFORMS
         )
         comparison = ArchitectureComparison(
-            schema_version=4,
+            schema_version=5,
             contract_digest=manifest.digest,
             source_digest=observation.source_digest,
             conclusion=conclusion,

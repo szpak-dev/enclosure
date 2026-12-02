@@ -7,8 +7,6 @@ from django import setup
 from django.db import connections
 from wireup import SyncContainer
 
-from ..model import HealthWorkerReady
-
 
 @dataclass(frozen=True)
 class HealthWorkerProcess:
@@ -20,6 +18,7 @@ class HealthWorkerProcess:
         from enclosure.autowiring import application
 
         from ..evaluation import HealthWorkerEvaluationService
+        from ..model import HealthWorkerReady
         from .session import HealthWorkerSession
 
         connections.close_all()

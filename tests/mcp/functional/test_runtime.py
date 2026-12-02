@@ -748,16 +748,16 @@ class PublicMcpClient:
             ):
                 page = await session.call_tool(follow_up["operation_id"], follow_up["arguments"])
                 findings[page.structured_content["data"]["kind"]] = page
-            attestation_follow_up = next(
+            architecture_follow_up = next(
                 follow_up
                 for follow_up in result.structured_content["follow_ups"]
-                if follow_up["operation_id"] == "read_project_health_attestation"
+                if follow_up["operation_id"] == "read_architecture_health_findings"
             )
-            attestation = await session.call_tool(
-                attestation_follow_up["operation_id"],
-                attestation_follow_up["arguments"],
+            architecture_findings = await session.call_tool(
+                architecture_follow_up["operation_id"],
+                architecture_follow_up["arguments"],
             )
-            return rest_response, result, findings, attestation
+            return rest_response, result, findings, architecture_findings
 
     async def advisory_project_health(self, root: Path) -> tuple[httpx2.Response, CallToolResult]:
         async with self.session() as (session, http_client):
@@ -858,16 +858,16 @@ class PublicMcpClient:
             ):
                 page = await session.call_tool(follow_up["operation_id"], follow_up["arguments"])
                 findings[page.structured_content["data"]["kind"]] = page
-            attestation_follow_up = next(
+            architecture_follow_up = next(
                 follow_up
                 for follow_up in result.structured_content["follow_ups"]
-                if follow_up["operation_id"] == "read_project_health_attestation"
+                if follow_up["operation_id"] == "read_architecture_health_findings"
             )
-            attestation = await session.call_tool(
-                attestation_follow_up["operation_id"],
-                attestation_follow_up["arguments"],
+            architecture_findings = await session.call_tool(
+                architecture_follow_up["operation_id"],
+                architecture_follow_up["arguments"],
             )
-            return rest_response, result, findings, attestation
+            return rest_response, result, findings, architecture_findings
 
     async def project_insights(
         self,
@@ -1025,27 +1025,12 @@ class PublicMcpClient:
             diagram.raise_for_status()
             return cast(dict[str, object], diagram.json())
 
-        identity = "src/example/service.py::class:src/example/service.ExampleService"
         tree = await create_diagram(
             "Example structure",
             "treeView-beta",
             [
-                {"operation": "add_directory", "arguments": {"id": "source", "label": "src"}},
-                {"operation": "add_directory", "arguments": {"id": "example", "label": "example"}},
                 {"operation": "add_file", "arguments": {"id": "service", "label": "service.py"}},
                 {"operation": "add_file", "arguments": {"id": "models", "label": "models.py"}},
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "source-example", "parent_id": "source", "child_id": "example"},
-                },
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "example-service", "parent_id": "example", "child_id": "service"},
-                },
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "example-models", "parent_id": "example", "child_id": "models"},
-                },
             ],
         )
         uml = await create_diagram(
@@ -1055,64 +1040,27 @@ class PublicMcpClient:
                 {
                     "operation": "add_class",
                     "arguments": {
-                        "id": identity,
+                        "id": "service",
                         "label": "ExampleService",
                         "attributes": [
-                            {
-                                "name": "value",
-                                "type": {"name": "String"},
-                                "visibility": "public",
-                                "static": False,
-                            }
+                            {"name": "value", "type": {"name": "str"}, "visibility": "public", "static": False}
                         ],
                         "methods": [
                             {
                                 "name": "execute",
-                                "parameters": [{"name": "request", "type": {"name": "String"}}],
-                                "return_type": {"name": "String"},
+                                "parameters": [{"name": "request", "type": {"name": "str"}}],
+                                "return_type": {"name": "str"},
                                 "visibility": "public",
                                 "modifier": "instance",
                             }
                         ],
                     },
-                }
-            ],
-        )
-        entity = await create_diagram(
-            "Example entity",
-            "erDiagram",
-            [
-                {"operation": "add_entity", "arguments": {"id": "example-record", "label": "EXAMPLE_RECORD"}},
-                {
-                    "operation": "add_attribute",
-                    "arguments": {
-                        "id": "example-record-id",
-                        "label": "id",
-                        "data_type": "string",
-                        "entity_id": "example-record",
-                        "keys": ["PK"],
-                    },
-                },
-                {
-                    "operation": "add_attribute",
-                    "arguments": {
-                        "id": "example-record-name",
-                        "label": "name",
-                        "data_type": "string",
-                        "entity_id": "example-record",
-                    },
                 },
             ],
         )
         diagrams = [
-            {"diagram_id": tree["id"], "expected_revision": tree["revision"], "role": "tree", "scope": "complete"},
-            {"diagram_id": uml["id"], "expected_revision": uml["revision"], "role": "uml", "scope": "focused"},
-            {
-                "diagram_id": entity["id"],
-                "expected_revision": entity["revision"],
-                "role": "entity",
-                "scope": "complete",
-            },
+            {"diagram_id": tree["id"], "expected_revision": tree["revision"], "kind": "treeView-beta"},
+            {"diagram_id": uml["id"], "expected_revision": uml["revision"], "kind": "classDiagram"},
         ]
         publication = await http_client.post(
             f"/api/projects/{project_id}/architecture-contract-publications",
@@ -1124,6 +1072,14 @@ class PublicMcpClient:
                         "source_root": "src/example",
                         "coverage": "declared",
                         "diagrams": diagrams,
+                        "placements": [
+                            {
+                                "class_diagram_id": uml["id"],
+                                "class_element_id": "service",
+                                "tree_diagram_id": tree["id"],
+                                "file_element_id": "service",
+                            }
+                        ],
                         "exclusions": [],
                     }
                 ]
@@ -1336,7 +1292,7 @@ def test_lists_the_siren_catalogue() -> None:
     assert "create_operating_contract" in tools
     assert "get_project_operating_contract_binding" in tools
     assert "read_project_architecture_configuration_content" in tools
-    assert "read_project_health_attestation" in tools
+    assert "read_architecture_health_findings" in tools
     assert "read_project_health_findings" in tools
     assert "read_project_insight_content" in tools
     assert "read_project_insight_page" in tools
@@ -1345,7 +1301,7 @@ def test_lists_the_siren_catalogue() -> None:
     assert tools["get_workspace_context"].input_schema["required"] == ["root", "task"]
     assert tools["find_project_by_root"].input_schema["required"] == ["root"]
     assert tools["check_project_health"].input_schema["required"] == ["project_id", "workspace_id"]
-    assert tools["read_project_health_attestation"].input_schema["required"] == [
+    assert tools["read_architecture_health_findings"].input_schema["required"] == [
         "expected_revision",
         "project_id",
         "workspace_id",
@@ -1487,7 +1443,7 @@ def test_presents_gating_health_failures_with_exact_follow_ups(tmp_path: Path) -
         (Path(__file__).parents[2] / "fixtures/source/example_application.py").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
-    rest_response, result, findings, attestation = asyncio.run(
+    rest_response, result, findings, architecture_findings = asyncio.run(
         PublicMcpClient(ConfiguredApplication()).project_health(
             tmp_path,
             EXAMPLE_UNHEALTHY_SHAPE_YAML,
@@ -1501,8 +1457,8 @@ def test_presents_gating_health_failures_with_exact_follow_ups(tmp_path: Path) -
     assert result.structured_content["data"]["failure_count"] > 0
     assert "targets" not in result.structured_content["data"]
     assert "next_actions" not in result.structured_content["data"]
-    assert "attestation" not in result.structured_content["data"]
-    assert result.structured_content["data"]["attestation_digest"] == rest_response.json()["attestation"]["digest"]
+    assert "comparison" not in result.structured_content["data"]
+    assert result.structured_content["data"]["comparison_digest"] == rest_response.json()["comparison"]["digest"]
     assert "failures" not in result.structured_content["data"]
     failure_page = findings["failure"]
     assert failure_page.structured_content["data"]["items"] == rest_response.json()["failures"]
@@ -1518,8 +1474,9 @@ def test_presents_gating_health_failures_with_exact_follow_ups(tmp_path: Path) -
     assert finding["symbol_name"] == ""
     assert finding["actual"] == 1
     assert finding["limit"] == 0
-    rest_attestation = rest_response.json()["attestation"]
-    assert {key: attestation.structured_content["data"][key] for key in rest_attestation} == rest_attestation
+    assert architecture_findings.is_error is False
+    assert architecture_findings.structured_content["data"]["items"] == rest_response.json()["comparison"]["findings"]
+    assert architecture_findings.structured_content["data"]["revision"] == rest_response.json()["revision"]
     assert "## Next actions" not in result.content[0].text
     assert "Use the typed follow-ups" in result.content[0].text
     assert len(result.content[0].text.encode("utf-8")) <= 16_384
@@ -1535,7 +1492,7 @@ def test_presents_guidance_health_rules_through_public_mcp(tmp_path: Path) -> No
         encoding="utf-8",
     )
 
-    rest_response, result, findings, attestation = asyncio.run(
+    rest_response, result, findings, architecture_findings = asyncio.run(
         PublicMcpClient(ConfiguredApplication()).oversized_guidance_health(tmp_path)
     )
 
@@ -1546,8 +1503,9 @@ def test_presents_guidance_health_rules_through_public_mcp(tmp_path: Path) -> No
     assert result.structured_content["data"]["failure_count"] == 1
     assert "next_actions" not in result.structured_content["data"]
     assert findings["failure"].structured_content["data"]["items"][0]["rule"] == "guidance-oversized"
-    rest_attestation = rest_response.json()["attestation"]
-    assert {key: attestation.structured_content["data"][key] for key in rest_attestation} == rest_attestation
+    assert architecture_findings.is_error is False
+    assert architecture_findings.structured_content["data"]["items"] == rest_response.json()["comparison"]["findings"]
+    assert architecture_findings.structured_content["data"]["revision"] == rest_response.json()["revision"]
 
 
 @pytest.mark.django_db(transaction=True)
@@ -1640,7 +1598,7 @@ def test_presents_healthy_project_health_concisely(tmp_path: Path) -> None:
         (Path(__file__).parents[2] / "fixtures/source/example_application.py").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
-    rest_response, result, findings, attestation = asyncio.run(
+    rest_response, result, findings, architecture_findings = asyncio.run(
         PublicMcpClient(ConfiguredApplication()).project_health(
             tmp_path,
             EXAMPLE_HEALTHY_SHAPE_YAML,
@@ -1653,8 +1611,8 @@ def test_presents_healthy_project_health_concisely(tmp_path: Path) -> None:
     assert result.structured_content["data"]["outcome"] == "healthy"
     assert result.structured_content["data"]["failure_count"] == 0
     assert result.structured_content["data"]["advisory_count"] == 0
-    assert result.structured_content["data"]["attestation_digest"] == rest_response.json()["attestation"]["digest"]
-    assert "attestation" not in result.structured_content["data"]
+    assert result.structured_content["data"]["comparison_digest"] == rest_response.json()["comparison"]["digest"]
+    assert "comparison" not in result.structured_content["data"]
     assert "targets" not in result.structured_content["data"]
     assert "next_actions" not in result.structured_content["data"]
     failure_page = findings["failure"]
@@ -1667,8 +1625,9 @@ def test_presents_healthy_project_health_concisely(tmp_path: Path) -> None:
     assert failure_page.structured_content["data"]["total"] == 0
     assert failure_page.structured_content["data"]["items"] == []
     assert findings["advisory"].structured_content["data"]["items"] == []
-    rest_attestation = rest_response.json()["attestation"]
-    assert {key: attestation.structured_content["data"][key] for key in rest_attestation} == rest_attestation
+    assert architecture_findings.is_error is False
+    assert architecture_findings.structured_content["data"]["items"] == rest_response.json()["comparison"]["findings"]
+    assert architecture_findings.structured_content["data"]["revision"] == rest_response.json()["revision"]
     assert "Status: **healthy**" in result.content[0].text
     assert len(result.content[0].text.encode("utf-8")) <= 16_384
     assert len(json.dumps(result.structured_content).encode("utf-8")) <= 8_192

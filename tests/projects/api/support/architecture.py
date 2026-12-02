@@ -2,7 +2,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from django.test import Client
-from modwire.application import ModwireApplication, ScanPolicy
 
 from .projects import discover, python_project, registration
 
@@ -54,7 +53,6 @@ class ArchitectureContractFixture:
         self,
         tree: dict[str, object],
         uml: dict[str, object],
-        entity: dict[str, object],
         coverage: str = "closed",
     ) -> dict[str, object]:
         return {
@@ -65,117 +63,82 @@ class ArchitectureContractFixture:
                     "source_root": "src/example",
                     "coverage": coverage,
                     "diagrams": [
+                        {"diagram_id": tree["id"], "expected_revision": tree["revision"], "kind": "treeView-beta"},
+                        {"diagram_id": uml["id"], "expected_revision": uml["revision"], "kind": "classDiagram"},
+                    ],
+                    "placements": [
                         {
-                            "diagram_id": tree["id"],
-                            "expected_revision": tree["revision"],
-                            "role": "tree",
-                            "scope": "complete",
+                            "class_diagram_id": uml["id"],
+                            "class_element_id": "service",
+                            "tree_diagram_id": tree["id"],
+                            "file_element_id": "service",
                         },
                         {
-                            "diagram_id": uml["id"],
-                            "expected_revision": uml["revision"],
-                            "role": "uml",
-                            "scope": "focused",
-                        },
-                        {
-                            "diagram_id": entity["id"],
-                            "expected_revision": entity["revision"],
-                            "role": "entity",
-                            "scope": "complete",
+                            "class_diagram_id": uml["id"],
+                            "class_element_id": "record",
+                            "tree_diagram_id": tree["id"],
+                            "file_element_id": "models",
                         },
                     ],
-                    "exclusions": [{"path": "src/example/generated", "reason": "Generated source."}],
+                    "exclusions": [{"path": "generated", "reason": "Generated source."}],
                 }
             ]
         }
 
-    def publish_example_architecture(
+    def example_diagrams(
         self,
-        entity_attributes: tuple[dict[str, object], ...] = (),
-        coverage: str = "declared",
         value_type: dict[str, object] | None = None,
-    ) -> dict[str, object]:
-        identity = "src/example/service.py::class:src/example/service.ExampleService"
+    ) -> tuple[dict[str, object], dict[str, object]]:
         tree = self.create_diagram_batch(
             "Example structure",
             "treeView-beta",
             [
-                {"operation": "add_directory", "arguments": {"id": "source", "label": "src"}},
-                {"operation": "add_directory", "arguments": {"id": "example", "label": "example"}},
                 {"operation": "add_file", "arguments": {"id": "service", "label": "service.py"}},
                 {"operation": "add_file", "arguments": {"id": "models", "label": "models.py"}},
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "source-example", "parent_id": "source", "child_id": "example"},
-                },
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "example-service", "parent_id": "example", "child_id": "service"},
-                },
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "example-models", "parent_id": "example", "child_id": "models"},
-                },
             ],
         )
-        uml = self.create_diagram(
+        uml = self.create_diagram_batch(
             "Example services",
             "classDiagram",
-            "add_class",
-            {
-                "id": identity,
-                "label": "ExampleService",
-                "attributes": [
-                    {
-                        "name": "value",
-                        "type": value_type or {"name": "String"},
-                        "visibility": "public",
-                        "static": False,
-                    }
-                ],
-                "methods": [
-                    {
-                        "name": "execute",
-                        "parameters": [{"name": "request", "type": {"name": "String"}}],
-                        "return_type": {"name": "String"},
-                        "visibility": "public",
-                        "modifier": "instance",
-                    }
-                ],
-            },
-        )
-        entity_id = "example-record"
-        entity_commands: list[dict[str, object]] = [
-            {"operation": "add_entity", "arguments": {"id": entity_id, "label": "EXAMPLE_RECORD"}},
-            {
-                "operation": "add_attribute",
-                "arguments": {
-                    "id": "example-record-id",
-                    "label": "id",
-                    "data_type": "string",
-                    "entity_id": entity_id,
-                    "keys": ["PK"],
+            [
+                {
+                    "operation": "add_class",
+                    "arguments": {
+                        "id": "service",
+                        "label": "ExampleService",
+                        "attributes": [
+                            {
+                                "name": "value",
+                                "type": value_type or {"name": "str"},
+                                "visibility": "public",
+                                "static": False,
+                            }
+                        ],
+                        "methods": [
+                            {
+                                "name": "execute",
+                                "parameters": [{"name": "request", "type": {"name": "str"}}],
+                                "return_type": {"name": "str"},
+                                "visibility": "public",
+                                "modifier": "instance",
+                            }
+                        ],
+                    },
                 },
-            },
-            {
-                "operation": "add_attribute",
-                "arguments": {
-                    "id": "example-record-name",
-                    "label": "name",
-                    "data_type": "string",
-                    "entity_id": entity_id,
-                },
-            },
-        ]
-        entity_commands.extend(entity_attributes)
-        entity = self.create_diagram_batch(
-            "Example entities",
-            "erDiagram",
-            entity_commands,
+                {"operation": "add_class", "arguments": {"id": "record", "label": "ExampleRecord"}},
+            ],
         )
+        return tree, uml
+
+    def publish_example_architecture(
+        self,
+        coverage: str = "declared",
+        value_type: dict[str, object] | None = None,
+    ) -> dict[str, object]:
+        tree, uml = self.example_diagrams(value_type)
         response = self.client.post(
             f"/api/projects/{self.project_id}/architecture-contract-publications",
-            data=self.publication_body(tree, uml, entity, coverage),
+            data=self.publication_body(tree, uml, coverage),
             content_type="application/json",
         )
         assert response.status_code == 201, response.json()
@@ -232,14 +195,13 @@ def create_architecture_contract_fixture(
 
 def architecture_project_source(
     root: Path,
-    name_field: str = "models.CharField(max_length=120)",
     request_annotation: str = "str",
     value_annotation: str = "str",
     duplicate_service_name: bool = False,
     include_execute: bool = True,
 ) -> None:
     source = root / "src" / "example" / "service.py"
-    source.parent.mkdir(parents=True)
+    source.parent.mkdir(parents=True, exist_ok=True)
     execute = (
         (Path(__file__).parents[3] / "fixtures/source/execute.py.template")
         .read_text(encoding="utf-8")
@@ -256,9 +218,7 @@ def architecture_project_source(
     )
     model = root / "src" / "example" / "models.py"
     model.write_text(
-        (Path(__file__).parents[3] / "fixtures/source/record_model.py.template")
-        .read_text(encoding="utf-8")
-        .format(name_field=name_field),
+        (Path(__file__).parents[3] / "fixtures/source/record_model.py.template").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
     if duplicate_service_name:
@@ -266,28 +226,6 @@ def architecture_project_source(
             (Path(__file__).parents[3] / "fixtures/source/service_integer_value.py").read_text(encoding="utf-8"),
             encoding="utf-8",
         )
-
-
-def implementation_document(
-    root: Path,
-    name_field: str = "models.CharField(max_length=120)",
-    request_annotation: str = "str",
-    value_annotation: str = "str",
-    duplicate_service_name: bool = False,
-    include_execute: bool = True,
-) -> dict[str, object]:
-    architecture_project_source(
-        root,
-        name_field,
-        request_annotation,
-        value_annotation,
-        duplicate_service_name,
-        include_execute,
-    )
-    application = ModwireApplication.create()
-    code_map = application.generate_map("python", str(root), ScanPolicy(excluded_patterns=("app.py",)))
-    document = application.implementation_manifest(code_map, application.implementation_manifest_formats()[0])
-    return document.model_dump(mode="json")
 
 
 def accept_health_architecture(

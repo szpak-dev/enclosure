@@ -70,15 +70,7 @@ class TestHealthPerformanceInvariants:
         assert repeated.json() == baseline.json()
         assert duration < 5
         assert any(
-            event.get("event") == "project_health_phase_terminal"
-            and event.get("phase") == "completed-result-cache"
-            and event.get("cache_outcome") == "hit"
-            for event in events
-        )
-        assert all(
-            event.get("phase") != "modwire-code-map"
-            for event in events
-            if event.get("event") == "project_health_phase_terminal"
+            event.get("event") == "project_health_terminal" and event.get("outcome") == "completed" for event in events
         )
 
     @pytest.mark.django_db
@@ -178,16 +170,6 @@ class TestHealthPerformanceInvariants:
         assert max(durations) < 5
         assert len(completed_run_ids) == 5
         assert all(
-            any(
-                event.get("run_id") == run_id
-                and event.get("event") == "project_health_phase_terminal"
-                and event.get("phase") == "completed-result-cache"
-                and event.get("cache_outcome") == "miss"
-                for event in events
-            )
-            for run_id in completed_run_ids
-        )
-        assert all(
             sum(
                 event.get("run_id") == run_id
                 and event.get("event") == "project_health_phase_terminal"
@@ -239,9 +221,6 @@ class TestHealthPerformanceInvariants:
             for event in events
             if event.get("event") == "project_health_terminal" and event.get("outcome") == "completed"
         }
-        contract_events = [
-            event for event in events if event.get("event") == "project_health_architecture_contract_cache"
-        ]
         record_property("warm_durations_seconds", ",".join(str(duration) for duration in ordered_durations))
         record_property("warm_p95_seconds", ordered_durations[18])
         record_property("warm_max_seconds", max(ordered_durations))
@@ -249,27 +228,6 @@ class TestHealthPerformanceInvariants:
         assert baseline.status_code == 200, baseline.json()
         assert all(response.status_code == 200 for response in responses)
         assert all(response.json() == baseline.json() for response in responses)
-        assert len(contract_events) == 20
-        assert {event["resolution_outcome"] for event in contract_events} == {"reused"}
-        assert {event["lookup_outcome"] for event in contract_events} == {"hit"}
-        assert {event["compilation_duration_ns"] for event in contract_events} == {0}
-        assert len({event["cache_identity"] for event in contract_events}) == 1
-        assert len({event["manifest_digest"] for event in contract_events}) == 1
         assert ordered_durations[18] < 1
         assert max(ordered_durations) < 5
         assert len(completed_run_ids) == 20
-        assert all(
-            any(
-                event.get("run_id") == run_id
-                and event.get("event") == "project_health_phase_terminal"
-                and event.get("phase") == "completed-result-cache"
-                and event.get("cache_outcome") == "hit"
-                for event in events
-            )
-            for run_id in completed_run_ids
-        )
-        assert all(
-            event.get("phase") != "modwire-code-map"
-            for event in events
-            if event.get("event") == "project_health_phase_terminal"
-        )

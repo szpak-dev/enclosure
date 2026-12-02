@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from modwire.application import CapabilityStatus, FactCapability, SourceSymbolKind
+from modwire.application import CapabilityStatus, FactCapability, InventoryStatus, SourceSymbolKind
 from wireup import injectable
 
 from ...reports.model import ArchitectureCodeMapObservation
@@ -77,7 +77,10 @@ class ArchitectureBindingResolver:
                     )
                 )
                 if len(declarations) == 0:
-                    if {FactCapability.SYMBOLS, FactCapability.DECLARATION_KINDS} <= supported:
+                    if bound_files[file.id].observed_file.inventory.declarations.status in (
+                        InventoryStatus.COMPLETE,
+                        InventoryStatus.NOT_APPLICABLE,
+                    ):
                         findings.append(
                             ArchitectureFindingDocument(
                                 ArchitectureMissingFinding(

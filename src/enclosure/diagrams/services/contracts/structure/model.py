@@ -1,11 +1,13 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ArchitectureTypeReference(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    name: str
-    arguments: tuple["ArchitectureTypeReference", ...]
+    name: str = Field(description="Exact declared name; aliases and spelling variants are not normalized.")
+    arguments: tuple["ArchitectureTypeReference", ...] = Field(
+        description="Ordered recursive generic arguments of the named type."
+    )
 
 
 class FileContract(BaseModel):
@@ -25,9 +27,9 @@ class PropertyContract(BaseModel):
 class ParameterContract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    position: int
-    name: str
-    type: ArchitectureTypeReference
+    position: int = Field(description="Zero-based position in the declared parameter sequence.")
+    name: str = Field(description="Exact declared name; aliases and spelling variants are not normalized.")
+    type: ArchitectureTypeReference = Field(description="Accepted named type and its ordered generic arguments.")
 
 
 class MethodContract(BaseModel):

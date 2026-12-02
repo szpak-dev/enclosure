@@ -2,7 +2,9 @@
 
 Status: **{{ data.outcome }}**
 
-Architecture attestation: `{{ data.attestation.digest }}` ({{ data.attestation.digest_algorithm }})
+Structural conformance: **{{ data.comparison.conclusion }}** — {{ data.comparison.failed_count }} failures, {{ data.comparison.unverified_count }} unverified findings.
+
+Comparison: `{{ data.comparison.digest }}` ({{ data.comparison.digest_algorithm }})
 
 {% if data.outcome == "healthy" %}All {{ data.reports | length }} gating reports passed.{% elif data.outcome == "advisory" %}Gating checks passed with {{ data.advisory_count }} advisory findings.{% else %}{{ data.failure_count }} gating failures require attention.{% endif %}
 
@@ -11,5 +13,5 @@ Architecture attestation: `{{ data.attestation.digest }}` ({{ data.attestation.d
 - {{ report.title }}: {{ report.failure_count }} failures, {{ report.advisory_count }} advisories
 {% endfor %}
 
-Use the typed follow-ups to read the complete attestation, gating failures, or advisories.
+Use the typed follow-ups to read structural findings, other gating failures, or advisories.
 {% include "projects/partials/navigation.md.jinja" %}

@@ -11,19 +11,19 @@ class ArchitectureContractDiagramKind(StrEnum):
 class ArchitectureClassPlacementInput(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    class_diagram_id: str
-    class_element_id: str
-    tree_diagram_id: str
-    file_element_id: str
+    class_diagram_id: str = Field(description="Accepted ClassDiagram containing the placed class.")
+    class_element_id: str = Field(description="Exact class element identifier within the accepted ClassDiagram.")
+    tree_diagram_id: str = Field(description="Accepted TreeView containing the destination file.")
+    file_element_id: str = Field(description="Exact file element identifier within the accepted TreeView.")
 
 
 class ArchitectureClassPlacement(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    class_diagram_id: str
-    class_element_id: str
-    tree_diagram_id: str
-    file_element_id: str
+    class_diagram_id: str = Field(description="Accepted ClassDiagram containing the placed class.")
+    class_element_id: str = Field(description="Exact class element identifier within the accepted ClassDiagram.")
+    tree_diagram_id: str = Field(description="Accepted TreeView containing the destination file.")
+    file_element_id: str = Field(description="Exact file element identifier within the accepted TreeView.")
 
 
 class ArchitectureContractCoverage(StrEnum):
@@ -73,8 +73,8 @@ class ArchitectureContractDiagramContract(BaseModel):
 class ArchitectureContractExclusionContract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    path: str
-    reason: str
+    path: str = Field(description="Normalized relative path of the declared file or coverage exclusion.")
+    reason: str = Field(description="Explicit rationale for excluding the relative path from coverage.")
 
 
 class ArchitectureContractUnitContract(BaseModel):

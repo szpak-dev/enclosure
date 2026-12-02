@@ -748,7 +748,10 @@ class ProjectsController(ControllerBase):
         project_id: Annotated[str, Path(description="Project identifier.")],
         workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
     ):
-        return DjangoRequest.resolve(request, ProjectsService).check_health(project_id, workspace_id)
+        report = DjangoRequest.resolve(request, ProjectsService).check_health(project_id, workspace_id)
+        return schemas.HealthReport.model_validate(
+            {**report.model_dump(exclude={"comparison"}), "comparison": report.comparison}
+        )
 
     @SirenContinuation(
         http_get,
@@ -801,7 +804,7 @@ class ProjectsController(ControllerBase):
         workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
         query: Query[schemas.ReadHealthFindings],
     ):
-        return DjangoRequest.resolve(request, ProjectsService).read_health_findings(
+        page = DjangoRequest.resolve(request, ProjectsService).read_health_findings(
             project_id,
             workspace_id,
             query.kind,
@@ -809,6 +812,7 @@ class ProjectsController(ControllerBase):
             query.offset,
             query.limit,
         )
+        return page.model_dump(mode="json")
 
     @siren_follow_ups(
         http_get,

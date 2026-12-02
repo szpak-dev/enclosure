@@ -179,7 +179,9 @@ class UpdateProject(StrictSchema):
 class ArchitectureContractDiagramInput(StrictSchema):
     diagram_id: str = Field(description="Diagram identifier selected for the contract unit.", min_length=1)
     expected_revision: int = Field(description="Exact diagram revision accepted for publication.", ge=1)
-    kind: Literal["treeView-beta", "classDiagram"]
+    kind: Literal["treeView-beta", "classDiagram"] = Field(
+        description="Structural kind required for the selected diagram."
+    )
 
 
 class ArchitectureContractExclusionInput(StrictSchema):
@@ -213,7 +215,9 @@ class PublishArchitectureContract(StrictSchema):
 class ArchitectureContractDiagram(StrictSchema):
     diagram_id: str = Field(description="Source diagram identifier retained as provenance.")
     diagram_revision: int = Field(description="Exact accepted source diagram revision.", ge=1)
-    kind: Literal["treeView-beta", "classDiagram"]
+    kind: Literal["treeView-beta", "classDiagram"] = Field(
+        description="Structural kind of the accepted diagram snapshot."
+    )
     snapshot_version: int = Field(description="Public Mermaiden snapshot contract version.", ge=1)
     registry_fingerprint: str = Field(description="Public Mermaiden registry fingerprint.")
     snapshot_digest: str = Field(description="SHA-256 digest of the canonical accepted snapshot.")
@@ -535,9 +539,11 @@ class ReadHealthFindings(StrictSchema):
 
 
 class ReadArchitectureHealthFindings(StrictSchema):
-    expected_revision: str
-    offset: int = Field(default=0, ge=0)
-    limit: int = Field(default=50, ge=1, le=200)
+    expected_revision: str = Field(description="Exact health report revision on which the page request is based.")
+    offset: int = Field(default=0, ge=0, description="Zero-based structural finding offset at which the page begins.")
+    limit: int = Field(
+        default=50, ge=1, le=200, description="Maximum structural findings returned in this bounded page."
+    )
 
 
 class HealthFindingPage(StrictSchema):

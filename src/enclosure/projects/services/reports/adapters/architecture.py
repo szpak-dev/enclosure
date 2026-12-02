@@ -4,6 +4,7 @@ import yaml
 from django.conf import settings
 from modwire.application import (
     ArchitectureConfig,
+    CacheError,
     CacheOptions,
     ModwireApplication,
     ScanPolicy,
@@ -67,6 +68,8 @@ class ArchitectureAdapter:
             )
         except SourceObservationInvalidatedError as error:
             raise ProjectsError("Project source changed during health evaluation.") from error
+        except CacheError as error:
+            raise ProjectsError(f"Project health cache could not be used: {error}") from error
         self.cache_diagnostics.record(result.outcomes)
         return ArchitectureCodeMapObservation(
             code_map=result.value,
@@ -81,12 +84,14 @@ class ArchitectureAdapter:
         application = ModwireApplication.create()
         config = self.build_configuration(application, source.boundaries_yaml, source.shape_yaml)
         cache = self.cache_options(source.workspace_id)
-        reports = application.analyze_cached_with_diagnostics(observation.code_map, config, cache)
+        try:
+            reports = application.analyze_cached_with_diagnostics(observation.code_map, config, cache)
+        except CacheError as error:
+            raise ProjectsError(f"Project health cache could not be used: {error}") from error
         self.cache_diagnostics.record(reports.outcomes)
         return ArchitectureReportObservation(
             reports=tuple(
-                TypeAdapter(dict[str, JsonValue]).validate_python(report.to_dict(mode="json"))
-                for report in reports.value
+                TypeAdapter(dict[str, JsonValue]).validate_python(report.to_dict()) for report in reports.value
             ),
             source_digest=observation.source_digest,
         )

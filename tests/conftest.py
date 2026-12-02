@@ -24,6 +24,23 @@ def isolate_project_health_cache(tmp_path_factory: pytest.TempPathFactory):
             os.environ["PROJECT_HEALTH_CACHE_DIRECTORY"] = previous_environment
 
 
+@pytest.fixture(scope="session", autouse=True)
+def isolate_modwire_cache(tmp_path_factory: pytest.TempPathFactory):
+    cache_directory = tmp_path_factory.getbasetemp() / "modwire-cache"
+    previous_environment = os.environ.get("MODWIRE_CACHE_DIRECTORY")
+    previous_setting = settings.MODWIRE_CACHE_DIRECTORY
+    settings.MODWIRE_CACHE_DIRECTORY = str(cache_directory)
+    os.environ["MODWIRE_CACHE_DIRECTORY"] = str(cache_directory)
+    try:
+        yield
+    finally:
+        settings.MODWIRE_CACHE_DIRECTORY = previous_setting
+        if previous_environment is None:
+            del os.environ["MODWIRE_CACHE_DIRECTORY"]
+        else:
+            os.environ["MODWIRE_CACHE_DIRECTORY"] = previous_environment
+
+
 @pytest.fixture
 def approve_operation() -> Callable[[Client, HttpResponseBase], None]:
     def approve(client: Client, response: HttpResponseBase) -> None:

@@ -1,412 +1,335 @@
-import json
-from hashlib import sha256
 from pathlib import Path
 
 import pytest
 from django.test import Client
-from modwire.application import ModwireApplication, ScanPolicy
 
-from ...support import (
-    ArchitectureContractFixture,
-    create_architecture_contract_fixture,
-    discover,
-    implementation_document,
-    python_project,
-    registration,
-)
+from ...support import architecture_project_source, create_architecture_contract_fixture
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.health]
+
+
+@pytest.fixture
+def comparison_url(client: Client, dependencies: dict[str, str], tmp_path: Path) -> str:
+    fixture = create_architecture_contract_fixture(client, dependencies, tmp_path)
+    architecture_project_source(tmp_path)
+    fixture.accept_publication(fixture.publish_example_architecture())
+    workspaces = client.get(f"/api/projects/{fixture.project_id}/workspaces")
+    assert workspaces.status_code == 200
+    workspace = workspaces.json()["items"][0]
+    return f"/api/projects/{fixture.project_id}/workspaces/{workspace['id']}/health-violations"
 
 
 class TestArchitectureComparisonAttacks:
-    @pytest.mark.django_db
-    def test_comparison_rejects_a_tampered_modwire_document(
+    @pytest.mark.parametrize("annotation", ["int", "String", "list[str]"])
+    def test_named_types_are_compared_exactly(
         self,
         client: Client,
-        dependencies: dict[str, str],
         tmp_path: Path,
+        comparison_url: str,
+        annotation: str,
     ) -> None:
-        fixture = create_architecture_contract_fixture(client, dependencies, tmp_path)
-        publication = fixture.publish_example_architecture()
-        document = implementation_document(tmp_path)
-        document["digest"] = "0" * 64
-
-        response = client.post(
-            f"/api/projects/{fixture.project_id}/architecture-contract-publications/{publication['id']}/comparisons",
-            data={"implementation_document": document},
-            content_type="application/json",
-        )
-
-        assert response.status_code == 422, response.json()
-        assert "digest does not match its payload" in response.json()["detail"]
-
-    @pytest.mark.django_db
-    def test_comparison_rejects_multiple_parameter_type_annotations_as_a_mismatch(
-        self,
-        client: Client,
-        dependencies: dict[str, str],
-        tmp_path: Path,
-    ) -> None:
-        fixture = create_architecture_contract_fixture(client, dependencies, tmp_path)
-        publication = fixture.publish_example_architecture()
-        document = implementation_document(tmp_path)
-        payload = json.loads(str(document["payload"]))
-        parameter_annotation = next(
-            annotation for annotation in payload["annotations"] if annotation["role"] == "parameter_type"
-        )
-        payload["annotations"].append(parameter_annotation | {"expression": "int"})
-        payload["annotations"].sort(
-            key=lambda item: json.dumps(item, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-        )
-        canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-        document["payload"] = canonical
-        document["digest"] = sha256(canonical.encode("utf-8")).hexdigest()
-
-        response = client.post(
-            f"/api/projects/{fixture.project_id}/architecture-contract-publications/{publication['id']}/comparisons",
-            data={"implementation_document": document},
-            content_type="application/json",
-        )
-
+        architecture_project_source(tmp_path, value_annotation=annotation)
+        response = client.get(comparison_url)
         assert response.status_code == 200, response.json()
-        comparison = response.json()
-        parameter_failures = [
-            result
-            for result in comparison["results"]
-            if result["assertion_kind"] == "member"
-            and result["state"] == "fail"
-            and result["expected"]["fields"]["name"] == "execute"
-        ]
+        comparison = response.json()["comparison"]
         assert comparison["conclusion"] == "does_not_conform"
-        assert [result["kind"] for result in parameter_failures] == ["mismatched"], comparison
-        assert "owner_id" not in parameter_failures[0]["expected"]["fields"]
-        assert "owner_id" not in parameter_failures[0]["observed"][0]["fields"]
+        assert comparison["failed_count"] == 1
+        finding = comparison["findings"][0]
+        assert finding["kind"] == "mismatched"
+        assert finding["assertion_id"].endswith(":property:value")
+        difference = finding["differences"][0]
+        assert difference["kind"] == "type"
+        assert difference["expected"] == {"name": "str", "arguments": []}
+        assert difference["observed"]["form"]["name"] == annotation.split("[")[0]
 
-    @pytest.mark.django_db
-    def test_public_comparison_reports_missing_member_from_complete_inventory(
+    @pytest.mark.parametrize(
+        "change,ending",
+        [
+            ("class", "ExampleService"),
+            ("property", "value"),
+            ("method", "execute"),
+        ],
+    )
+    def test_reports_missing_symbols_in_the_placed_file(
         self,
         client: Client,
-        dependencies: dict[str, str],
         tmp_path: Path,
+        comparison_url: str,
+        change: str,
+        ending: str,
     ) -> None:
-        fixture = create_architecture_contract_fixture(client, dependencies, tmp_path)
-        publication = fixture.publish_example_architecture()
-        document = implementation_document(tmp_path, include_execute=False)
-
-        response = client.post(
-            f"/api/projects/{fixture.project_id}/architecture-contract-publications/{publication['id']}/comparisons",
-            data={"implementation_document": document},
-            content_type="application/json",
-        )
-
+        source = tmp_path / "src/example/service.py"
+        original = source.read_text()
+        if change == "class":
+            (tmp_path / "src/example/other.py").write_text(original)
+            source.write_text("class OtherService:\n    pass\n")
+        elif change == "property":
+            source.write_text(original.replace("    value: str\n", ""))
+        else:
+            architecture_project_source(tmp_path, include_execute=False)
+        response = client.get(comparison_url)
         assert response.status_code == 200, response.json()
-        comparison = response.json()
-        missing = [
-            result
-            for result in comparison["results"]
-            if result["assertion_kind"] == "member" and result["state"] == "fail" and result["kind"] == "missing"
-        ]
+        comparison = response.json()["comparison"]
         assert comparison["conclusion"] == "does_not_conform"
-        assert comparison["failed"] == 1
-        assert comparison["unverified"] == 0
-        assert len(missing) == 1
+        assert any(item["kind"] == "missing" and item["coordinate"].endswith(ending) for item in comparison["findings"])
 
-    @pytest.mark.django_db
-    def test_public_comparison_reports_language_neutral_entity_field_drift(
+    @pytest.mark.parametrize("parameters", ["renamed: str", "request: str, extra: int", ""])
+    def test_parameter_names_and_count_are_not_inferred(
         self,
         client: Client,
-        dependencies: dict[str, str],
         tmp_path: Path,
+        comparison_url: str,
+        parameters: str,
     ) -> None:
-        fixture = create_architecture_contract_fixture(client, dependencies, tmp_path)
-        publication = fixture.publish_example_architecture()
-        document = implementation_document(tmp_path, "models.IntegerField()")
-
-        response = client.post(
-            f"/api/projects/{fixture.project_id}/architecture-contract-publications/{publication['id']}/comparisons",
-            data={"implementation_document": document},
-            content_type="application/json",
+        source = tmp_path / "src/example/service.py"
+        source.write_text(
+            source.read_text().replace("self, request: str", "self" + (", " + parameters if parameters else ""))
         )
-
+        response = client.get(comparison_url)
         assert response.status_code == 200, response.json()
-        comparison = response.json()
-        failures = [
-            result
-            for result in comparison["results"]
-            if result["assertion_kind"] == "entity_field" and result["state"] == "fail"
-        ]
+        comparison = response.json()["comparison"]
         assert comparison["conclusion"] == "does_not_conform"
-        assert len(failures) == 1, comparison
-        assert failures[0]["owner"] == "implementation"
-        assert failures[0]["expected"]["fields"]["type"]["name"] == "string"
-        assert failures[0]["observed"][0]["fields"]["type"]["name"] == "int"
-        assert "IntegerField" not in json.dumps(comparison)
+        assert any(
+            difference["kind"] == "parameters"
+            for item in comparison["findings"]
+            if item["kind"] == "mismatched"
+            for difference in item["differences"]
+        )
 
+    def test_absent_annotation_is_a_failure(
+        self,
+        client: Client,
+        tmp_path: Path,
+        comparison_url: str,
+    ) -> None:
+        source = tmp_path / "src/example/service.py"
+        source.write_text(source.read_text().replace("request: str", "request"))
+        response = client.get(comparison_url)
+        assert response.status_code == 200, response.json()
+        comparison = response.json()["comparison"]
+        assert comparison["conclusion"] == "does_not_conform"
+        finding = next(item for item in comparison["findings"] if item["kind"] == "missing_type")
+        assert finding["coordinate"].endswith("execute.parameters[0].type")
+        assert finding["observed"]["form"]["kind"] == "absent"
 
-class TestArchitectureComparisonInvariants:
-    @pytest.mark.django_db
-    def test_public_comparison_excludes_python_annotated_metadata_from_parameter_type(
+    @pytest.mark.parametrize(
+        "annotation,kind",
+        [
+            ("str | int", "union"),
+            ("typing.Callable[[str], int]", "callable"),
+        ],
+    )
+    def test_other_type_forms_are_explicitly_unverified(
+        self,
+        client: Client,
+        tmp_path: Path,
+        comparison_url: str,
+        annotation: str,
+        kind: str,
+    ) -> None:
+        architecture_project_source(tmp_path, value_annotation=annotation)
+        response = client.get(comparison_url)
+        assert response.status_code == 200, response.json()
+        report = response.json()
+        comparison = report["comparison"]
+        assert report["healthy"] is False
+        assert comparison["conclusion"] == "unverified"
+        assert comparison["failed_count"] == 0
+        assert comparison["unverified_count"] == 1
+        finding = comparison["findings"][0]
+        assert finding["kind"] == "unsupported_type"
+        assert finding["observed"]["root"]["form"]["kind"] == kind
+        assert finding["observed"]["root"]["children"]
+        assert "limitations" in finding["observed"]
+
+    def test_return_type_drift_is_reported_at_the_return_coordinate(
+        self,
+        client: Client,
+        tmp_path: Path,
+        comparison_url: str,
+    ) -> None:
+        source = tmp_path / "src/example/service.py"
+        source.write_text(source.read_text().replace("-> str", "-> int"))
+        response = client.get(comparison_url)
+        assert response.status_code == 200, response.json()
+        comparison = response.json()["comparison"]
+        assert comparison["conclusion"] == "does_not_conform"
+        difference = comparison["findings"][0]["differences"][0]
+        assert difference["coordinate"].endswith("execute.return_type")
+        assert difference["expected"]["name"] == "str"
+        assert difference["observed"]["form"]["name"] == "int"
+
+    @pytest.mark.parametrize("keep_property", [False, True])
+    def test_incomplete_property_inventory_is_unverified_instead_of_inventing_absence(
+        self,
+        client: Client,
+        tmp_path: Path,
+        comparison_url: str,
+        keep_property: bool,
+    ) -> None:
+        source = tmp_path / "src/example/service.py"
+        content = source.read_text().replace(
+            "    value: str", "    counter = 0\n    counter += 1" + ("\n    value: str" if keep_property else "")
+        )
+        source.write_text(content)
+        response = client.get(comparison_url)
+        assert response.status_code == 200, response.json()
+        report = response.json()
+        comparison = report["comparison"]
+        assert report["healthy"] is False
+        assert comparison["conclusion"] == "unverified", comparison
+        assert comparison["failed_count"] == 0
+        finding = next(item for item in comparison["findings"] if item["kind"] == "unverified_inventory")
+        assert finding["coordinate"].endswith(":properties")
+        assert finding["inventory"]["status"] not in ("complete", "not_applicable")
+        assert finding["inventory"]["limitations"]
+        assert not any(item["kind"] == "missing" for item in comparison["findings"])
+
+    def test_parameter_order_is_part_of_the_accepted_signature(
         self,
         client: Client,
         dependencies: dict[str, str],
         tmp_path: Path,
     ) -> None:
         fixture = create_architecture_contract_fixture(client, dependencies, tmp_path)
-        publication = fixture.publish_example_architecture()
-        document = implementation_document(
-            tmp_path,
-            request_annotation="typing.Annotated[str, object()]",
-        )
-
-        response = client.post(
-            f"/api/projects/{fixture.project_id}/architecture-contract-publications/{publication['id']}/comparisons",
-            data={"implementation_document": document},
-            content_type="application/json",
-        )
-
-        assert response.status_code == 200, response.json()
-        comparison = response.json()
-        assert comparison["conclusion"] == "conforms", comparison
-        assert comparison["failed"] == 0
-        assert comparison["unverified"] == 0
-        assert all(result["state"] == "pass" for result in comparison["results"])
-
-    @pytest.mark.django_db
-    def test_public_comparison_prefers_exact_classifier_reference_over_duplicate_name(
-        self,
-        client: Client,
-        dependencies: dict[str, str],
-        tmp_path: Path,
-    ) -> None:
-        fixture = create_architecture_contract_fixture(client, dependencies, tmp_path)
-        publication = fixture.publish_example_architecture()
-        document = implementation_document(tmp_path, duplicate_service_name=True)
-
-        response = client.post(
-            f"/api/projects/{fixture.project_id}/architecture-contract-publications/{publication['id']}/comparisons",
-            data={"implementation_document": document},
-            content_type="application/json",
-        )
-
-        assert response.status_code == 200, response.json()
-        comparison = response.json()
-        assert comparison["conclusion"] == "conforms", comparison
-        assert comparison["failed"] == 0
-        assert comparison["unverified"] == 0
-
-    @pytest.mark.django_db
-    def test_public_comparison_normalizes_python_abc_strategy_realization(
-        self,
-        client: Client,
-        dependencies: dict[str, str],
-        tmp_path: Path,
-    ) -> None:
-        python_project(tmp_path)
-        registered = client.post(
-            "/api/projects",
-            data=registration(discover(client, tmp_path), dependencies),
-            content_type="application/json",
-        )
-        assert registered.status_code == 201, registered.json()
-        diagram_set = client.post(
-            "/api/diagram-sets",
-            data={"title": "Relationship architecture", "description": "Exact relationship realization."},
-            content_type="application/json",
-        )
-        assert diagram_set.status_code == 201, diagram_set.json()
-        fixture = ArchitectureContractFixture(client, registered.json()["project"]["id"], diagram_set.json()["id"])
-        source = tmp_path / "src" / "example"
-        source.mkdir(parents=True)
-        (source / "base.py").write_text(
-            (Path(__file__).parents[4] / "fixtures/source/example_base.py").read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-        (source / "service.py").write_text(
-            (Path(__file__).parents[4] / "fixtures/source/inherited_service.py").read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-        (source / "models.py").write_text(
-            (Path(__file__).parents[4] / "fixtures/source/example_record_model.py").read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-        tree = fixture.create_diagram_batch(
-            "Relationship structure",
-            "treeView-beta",
-            [
-                {"operation": "add_directory", "arguments": {"id": "source", "label": "src"}},
-                {"operation": "add_directory", "arguments": {"id": "example", "label": "example"}},
-                {"operation": "add_file", "arguments": {"id": "base", "label": "base.py"}},
-                {"operation": "add_file", "arguments": {"id": "service", "label": "service.py"}},
-                {"operation": "add_file", "arguments": {"id": "models", "label": "models.py"}},
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "source-example", "parent_id": "source", "child_id": "example"},
-                },
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "example-base", "parent_id": "example", "child_id": "base"},
-                },
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "example-service", "parent_id": "example", "child_id": "service"},
-                },
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "example-models", "parent_id": "example", "child_id": "models"},
-                },
-            ],
-        )
-        base_id = "src/example/base.py::class:src/example/base.ExampleBase"
-        service_id = "src/example/service.py::class:src/example/service.ExampleService"
+        architecture_project_source(tmp_path)
+        source = tmp_path / "src/example/service.py"
+        source.write_text(source.read_text().replace("request: str", "context: str, request: str"))
+        tree, _ = fixture.example_diagrams()
         uml = fixture.create_diagram_batch(
-            "Relationship services",
+            "Example signatures",
             "classDiagram",
             [
                 {
                     "operation": "add_class",
-                    "arguments": {"id": base_id, "label": "ExampleBase", "annotations": ["abstract"]},
-                },
-                {"operation": "add_class", "arguments": {"id": service_id, "label": "ExampleService"}},
-                {
-                    "operation": "add_relation",
                     "arguments": {
-                        "id": "service-inherits-base",
-                        "source_id": service_id,
-                        "target_id": base_id,
-                        "relation_kind": "realization",
+                        "id": "service",
+                        "label": "ExampleService",
+                        "methods": [
+                            {
+                                "name": "execute",
+                                "parameters": [
+                                    {"name": "request", "type": {"name": "str"}},
+                                    {"name": "context", "type": {"name": "str"}},
+                                ],
+                                "return_type": {"name": "str"},
+                                "visibility": "public",
+                                "modifier": "instance",
+                            }
+                        ],
                     },
                 },
-            ],
-        )
-        entity = fixture.create_diagram_batch(
-            "Relationship entities",
-            "erDiagram",
-            [
-                {"operation": "add_entity", "arguments": {"id": "record", "label": "EXAMPLE_RECORD"}},
-                {
-                    "operation": "add_attribute",
-                    "arguments": {
-                        "id": "record-id",
-                        "label": "id",
-                        "data_type": "string",
-                        "entity_id": "record",
-                        "keys": ["PK"],
-                    },
-                },
-                {
-                    "operation": "add_attribute",
-                    "arguments": {
-                        "id": "record-name",
-                        "label": "name",
-                        "data_type": "string",
-                        "entity_id": "record",
-                    },
-                },
+                {"operation": "add_class", "arguments": {"id": "record", "label": "ExampleRecord"}},
             ],
         )
         publication = client.post(
             f"/api/projects/{fixture.project_id}/architecture-contract-publications",
-            data=fixture.publication_body(tree, uml, entity, coverage="declared"),
+            data=fixture.publication_body(tree, uml),
             content_type="application/json",
         )
         assert publication.status_code == 201, publication.json()
-        application = ModwireApplication.create()
-        code_map = application.generate_map("python", str(tmp_path), ScanPolicy(excluded_patterns=("app.py",)))
-        document = application.implementation_manifest(code_map, application.implementation_manifest_formats()[0])
-
-        response = client.post(
-            f"/api/projects/{fixture.project_id}/architecture-contract-publications/{publication.json()['id']}/comparisons",
-            data={"implementation_document": document.model_dump(mode="json")},
-            content_type="application/json",
-        )
-
+        fixture.accept_publication(publication.json())
+        workspace = client.get(f"/api/projects/{fixture.project_id}/workspaces").json()["items"][0]
+        response = client.get(f"/api/projects/{fixture.project_id}/workspaces/{workspace['id']}/health-violations")
         assert response.status_code == 200, response.json()
-        comparison = response.json()
-        assert comparison["conclusion"] == "conforms", comparison
-        assert comparison["failed"] == 0
-        assert comparison["unverified"] == 0
+        comparison = response.json()["comparison"]
+        assert comparison["conclusion"] == "does_not_conform"
+        difference = comparison["findings"][0]["differences"][0]
+        assert difference["kind"] == "parameters"
+        assert [item["name"] for item in difference["expected"]] == ["request", "context"]
+        assert [item["binding"]["name"] for item in difference["observed"]] == ["context", "request"]
 
-    @pytest.mark.django_db
-    def test_closed_comparison_does_not_treat_an_external_import_as_unexpected(
+
+class TestArchitectureComparisonInvariants:
+    def test_same_named_class_in_another_file_does_not_change_binding(
         self,
         client: Client,
-        dependencies: dict[str, str],
         tmp_path: Path,
+        comparison_url: str,
     ) -> None:
-        fixture = create_architecture_contract_fixture(client, dependencies, tmp_path)
-        publication = fixture.publish_example_architecture(coverage="closed")
-        document = implementation_document(tmp_path)
-
-        response = client.post(
-            f"/api/projects/{fixture.project_id}/architecture-contract-publications/{publication['id']}/comparisons",
-            data={"implementation_document": document},
-            content_type="application/json",
-        )
-
+        architecture_project_source(tmp_path, duplicate_service_name=True)
+        response = client.get(comparison_url)
         assert response.status_code == 200, response.json()
-        comparison = response.json()
-        relationship_failures = [
-            result
-            for result in comparison["results"]
-            if result["assertion_kind"] == "relationship" and result["state"] == "fail"
-        ]
-        assert relationship_failures == []
+        assert response.json()["comparison"]["conclusion"] == "conforms"
+
+    def test_source_change_invalidates_comparison_and_recovery_restores_it(
+        self,
+        client: Client,
+        tmp_path: Path,
+        comparison_url: str,
+    ) -> None:
+        baseline = client.get(comparison_url).json()
+        architecture_project_source(tmp_path, request_annotation="int")
+        changed = client.get(comparison_url).json()
+        architecture_project_source(tmp_path)
+        restored = client.get(comparison_url).json()
+        assert baseline["comparison"]["conclusion"] == "conforms"
+        assert changed["comparison"]["conclusion"] == "does_not_conform"
+        assert changed["comparison"]["contract_digest"] == baseline["comparison"]["contract_digest"]
+        assert changed["comparison"]["source_digest"] != baseline["comparison"]["source_digest"]
+        assert changed["revision"] != baseline["revision"]
+        assert restored == baseline
+
+    def test_structural_pages_are_complete_and_reject_a_changed_source_revision(
+        self,
+        client: Client,
+        tmp_path: Path,
+        comparison_url: str,
+    ) -> None:
+        architecture_project_source(tmp_path, value_annotation="int", request_annotation="int")
+        source = tmp_path / "src/example/service.py"
+        source.write_text(source.read_text().replace("-> str", "-> int"))
+        response = client.get(comparison_url)
+        assert response.status_code == 200, response.json()
+        report = response.json()
+        assert len(report["comparison"]["findings"]) == 3
+        url = comparison_url.removesuffix("health-violations") + "architecture-health-findings"
+        findings = []
+        for offset in range(3):
+            page = client.get(url, data={"expected_revision": report["revision"], "offset": offset, "limit": 1})
+            assert page.status_code == 200, page.json()
+            value = page.json()
+            assert value["total"] == 3
+            assert value["next_offset"] == offset + 1
+            assert value["has_more"] is (offset < 2)
+            findings.extend(value["items"])
+        assert findings == report["comparison"]["findings"]
+        architecture_project_source(tmp_path)
+        stale = client.get(url, data={"expected_revision": report["revision"], "offset": 1, "limit": 1})
+        assert stale.status_code == 422
+        assert stale.json() == {
+            "detail": "Project health changed; check it again before requesting architecture findings."
+        }
 
 
 class TestArchitectureComparisonHappyPaths:
-    @pytest.mark.django_db
-    def test_public_comparison_translates_python_callable_signature(
+    @pytest.mark.parametrize(
+        "annotation,expected",
+        [
+            ("str", {"name": "str"}),
+            (
+                "dict[str, list[int]]",
+                {"name": "dict", "arguments": [{"name": "str"}, {"name": "list", "arguments": [{"name": "int"}]}]},
+            ),
+        ],
+    )
+    def test_named_type_trees_conform_without_global_capability_false_negatives(
         self,
         client: Client,
         dependencies: dict[str, str],
         tmp_path: Path,
+        annotation: str,
+        expected: dict[str, object],
     ) -> None:
         fixture = create_architecture_contract_fixture(client, dependencies, tmp_path)
-        publication = fixture.publish_example_architecture(value_type={"name": "Callable"})
-        document = implementation_document(
-            tmp_path,
-            value_annotation="typing.Callable[[str], int]",
-        )
-
-        response = client.post(
-            f"/api/projects/{fixture.project_id}/architecture-contract-publications/{publication['id']}/comparisons",
-            data={"implementation_document": document},
-            content_type="application/json",
-        )
-
+        architecture_project_source(tmp_path, value_annotation=annotation)
+        fixture.accept_publication(fixture.publish_example_architecture(value_type=expected))
+        workspace = client.get(f"/api/projects/{fixture.project_id}/workspaces").json()["items"][0]
+        response = client.get(f"/api/projects/{fixture.project_id}/workspaces/{workspace['id']}/health-violations")
         assert response.status_code == 200, response.json()
-        comparison = response.json()
+        comparison = response.json()["comparison"]
         assert comparison["conclusion"] == "conforms", comparison
-        assert comparison["failed"] == 0
-        assert comparison["unverified"] == 0
-
-    @pytest.mark.django_db
-    def test_public_comparison_accepts_language_neutral_entity_contract(
-        self,
-        client: Client,
-        dependencies: dict[str, str],
-        tmp_path: Path,
-    ) -> None:
-        fixture = create_architecture_contract_fixture(client, dependencies, tmp_path)
-        publication = fixture.publish_example_architecture()
-        document = implementation_document(tmp_path)
-
-        response = client.post(
-            f"/api/projects/{fixture.project_id}/architecture-contract-publications/{publication['id']}/comparisons",
-            data={"implementation_document": document},
-            content_type="application/json",
-        )
-
-        assert response.status_code == 200, response.json()
-        comparison = response.json()
-        assert comparison["conclusion"] == "conforms", json.dumps(
-            [result for result in comparison["results"] if result["state"] != "pass"],
-            indent=2,
-        )
-        assert comparison["failed"] == 0
-        assert comparison["unverified"] == 0
-        assert all(result["state"] == "pass" for result in comparison["results"])
-        entity_results = [
-            result for result in comparison["results"] if result["assertion_kind"] in {"entity", "entity_field"}
-        ]
-        assert len(entity_results) == 3
+        assert comparison["findings"] == []
+        assert comparison["failed_count"] == comparison["unverified_count"] == 0
+        assert comparison["digest_algorithm"] == "sha256"
+        assert len(comparison["digest"]) == 64

@@ -1,9 +1,8 @@
 from dataclasses import dataclass
 
-from modwire.application import CapabilityStatus, FactCapability
+from modwire.application import InventoryStatus, SourceParameterBindingKind, SourceParameterKind
 from wireup import injectable
 
-from ...reports.model import ArchitectureCodeMapObservation
 from ..assertions.model import ArchitectureAssertionKind
 from ..bindings.model import ArchitectureBindingResolution
 from ..model import ArchitectureContractManifest
@@ -14,6 +13,7 @@ from .model import (
     ArchitectureMismatchFinding,
     ArchitectureMissingFinding,
     ArchitectureParameterDifference,
+    ArchitectureUnsupportedParameterFinding,
 )
 from .types import ArchitectureTypeComparator
 
@@ -27,14 +27,8 @@ class ArchitectureSignatureComparator:
         self,
         manifest: ArchitectureContractManifest,
         bindings: ArchitectureBindingResolution,
-        observation: ArchitectureCodeMapObservation,
     ) -> tuple[ArchitectureFindingDocument, ...]:
         owners = {binding.assertion_id: binding.observed_class for binding in bindings.classes}
-        supported = {
-            coverage.capability
-            for coverage in observation.code_map.code_map.producer.capabilities
-            if coverage.status == CapabilityStatus.SUPPORTED
-        }
         findings: list[ArchitectureFindingDocument] = []
         for unit in manifest.units:
             for document in unit.assertions:
@@ -51,7 +45,10 @@ class ArchitectureSignatureComparator:
                 if assertion.kind == ArchitectureAssertionKind.PROPERTY:
                     properties = tuple(item for item in owner.properties if item.name == assertion.name)
                     if len(properties) == 0:
-                        if FactCapability.ATTRIBUTES in supported:
+                        if owner.inventory.properties.status in (
+                            InventoryStatus.COMPLETE,
+                            InventoryStatus.NOT_APPLICABLE,
+                        ):
                             findings.append(
                                 ArchitectureFindingDocument(
                                     ArchitectureMissingFinding(assertion_id=assertion.id, coordinate=coordinate)
@@ -75,7 +72,10 @@ class ArchitectureSignatureComparator:
                         item for item in (*owner.methods, *owner.abstract_methods) if item.name == assertion.name
                     )
                     if len(methods) == 0:
-                        if FactCapability.CALLABLES in supported:
+                        if all(
+                            inventory.status in (InventoryStatus.COMPLETE, InventoryStatus.NOT_APPLICABLE)
+                            for inventory in (owner.inventory.methods, owner.inventory.abstract_methods)
+                        ):
                             findings.append(
                                 ArchitectureFindingDocument(
                                     ArchitectureMissingFinding(assertion_id=assertion.id, coordinate=coordinate)
@@ -93,32 +93,54 @@ class ArchitectureSignatureComparator:
                         )
                         continue
                     method = methods[0]
-                    if tuple(parameter.name for parameter in assertion.parameters) != tuple(
-                        parameter.name for parameter in method.parameters
-                    ):
-                        if FactCapability.PARAMETERS in supported:
+                    parameters_differ = len(assertion.parameters) != len(method.parameters)
+                    for position, parameter in enumerate(method.parameters):
+                        location = f"{coordinate}.parameters[{position}]"
+                        if parameter.kind == SourceParameterKind.UNSUPPORTED:
                             findings.append(
                                 ArchitectureFindingDocument(
-                                    ArchitectureMismatchFinding(
-                                        assertion_id=assertion.id,
-                                        differences=(
-                                            ArchitectureDifferenceDocument(
-                                                ArchitectureParameterDifference(
-                                                    coordinate=f"{coordinate}.parameters",
-                                                    expected=assertion.parameters,
-                                                    observed=method.parameters,
-                                                )
-                                            ),
-                                        ),
+                                    ArchitectureUnsupportedParameterFinding(
+                                        assertion_id=assertion.id, coordinate=location, observed=parameter
                                     )
                                 )
                             )
-                    for position, (expected, observed) in enumerate(
-                        zip(assertion.parameters, method.parameters, strict=False)
-                    ):
-                        findings.extend(
-                            self.types.compare(
-                                assertion.id, f"{coordinate}.parameters[{position}].type", expected.type, observed.type
+                            continue
+                        if parameter.binding.kind != SourceParameterBindingKind.NAMED:
+                            findings.append(
+                                ArchitectureFindingDocument(
+                                    ArchitectureUnsupportedParameterFinding(
+                                        assertion_id=assertion.id, coordinate=location, observed=parameter
+                                    )
+                                )
+                            )
+                        elif position < len(assertion.parameters):
+                            parameters_differ = parameters_differ or (
+                                assertion.parameters[position].name != parameter.binding.name
+                            )
+                        if position < len(assertion.parameters):
+                            findings.extend(
+                                self.types.compare(
+                                    assertion.id,
+                                    f"{location}.type",
+                                    assertion.parameters[position].type,
+                                    parameter.type,
+                                )
+                            )
+                    if parameters_differ:
+                        findings.append(
+                            ArchitectureFindingDocument(
+                                ArchitectureMismatchFinding(
+                                    assertion_id=assertion.id,
+                                    differences=(
+                                        ArchitectureDifferenceDocument(
+                                            ArchitectureParameterDifference(
+                                                coordinate=f"{coordinate}.parameters",
+                                                expected=assertion.parameters,
+                                                observed=method.parameters,
+                                            )
+                                        ),
+                                    ),
+                                )
                             )
                         )
                     findings.extend(

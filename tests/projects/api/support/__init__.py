@@ -3,7 +3,6 @@ from .architecture import (
     accept_health_architecture,
     architecture_project_source,
     create_architecture_contract_fixture,
-    implementation_document,
 )
 from .configuration import (
     BOUNDARIES_YAML,
@@ -31,7 +30,6 @@ __all__ = [
     "create_architecture_contract_fixture",
     "discover",
     "distinguish_project_source",
-    "implementation_document",
     "python_project",
     "registration",
 ]
