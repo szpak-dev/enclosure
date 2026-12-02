@@ -241,6 +241,78 @@ class TestArchitectureComparisonAttacks:
 
 
 class TestArchitectureComparisonInvariants:
+    @pytest.mark.parametrize("view_type", ["int", "str"])
+    def test_repeated_class_views_check_their_own_members_in_a_shared_file(
+        self,
+        client: Client,
+        dependencies: dict[str, str],
+        tmp_path: Path,
+        view_type: str,
+    ) -> None:
+        fixture = create_architecture_contract_fixture(client, dependencies, tmp_path)
+        architecture_project_source(tmp_path)
+        source = tmp_path / "src/example/service.py"
+        model = tmp_path / "src/example/models.py"
+        source.write_text(source.read_text() + "\n\n" + model.read_text())
+        model.write_text("")
+        tree, uml = fixture.example_diagrams()
+        view = fixture.create_diagram(
+            "Example property view",
+            "classDiagram",
+            "add_class",
+            {
+                "id": "service",
+                "label": "ExampleService",
+                "attributes": [
+                    {
+                        "name": "value",
+                        "type": {"name": view_type},
+                        "visibility": "public",
+                        "static": False,
+                    }
+                ],
+            },
+        )
+        body = fixture.publication_body(tree, uml)
+        unit = body["units"][0]
+        unit["placements"][1]["file_element_id"] = "service"
+        unit["diagrams"].append(
+            {"diagram_id": view["id"], "expected_revision": view["revision"], "kind": "classDiagram"}
+        )
+        unit["placements"].append(
+            {
+                "class_diagram_id": view["id"],
+                "class_element_id": "service",
+                "tree_diagram_id": tree["id"],
+                "file_element_id": "service",
+            }
+        )
+        published = client.post(
+            f"/api/projects/{fixture.project_id}/architecture-contract-publications",
+            data=body,
+            content_type="application/json",
+        )
+        assert published.status_code == 201, published.json()
+        assert published.json()["units"][0]["placements"] == unit["placements"]
+        fixture.accept_publication(published.json())
+        workspace = client.get(f"/api/projects/{fixture.project_id}/workspaces").json()["items"][0]
+        response = client.get(f"/api/projects/{fixture.project_id}/workspaces/{workspace['id']}/health-violations")
+        assert response.status_code == 200, response.json()
+        comparison = response.json()["comparison"]
+        assert comparison["unverified_count"] == 0
+        if view_type == "int":
+            assert comparison["conclusion"] == "does_not_conform"
+            assert comparison["failed_count"] == 1
+            finding = comparison["findings"][0]
+            assert finding["kind"] == "mismatched"
+            assert finding["assertion_id"] == f"application:{view['id']}:service:property:value"
+            assert finding["differences"][0]["expected"] == {"name": "int", "arguments": []}
+            assert finding["differences"][0]["observed"]["form"]["name"] == "str"
+        else:
+            assert comparison["conclusion"] == "conforms"
+            assert comparison["findings"] == []
+            assert comparison["failed_count"] == 0
+
     def test_same_named_class_in_another_file_does_not_change_binding(
         self,
         client: Client,
