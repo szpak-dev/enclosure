@@ -1,108 +1,56 @@
-from collections.abc import Sequence
 from dataclasses import dataclass
-from operator import attrgetter
-from typing import cast
 
 from wireup import injectable
 
-from ...errors import ProjectsError
-from ..adapters.diagrams import DiagramContractsAdapter
-from ..architecture_contracts.model import ArchitectureContractUnitContract
-from .assertions.model import (
-    ArchitectureAssertion,
-    ArchitectureAssertionKind,
-    EntityFieldAssertion,
-    MemberAssertion,
-    RelationshipAssertion,
-)
-from .compilers.base import ArchitectureDiagramCompiler
+from ..adapters.diagrams import DiagramStructureAdapter
+from ..architecture_contracts.model import ArchitectureContractDiagramKind, ArchitectureContractUnitContract
+from .assertions.model import ArchitectureAssertionDocument, ArchitectureAssertionKind, ClassAssertion, FileAssertion
+from .compilers.classes import ClassSignatureCompiler
+from .compilers.placements import ArchitectureClassPlacementCompiler
+from .compilers.tree import TreeStructureCompiler
 from .model import ArchitectureContractManifestUnit, ArchitectureDiagramRevision
 
 
 @injectable
 @dataclass(frozen=True)
 class ArchitectureContractCompiler:
-    diagrams: DiagramContractsAdapter
-    compilers: Sequence[ArchitectureDiagramCompiler]
+    diagrams: DiagramStructureAdapter
+    tree: TreeStructureCompiler
+    classes: ClassSignatureCompiler
+    placements: ArchitectureClassPlacementCompiler
 
     def compile(
-        self,
-        contract_units: tuple[ArchitectureContractUnitContract, ...],
+        self, units: tuple[ArchitectureContractUnitContract, ...]
     ) -> tuple[ArchitectureContractManifestUnit, ...]:
-        units: list[ArchitectureContractManifestUnit] = []
-        ordered_compilers = tuple(sorted(self.compilers, key=attrgetter("order", "role")))
-        roles = tuple(compiler.role for compiler in ordered_compilers)
-        if len(roles) != len(set(roles)):
-            raise ProjectsError("Architecture diagram roles must have exactly one compiler.")
-        for unit in contract_units:
-            assertions: list[ArchitectureAssertion] = []
+        compiled: list[ArchitectureContractManifestUnit] = []
+        for unit in units:
+            assertions: list[ArchitectureAssertionDocument] = []
+            files: list[FileAssertion] = []
+            classes: list[ClassAssertion] = []
             for diagram in unit.diagrams:
-                candidates = tuple(compiler for compiler in ordered_compilers if compiler.role == diagram.role)
-                if len(candidates) != 1:
-                    raise ProjectsError(
-                        f"Architecture diagram role {diagram.role.value!r} requires exactly one compiler."
-                    )
-                assertions.extend(candidates[0].compile(unit, diagram, self.diagrams.interpret(diagram)))
-            merged: dict[str, ArchitectureAssertion] = {}
-            for assertion in assertions:
-                if assertion.id not in merged:
-                    merged[assertion.id] = assertion
-                    continue
-                current = merged[assertion.id]
-                current_value = current.model_dump(mode="json", exclude={"evidence", "required"})
-                incoming_value = assertion.model_dump(mode="json", exclude={"evidence", "required"})
-                if current_value != incoming_value:
-                    raise ProjectsError(
-                        f"Architecture assertion identity {assertion.id!r} has conflicting declarations."
-                    )
-                merged[assertion.id] = current.model_copy(
-                    update={
-                        "required": current.required or assertion.required,
-                        "evidence": tuple(
-                            sorted(
-                                set(current.evidence + assertion.evidence),
-                                key=attrgetter("diagram_id", "diagram_revision", "element_id"),
-                            )
-                        ),
-                    }
-                )
-            ordered = tuple(sorted(merged.values(), key=lambda item: (item.kind.value, item.id)))
-            subjects = {assertion.subject_id for assertion in ordered}
-            classifiers = {
-                assertion.subject_id for assertion in ordered if assertion.kind == ArchitectureAssertionKind.CLASSIFIER
-            }
-            entities = {
-                assertion.subject_id for assertion in ordered if assertion.kind == ArchitectureAssertionKind.ENTITY
-            }
-            for assertion in ordered:
-                if assertion.kind == ArchitectureAssertionKind.MEMBER:
-                    owner_id = cast(MemberAssertion, assertion).owner_id
-                    if owner_id not in classifiers:
-                        raise ProjectsError(f"Architecture member {assertion.id!r} has no owning classifier.")
-                if assertion.kind == ArchitectureAssertionKind.ENTITY_FIELD:
-                    owner_id = cast(EntityFieldAssertion, assertion).owner_id
-                    if owner_id not in entities:
-                        raise ProjectsError(f"Architecture entity field {assertion.id!r} has no owning entity.")
-                if assertion.kind == ArchitectureAssertionKind.RELATIONSHIP:
-                    relationship = cast(RelationshipAssertion, assertion)
-                    if relationship.source_id not in subjects or relationship.target_id not in subjects:
-                        raise ProjectsError(
-                            f"Architecture relationship {assertion.id!r} must connect declared subjects."
-                        )
-            units.append(
+                if diagram.kind == ArchitectureContractDiagramKind.TREE_VIEW:
+                    files.extend(self.tree.compile(unit, diagram, self.diagrams.tree(diagram)))
+                else:
+                    assertions.extend(self.classes.compile(unit, diagram, self.diagrams.classes(diagram)))
+            for document in assertions:
+                if document.root.kind == ArchitectureAssertionKind.CLASS:
+                    classes.append(document.root)
+            placements = self.placements.compile(unit, tuple(files), tuple(classes))
+            assertions.extend(ArchitectureAssertionDocument(file) for file in files)
+            compiled.append(
                 ArchitectureContractManifestUnit(
                     key=unit.key,
                     source_root=unit.source_root,
                     coverage=unit.coverage,
                     diagram_revisions=tuple(
                         ArchitectureDiagramRevision(
-                            diagram_id=diagram.diagram_id,
-                            diagram_revision=diagram.diagram_revision,
+                            diagram_id=diagram.diagram_id, diagram_revision=diagram.diagram_revision
                         )
                         for diagram in unit.diagrams
                     ),
+                    placements=placements,
                     exclusions=unit.exclusions,
-                    assertions=ordered,
+                    assertions=tuple(sorted(assertions, key=lambda assertion: assertion.root.id)),
                 )
             )
-        return tuple(sorted(units, key=attrgetter("key")))
+        return tuple(compiled)

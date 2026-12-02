@@ -1,7 +1,5 @@
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
 from django.db import transaction
 from pydantic import JsonValue
@@ -10,17 +8,12 @@ from wireup import injectable
 from ..api import schemas
 from ..errors import ProjectsError
 from .adapters.scaffoldings import ScaffoldingsAdapter
+from .architecture_conformance.application import ArchitectureConformanceApplicationService
 from .architecture_contracts.model import (
-    ArchitectureContractDiagramInput,
-    ArchitectureContractExclusionInput,
     ArchitectureContractPublication,
     ArchitectureContractUnitInput,
 )
-from .architecture_contracts.service import ArchitectureContractsService
-from .architecture_manifests.evidence.identity import ArtifactObservationManifestIdentity
-from .architecture_manifests.evidence.model import ArchitectureSupportState, ImplementationContext
-from .architecture_manifests.model import ArchitectureComparison, ArchitectureContractManifest
-from .architecture_manifests.service import ArchitectureManifestService
+from .architecture_manifests.model import ArchitectureContractManifest
 from .context.model import WorkspaceContext
 from .context.service import WorkspaceContextService
 from .contracts.model import (
@@ -33,14 +26,12 @@ from .contracts.model import (
 )
 from .contracts.service import OperatingContractsService
 from .generation import GenerationResult, GenerationService
-from .health.attestations.model import ArchitectureConformanceAttestation
 from .health.graph import GuidanceGraphService
 from .health.model import (
     GuidanceRelationship,
     GuidanceRelationshipInput,
     GuidanceRelationshipPage,
 )
-from .health.service import ProjectHealthService
 from .registry.model import (
     ArchitectureConfiguration,
     ArchitectureConfigurationContent,
@@ -52,15 +43,16 @@ from .registry.model import (
 )
 from .registry.service import RegistryService
 from .reports.adapters.architecture import ArchitectureAdapter
+from .reports.architecture import ArchitectureFindingPage
 from .reports.model import (
     ArchitectureSource,
     HealthFindingKind,
     HealthFindingPage,
-    HealthReport,
     InsightContentPage,
     InsightPage,
     InsightReportSet,
     InsightsReport,
+    ProjectHealthReport,
 )
 from .reports.service import ReportsService
 from .routing.model import GuidanceScope, GuidanceScopePage
@@ -80,14 +72,11 @@ from .workspaces.service import WorkspaceService
 @dataclass(frozen=True)
 class ProjectsService:
     architecture: ArchitectureAdapter
-    architecture_contracts: ArchitectureContractsService
-    architecture_manifests: ArchitectureManifestService
-    artifact_observation_identity: ArtifactObservationManifestIdentity
+    architecture_conformance: ArchitectureConformanceApplicationService
     contracts: OperatingContractsService
     context: WorkspaceContextService
     generation: GenerationService
     graph: GuidanceGraphService
-    health: ProjectHealthService
     scaffoldings: ScaffoldingsAdapter
     stack: StackDetector
     reports: ReportsService
@@ -158,68 +147,20 @@ class ProjectsService:
         project_id: str,
         input: schemas.PublishArchitectureContract,
     ) -> ArchitectureContractPublication:
-        self.registry.get(project_id)
-        return self.architecture_contracts.publish(
+        return self.architecture_conformance.publish_project_architecture_contract(
             project_id,
-            tuple(
-                ArchitectureContractUnitInput(
-                    key=unit.key,
-                    diagram_set_id=unit.diagram_set_id,
-                    source_root=unit.source_root,
-                    coverage=unit.coverage,
-                    diagrams=tuple(
-                        ArchitectureContractDiagramInput(
-                            diagram_id=diagram.diagram_id,
-                            expected_revision=diagram.expected_revision,
-                            role=diagram.role,
-                            scope=diagram.scope,
-                        )
-                        for diagram in unit.diagrams
-                    ),
-                    exclusions=tuple(
-                        ArchitectureContractExclusionInput(path=exclusion.path, reason=exclusion.reason)
-                        for exclusion in unit.exclusions
-                    ),
-                )
-                for unit in input.units
-            ),
+            tuple(ArchitectureContractUnitInput.model_validate_json(unit.model_dump_json()) for unit in input.units),
         )
 
     def get_project_architecture_contract(
-        self,
-        project_id: str,
-        publication_id: str,
+        self, project_id: str, publication_id: str
     ) -> ArchitectureContractPublication:
-        self.registry.get(project_id)
-        return self.architecture_contracts.get(project_id, publication_id)
+        return self.architecture_conformance.get_project_architecture_contract(project_id, publication_id)
 
     def compile_project_architecture_manifest(
-        self,
-        project_id: str,
-        publication_id: str,
+        self, project_id: str, publication_id: str
     ) -> ArchitectureContractManifest:
-        self.registry.get(project_id)
-        return self.architecture_manifests.compile(project_id, publication_id)
-
-    def compare_project_architecture_manifest(
-        self,
-        project_id: str,
-        publication_id: str,
-        implementation_document: Mapping[str, JsonValue],
-    ) -> ArchitectureComparison:
-        self.registry.get(project_id)
-        return self.architecture_manifests.compare(
-            project_id,
-            publication_id,
-            ImplementationContext(
-                implementation_document=implementation_document,
-                artifact_inventory=self.artifact_observation_identity.manifest(
-                    support=ArchitectureSupportState.UNSUPPORTED,
-                    plan_digest="",
-                    observations=(),
-                ),
-            ),
-        )
+        return self.architecture_conformance.compile_project_architecture_manifest(project_id, publication_id)
 
     def find_workspaces(self, project_id: str) -> tuple[WorkspaceBinding, ...]:
         return self.workspaces.find(project_id)
@@ -445,28 +386,14 @@ class ProjectsService:
             input.shape_yaml,
         )
 
-    def check_health(self, project_id: str, workspace_id: str) -> HealthReport:
-        configuration = self.registry.get_current_architecture_configuration(project_id)
-        project = self.registry.get(project_id)
-        binding = self.contracts.get_binding(project_id)
-        if binding.state == "unconfigured":
-            raise ProjectsError("Project health requires a configured operating contract.")
-        return self.health.check(
-            project,
-            self.workspaces.get(project_id, workspace_id),
-            configuration,
-            cast(ConfiguredOperatingContractBinding, binding),
-        )
+    def check_health(self, project_id: str, workspace_id: str) -> ProjectHealthReport:
+        return self.architecture_conformance.check_health(project_id, workspace_id)
 
-    def read_health_attestation(
-        self,
-        project_id: str,
-        workspace_id: str,
-        expected_revision: str,
-    ) -> ArchitectureConformanceAttestation:
-        return self.reports.read_health_attestation(
-            self.check_health(project_id, workspace_id),
-            expected_revision,
+    def read_architecture_health_findings(
+        self, project_id: str, workspace_id: str, expected_revision: str, offset: int, limit: int
+    ) -> ArchitectureFindingPage:
+        return self.architecture_conformance.read_architecture_health_findings(
+            project_id, workspace_id, expected_revision, offset, limit
         )
 
     def read_health_findings(

@@ -77,27 +77,6 @@ class ProjectsController(ControllerBase):
         return manifest.model_dump(mode="json")
 
     @route.post(
-        "/{project_id}/architecture-contract-publications/{publication_id}/comparisons",
-        response=schemas.ArchitectureComparisonResponse,
-        operation_id="compare_project_architecture_manifest",
-        summary="Compare a project architecture manifest",
-        description="Compare the accepted expected-code contract with one public Modwire implementation manifest.",
-    )
-    def compare_architecture_manifest(
-        self,
-        request,
-        project_id: Annotated[str, Path(description="Project identifier.")],
-        publication_id: Annotated[str, Path(description="Architecture-contract publication identifier.")],
-        body: schemas.CompareArchitectureManifest,
-    ):
-        comparison = DjangoRequest.resolve(request, ProjectsService).compare_project_architecture_manifest(
-            project_id,
-            publication_id,
-            body.implementation_document,
-        )
-        return comparison.model_dump(mode="json")
-
-    @route.post(
         "/operating-contracts",
         response={201: schemas.OperatingContract},
         operation_id="create_operating_contract",
@@ -745,8 +724,8 @@ class ProjectsController(ControllerBase):
                     "workspace_id": SirenSourceInput(location="path", name="workspace_id"),
                 },
             ),
-            "attestation": SirenFollowUp(
-                operation_id="read_project_health_attestation",
+            "architecture_findings": SirenFollowUp(
+                operation_id="read_architecture_health_findings",
                 parameters={"query.expected_revision": "revision"},
                 rel="item",
                 scope=SirenScope.ENTITY,
@@ -760,7 +739,7 @@ class ProjectsController(ControllerBase):
         summary="Check project health",
         description=(
             "Evaluate gating architecture rules, accepted-contract conformance, and project-guidance integrity, "
-            "then attest the exact conformance inputs and findings."
+            "and return the typed structural comparison."
         ),
     )
     def check_health(
@@ -771,24 +750,33 @@ class ProjectsController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, ProjectsService).check_health(project_id, workspace_id)
 
-    @route.get(
-        "/{project_id}/workspaces/{workspace_id}/health-attestation",
-        response=schemas.ArchitectureConformanceAttestation,
-        operation_id="read_project_health_attestation",
-        summary="Read project health attestation",
-        description="Return the complete architecture-conformance attestation for one exact health revision.",
+    @SirenContinuation(
+        http_get,
+        "/{project_id}/workspaces/{workspace_id}/architecture-health-findings",
+        response=schemas.ArchitectureFindingPage,
+        operation_id="read_architecture_health_findings",
+        continuation={"offset": "next_offset", "limit": "limit"},
+        source_inputs={
+            "project_id": SirenSourceInput(location="path", name="project_id"),
+            "workspace_id": SirenSourceInput(location="path", name="workspace_id"),
+            "expected_revision": SirenSourceInput(location="query", name="expected_revision"),
+        },
+        summary="Read architecture health findings",
+        description="Read typed structural findings for one exact project health revision.",
     )
-    def read_health_attestation(
+    def read_architecture_health_findings(
         self,
         request,
         project_id: Annotated[str, Path(description="Project identifier.")],
         workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
-        query: Query[schemas.ReadHealthAttestation],
+        query: Query[schemas.ReadArchitectureHealthFindings],
     ):
-        return DjangoRequest.resolve(request, ProjectsService).read_health_attestation(
+        return DjangoRequest.resolve(request, ProjectsService).read_architecture_health_findings(
             project_id,
             workspace_id,
             query.expected_revision,
+            query.offset,
+            query.limit,
         )
 
     @SirenContinuation(

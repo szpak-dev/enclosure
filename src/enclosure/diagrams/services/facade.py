@@ -1,4 +1,3 @@
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 from django.db.models import QuerySet
@@ -19,8 +18,8 @@ from ..models import Diagram, DiagramOrderField, DiagramOrdering, DiagramSet, So
 from .catalog import DiagramCatalogService, DiagramKindContentPage
 from .content import DiagramContentDocument, DiagramContentPage, DiagramContentService
 from .contracts import DiagramContractService, DiagramContractSnapshot
-from .contracts.semantics.model import DiagramContractSemantics
-from .contracts.semantics.service import DiagramContractSemanticsService
+from .contracts.structure.model import ClassStructureContract, TreeStructureContract
+from .contracts.structure.service import DiagramStructureService
 from .diagram_sets.model import DiagramSetPage
 from .diagram_sets.service import DiagramSetService
 from .editing.model import DiagramBatchReceipt, DiagramPage
@@ -35,7 +34,7 @@ class DiagramsService:
     catalog: DiagramCatalogService
     content: DiagramContentService
     contracts: DiagramContractService
-    semantics: DiagramContractSemanticsService
+    structure: DiagramStructureService
     diagram_sets: DiagramSetService
     editing: DiagramEditingService
     png: DiagramPngService
@@ -107,14 +106,15 @@ class DiagramsService:
     ) -> DiagramContractSnapshot:
         return self.contracts.resolve(diagram_set_id, diagram_id, expected_revision)
 
-    def interpret_contract_snapshot(
-        self,
-        kind: str,
-        snapshot: Mapping[str, JsonValue],
-        snapshot_version: int,
-        registry_fingerprint: str,
-    ) -> DiagramContractSemantics:
-        return self.semantics.interpret(kind, snapshot, snapshot_version, registry_fingerprint)
+    def tree_structure(
+        self, snapshot: dict[str, JsonValue], snapshot_version: int, registry_fingerprint: str
+    ) -> TreeStructureContract:
+        return self.structure.tree_structure(snapshot, snapshot_version, registry_fingerprint)
+
+    def class_structure(
+        self, snapshot: dict[str, JsonValue], snapshot_version: int, registry_fingerprint: str
+    ) -> ClassStructureContract:
+        return self.structure.class_structure(snapshot, snapshot_version, registry_fingerprint)
 
     def read_diagram_content(
         self,

@@ -3,16 +3,27 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 
-class ArchitectureDiagramRole(StrEnum):
-    TREE = "tree"
-    UML = "uml"
-    ENTITY = "entity"
+class ArchitectureContractDiagramKind(StrEnum):
+    TREE_VIEW = "treeView-beta"
+    CLASS_DIAGRAM = "classDiagram"
 
 
-class ArchitectureDiagramScope(StrEnum):
-    COMPLETE = "complete"
-    FOCUSED = "focused"
-    REFERENCE = "reference"
+class ArchitectureClassPlacementInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    class_diagram_id: str
+    class_element_id: str
+    tree_diagram_id: str
+    file_element_id: str
+
+
+class ArchitectureClassPlacement(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    class_diagram_id: str
+    class_element_id: str
+    tree_diagram_id: str
+    file_element_id: str
 
 
 class ArchitectureContractCoverage(StrEnum):
@@ -25,8 +36,7 @@ class ArchitectureContractDiagramInput(BaseModel):
 
     diagram_id: str
     expected_revision: int
-    role: ArchitectureDiagramRole
-    scope: ArchitectureDiagramScope
+    kind: ArchitectureContractDiagramKind
 
 
 class ArchitectureContractExclusionInput(BaseModel):
@@ -44,6 +54,7 @@ class ArchitectureContractUnitInput(BaseModel):
     source_root: str
     coverage: ArchitectureContractCoverage
     diagrams: tuple[ArchitectureContractDiagramInput, ...] = Field(min_length=1)
+    placements: tuple[ArchitectureClassPlacementInput, ...]
     exclusions: tuple[ArchitectureContractExclusionInput, ...]
 
 
@@ -52,18 +63,11 @@ class ArchitectureContractDiagramContract(BaseModel):
 
     diagram_id: str
     diagram_revision: int
-    role: ArchitectureDiagramRole
-    scope: ArchitectureDiagramScope
-    kind: str
+    kind: ArchitectureContractDiagramKind
     snapshot_version: int
     registry_fingerprint: str
     snapshot_digest: str
     snapshot: dict[str, JsonValue]
-
-
-class ArchitectureContractDiagram(ArchitectureContractDiagramContract):
-    id: str
-    position: int
 
 
 class ArchitectureContractExclusionContract(BaseModel):
@@ -71,11 +75,6 @@ class ArchitectureContractExclusionContract(BaseModel):
 
     path: str
     reason: str
-
-
-class ArchitectureContractExclusion(ArchitectureContractExclusionContract):
-    id: str
-    position: int
 
 
 class ArchitectureContractUnitContract(BaseModel):
@@ -86,14 +85,8 @@ class ArchitectureContractUnitContract(BaseModel):
     source_root: str
     coverage: ArchitectureContractCoverage
     diagrams: tuple[ArchitectureContractDiagramContract, ...] = Field(min_length=1)
+    placements: tuple[ArchitectureClassPlacement, ...]
     exclusions: tuple[ArchitectureContractExclusionContract, ...]
-
-
-class ArchitectureContractUnit(ArchitectureContractUnitContract):
-    id: str
-    position: int
-    diagrams: tuple[ArchitectureContractDiagram, ...] = Field(min_length=1)
-    exclusions: tuple[ArchitectureContractExclusion, ...]
 
 
 class ArchitectureContractCandidate(BaseModel):
@@ -113,4 +106,4 @@ class ArchitectureContractPublication(BaseModel):
     version: int
     authority: str
     revision: str
-    units: tuple[ArchitectureContractUnit, ...] = Field(min_length=1)
+    units: tuple[ArchitectureContractUnitContract, ...] = Field(min_length=1)

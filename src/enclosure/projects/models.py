@@ -207,6 +207,9 @@ class ArchitectureContractPublication(ShortUUIDModel):
     authority = models.CharField(max_length=512)
     revision = models.CharField(max_length=64)
 
+    schema_version = models.PositiveIntegerField(default=1)
+    structural_units = models.JSONField(null=True)
+
     class Meta:
         constraints = [
             models.UniqueConstraint(

@@ -1,8 +1,20 @@
-from pydantic import BaseModel, ConfigDict
+import json
+from dataclasses import dataclass
+from hashlib import sha256
+
+from wireup import injectable
+
+from .model import ArchitectureContractManifest
 
 
-class ArchitectureComparisonIdentity(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    schema_version: int = 4
-    revision: str = "language-neutral-architecture-comparator-v4"
+@injectable
+@dataclass(frozen=True)
+class ArchitectureManifestIdentity:
+    def digest(self, manifest: ArchitectureContractManifest) -> str:
+        canonical = json.dumps(
+            manifest.model_dump(mode="json", exclude={"digest"}),
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        )
+        return sha256(canonical.encode("utf-8")).hexdigest()

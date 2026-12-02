@@ -1,8 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from modwire.application import ModwireApplication, ScanPolicy
-from modwire.shared.code.models.queryable_code_map import QueryableCodeMap
+from modwire.application import ModwireApplication, QueryableCodeMap, ScanPolicy
 from wireup import injectable
 
 from .package import SourceCodePackage

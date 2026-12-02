@@ -4,7 +4,7 @@ from time import perf_counter_ns
 
 from wireup import injectable
 
-from .model import CacheOutcomeState, HealthCacheStage, HealthExecutionPhase, HealthPhaseDiagnostic, HealthPhaseToken
+from .model import HealthExecutionPhase, HealthPhaseDiagnostic, HealthPhaseToken
 from .reporter import HealthPhaseReporter
 
 
@@ -40,16 +40,12 @@ class HealthPhaseDiagnostics:
         *,
         outcome: str = "completed",
         item_count: int = 0,
-        cache_outcome: CacheOutcomeState = CacheOutcomeState.NOT_APPLICABLE,
-        cache_stages: tuple[HealthCacheStage, ...] = (),
     ) -> HealthPhaseDiagnostic:
         diagnostic = HealthPhaseDiagnostic(
             phase=token.phase,
             duration_ns=perf_counter_ns() - token.started_ns,
             outcome=outcome,
             item_count=item_count,
-            cache_outcome=cache_outcome,
-            cache_stages=cache_stages,
         )
         self.diagnostics.set((*self.diagnostics.get(), diagnostic))
         self.reporter.get().report_phase(diagnostic)

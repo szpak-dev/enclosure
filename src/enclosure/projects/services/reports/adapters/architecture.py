@@ -1,18 +1,15 @@
-import json
 from dataclasses import dataclass
-from hashlib import sha256
-from typing import cast
 
 import yaml
 from django.conf import settings
 from modwire.application import (
+    ArchitectureConfig,
     CacheOptions,
     ModwireApplication,
     ScanPolicy,
     SourceObservationInvalidatedError,
 )
-from modwire.architecture.config.models.architecture_config import ArchitectureConfig
-from pydantic import JsonValue
+from pydantic import JsonValue, TypeAdapter
 from wireup import injectable
 from yaml import YAMLError
 
@@ -21,7 +18,6 @@ from enclosure.diagnostics.services import CacheDiagnosticsContext
 from ....errors import ProjectsError
 from ..model import (
     ArchitectureCodeMapObservation,
-    ArchitectureObservation,
     ArchitectureReportObservation,
     ArchitectureSource,
     ArchitectureSourceObservation,
@@ -88,27 +84,11 @@ class ArchitectureAdapter:
         reports = application.analyze_cached_with_diagnostics(observation.code_map, config, cache)
         self.cache_diagnostics.record(reports.outcomes)
         return ArchitectureReportObservation(
-            reports=tuple(cast(dict[str, JsonValue], report.to_dict(mode="json")) for report in reports.value),
+            reports=tuple(
+                TypeAdapter(dict[str, JsonValue]).validate_python(report.to_dict(mode="json"))
+                for report in reports.value
+            ),
             source_digest=observation.source_digest,
-        )
-
-    def observe(self, observation: ArchitectureCodeMapObservation) -> ArchitectureObservation:
-        application = ModwireApplication.create()
-        formats = tuple(item for item in application.implementation_manifest_formats() if item.id == "canonical-json")
-        if len(formats) != 1:
-            raise ProjectsError("Modwire must provide exactly one canonical implementation-manifest format.")
-        document = application.implementation_manifest(observation.code_map.code_map, formats[0])
-        implementation_document = cast(dict[str, JsonValue], document.model_dump(mode="json"))
-        canonical_document = json.dumps(
-            implementation_document,
-            ensure_ascii=False,
-            separators=(",", ":"),
-            sort_keys=True,
-        )
-        return ArchitectureObservation(
-            implementation_document=implementation_document,
-            source_digest=observation.source_digest,
-            document_digest=sha256(canonical_document.encode("utf-8")).hexdigest(),
         )
 
     def verify_source_identity(self, source: ArchitectureSource, expected_digest: str) -> None:
@@ -122,7 +102,9 @@ class ArchitectureAdapter:
         shape_yaml: str,
     ) -> ArchitectureConfig:
         try:
-            values = yaml.safe_load("\n".join((boundaries_yaml, shape_yaml)))
+            values = TypeAdapter(dict[str, JsonValue]).validate_python(
+                yaml.safe_load("\n".join((boundaries_yaml, shape_yaml)))
+            )
             return application.configure(values)
         except (ValueError, YAMLError) as error:
             raise ProjectsError(f"Invalid architecture configuration: {error}") from error

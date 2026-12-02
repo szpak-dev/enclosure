@@ -3,22 +3,9 @@ from enum import StrEnum
 from typing import Annotated, Literal, TypedDict
 
 from modwire.application import QueryableCodeMap, SourceObservation
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
 
-from ..architecture_manifests.model import (
-    ArchitectureComparisonState,
-    ArchitectureFindingKind,
-    ArchitectureFindingOwner,
-    ArchitectureSemanticValue,
-)
-from ..health.attestations.model import ArchitectureConformanceAttestation
-from ..health.conformance.model import (
-    ArchitectureAssertionEvidence,
-    ArchitectureConformanceCoverage,
-    ArchitectureConformanceReport,
-    ArchitectureCoverageEvidence,
-    ArchitectureUnexpectedEvidence,
-)
+from ..architecture_manifests.comparison.model import ArchitectureComparison
 
 
 class ArchitectureReportMetadata(TypedDict):
@@ -180,19 +167,10 @@ class GuidanceHealthFinding(HealthFinding):
     remediation: str
 
 
-class ConformanceHealthFinding(HealthFinding):
-    kind: Literal["conformance"]
-    fingerprint: str
-    contract_unit: str
-    evidence: Annotated[
-        ArchitectureAssertionEvidence | ArchitectureUnexpectedEvidence | ArchitectureCoverageEvidence,
-        Field(discriminator="kind"),
-    ]
-    expected: ArchitectureSemanticValue
-    observed: tuple[ArchitectureSemanticValue, ...]
-    state: ArchitectureComparisonState
-    finding_kind: ArchitectureFindingKind
-    owner: ArchitectureFindingOwner
+class HealthFindingDocument(
+    RootModel[Annotated[ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding, Field(discriminator="kind")]]
+):
+    root: ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding = Field(discriminator="kind")
 
 
 class HealthReportSummary(ReportValue):
@@ -200,14 +178,12 @@ class HealthReportSummary(ReportValue):
     title: str
     failure_count: int
     advisory_count: int
-    coverage: tuple[ArchitectureConformanceCoverage, ...]
 
 
 class HealthReportSet(ReportValue):
     healthy: bool
     reports: tuple[dict[str, JsonValue], ...]
-    conformance: ArchitectureConformanceReport
-    attestation: ArchitectureConformanceAttestation
+    comparison: ArchitectureComparison
 
 
 class ArchitectureSource(ReportValue):
@@ -231,12 +207,6 @@ class ArchitectureCodeMapObservation:
     source_digest: str
 
 
-class ArchitectureObservation(ReportValue):
-    implementation_document: dict[str, JsonValue]
-    source_digest: str
-    document_digest: str
-
-
 class ArchitectureReportObservation(ReportValue):
     reports: tuple[dict[str, JsonValue], ...]
     source_digest: str
@@ -246,7 +216,6 @@ class HealthReport(ReportValue):
     revision: str
     outcome: HealthOutcome
     healthy: bool
-    attestation: ArchitectureConformanceAttestation
     reports: tuple[HealthReportSummary, ...]
     failure_count: int
     advisory_count: int
@@ -254,20 +223,18 @@ class HealthReport(ReportValue):
     advisory_kind: HealthFindingKind
     targets: tuple[str, ...]
     next_actions: tuple[str, ...]
-    failures: tuple[
-        Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding | ConformanceHealthFinding,
-            Field(discriminator="kind"),
-        ],
-        ...,
-    ]
-    advisories: tuple[
-        Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding | ConformanceHealthFinding,
-            Field(discriminator="kind"),
-        ],
-        ...,
-    ]
+    failures: tuple[HealthFindingDocument, ...]
+    advisories: tuple[HealthFindingDocument, ...]
+
+
+class ProjectHealthReport(HealthReport):
+    comparison: ArchitectureComparison
+
+
+class ArchitectureHealthResult(ReportValue):
+    healthy: bool
+    reports: tuple[dict[str, JsonValue], ...]
+    comparison: ArchitectureComparison
 
 
 class HealthFindingPage(ReportValue):
@@ -276,13 +243,7 @@ class HealthFindingPage(ReportValue):
     offset: int
     limit: int
     total: int
-    items: tuple[
-        Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding | ConformanceHealthFinding,
-            Field(discriminator="kind"),
-        ],
-        ...,
-    ]
+    items: tuple[HealthFindingDocument, ...]
     has_more: bool
     next_offset: int
 

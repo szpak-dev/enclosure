@@ -8,17 +8,16 @@ from pydantic import JsonValue
 from wireup import injectable
 
 from ...errors import ProjectsError
-from ..health.attestations.model import ArchitectureConformanceAttestation
 from .adapters.architecture import ArchitectureAdapter
 from .model import (
     ArchitectureReportMetadata,
     ArchitectureSource,
     ClusterInput,
-    ConformanceHealthFinding,
     FlowFindingInput,
     FlowHealthFinding,
     GuidanceFindingInput,
     GuidanceHealthFinding,
+    HealthFindingDocument,
     HealthFindingKind,
     HealthFindingPage,
     HealthOutcome,
@@ -65,28 +64,10 @@ class ReportsService:
                     title=title,
                     failure_count=len(report_failures),
                     advisory_count=len(report_advisories),
-                    coverage=(),
                 )
             )
             failures.extend(report_failures)
             advisories.extend(report_advisories)
-        conformance_failures = tuple(
-            ConformanceHealthFinding(
-                kind="conformance",
-                **finding.model_dump(mode="python"),
-            )
-            for finding in report.conformance.findings
-        )
-        summaries.append(
-            HealthReportSummary(
-                id=report.conformance.id,
-                title=report.conformance.title,
-                failure_count=len(conformance_failures),
-                advisory_count=0,
-                coverage=report.conformance.coverage,
-            )
-        )
-        failures.extend(conformance_failures)
         targets = tuple(dict.fromkeys(finding.target for finding in (*failures, *advisories)))
         next_actions = tuple(dict.fromkeys(finding.next_action for finding in (*failures, *advisories)))
         outcome = (
@@ -100,7 +81,6 @@ class ReportsService:
             revision=self.health_revision(report),
             outcome=outcome,
             healthy=report.healthy,
-            attestation=report.attestation,
             reports=tuple(summaries),
             failure_count=len(failures),
             advisory_count=len(advisories),
@@ -108,18 +88,9 @@ class ReportsService:
             advisory_kind=HealthFindingKind.ADVISORY,
             targets=targets,
             next_actions=next_actions,
-            failures=tuple(failures),
-            advisories=tuple(advisories),
+            failures=tuple(HealthFindingDocument(finding) for finding in failures),
+            advisories=tuple(HealthFindingDocument(finding) for finding in advisories),
         )
-
-    def read_health_attestation(
-        self,
-        report: HealthReport,
-        expected_revision: str,
-    ) -> ArchitectureConformanceAttestation:
-        if report.revision != expected_revision:
-            raise ProjectsError("Project health changed; check it again before requesting the attestation.")
-        return report.attestation
 
     def read_health_findings(
         self,
@@ -310,8 +281,7 @@ class ReportsService:
         canonical = json.dumps(
             {
                 "reports": report.reports,
-                "conformance": report.conformance.model_dump(mode="json"),
-                "attestation": report.attestation.model_dump(mode="json"),
+                "comparison": report.comparison.model_dump(mode="json"),
             },
             ensure_ascii=False,
             separators=(",", ":"),

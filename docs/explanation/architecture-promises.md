@@ -1,21 +1,19 @@
 # Architecture as an executable promise
 
-An architecture diagram becomes decorative when nothing can distinguish an
-implementation that keeps it from one that quietly abandons it.
+Mermaiden supplies typed, revisioned diagram snapshots. An accepted architecture
+publication assigns exact TreeView and ClassDiagram revisions to governed units,
+records explicit class-to-file placements, and identifies coverage exclusions.
+Enclosure compiles those declarations into an expected structural contract.
 
-Mermaiden gives Enclosure typed, revisioned diagram snapshots. An accepted
-architecture publication assigns diagram roles to covered units and records
-explicit exclusions. Enclosure compiles that intent into a language-neutral
-expected implementation manifest.
+Modwire's public Code Map supplies observed files and declarations. Enclosure
+binds classes by exact file and name, then compares properties, methods, ordered
+parameters, and recursive type references. The health worker shares that Code Map
+with Modwire's configured architecture analyses.
 
-Modwire observes the source tree, identities, dependencies, flows, cycles,
-re-entry, and configured shape. Enclosure compares the implementation document
-with the expected manifest and records digest-backed evidence in project health.
+The comparison does not interpret framework conventions, inheritance,
+relationships, annotations, visibility, or runtime behavior. Missing declared
+types and unsupported observations have distinct outcomes. Incomplete evidence
+cannot become a successful comparison.
 
-The comparison is deliberately bounded. Enclosure does not infer authoritative
-intent from arbitrary code, and it does not claim that every UML idea is
-executable. It verifies the facts represented by the accepted contract and the
-configured analyzers.
-
-A violation is therefore neither an aesthetic disagreement nor a model's opinion.
-It is a declared promise that the observed implementation did not keep.
+Accepted diagrams define the intended structure. The Code Map describes the
+observed source.

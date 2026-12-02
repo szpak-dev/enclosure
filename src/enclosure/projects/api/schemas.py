@@ -4,6 +4,11 @@ from pydantic import Field, JsonValue
 
 from enclosure.shared.schemas import StrictSchema
 
+from ..services.architecture_contracts.model import ArchitectureClassPlacement, ArchitectureClassPlacementInput
+from ..services.architecture_manifests.comparison.model import ArchitectureComparison
+from ..services.architecture_manifests.model import ArchitectureContractManifestUnit
+from ..services.reports.architecture import ArchitectureFindingPage as ArchitectureFindingPage
+
 ProjectId = Annotated[str, Field(description="Project identifier.")]
 WorkspaceId = Annotated[str, Field(description="Workspace-binding identifier.")]
 
@@ -174,10 +179,7 @@ class UpdateProject(StrictSchema):
 class ArchitectureContractDiagramInput(StrictSchema):
     diagram_id: str = Field(description="Diagram identifier selected for the contract unit.", min_length=1)
     expected_revision: int = Field(description="Exact diagram revision accepted for publication.", ge=1)
-    role: Literal["tree", "uml", "entity"] = Field(description="Explicit semantic role of the diagram.")
-    scope: Literal["complete", "focused", "reference"] = Field(
-        description="Ownership scope claimed by the diagram within the contract unit."
-    )
+    kind: Literal["treeView-beta", "classDiagram"]
 
 
 class ArchitectureContractExclusionInput(StrictSchema):
@@ -191,9 +193,10 @@ class ArchitectureContractUnitInput(StrictSchema):
     source_root: str = Field(description="Normalized project-relative source root governed by the unit.", min_length=1)
     coverage: Literal["closed", "declared"] = Field(description="Coverage policy applied by later comparison.")
     diagrams: list[ArchitectureContractDiagramInput] = Field(
-        description="Ordered exact diagram revisions with explicit roles and scopes.",
+        description="Ordered exact diagram revisions with explicit structural kinds.",
         min_length=1,
     )
+    placements: list[ArchitectureClassPlacementInput] = Field(description="Exact accepted class-to-file placements.")
     exclusions: list[ArchitectureContractExclusionInput] = Field(
         default_factory=list,
         description="Ordered normalized coverage exclusions with mandatory rationale.",
@@ -208,36 +211,27 @@ class PublishArchitectureContract(StrictSchema):
 
 
 class ArchitectureContractDiagram(StrictSchema):
-    id: str = Field(description="Published diagram-membership identifier.")
     diagram_id: str = Field(description="Source diagram identifier retained as provenance.")
     diagram_revision: int = Field(description="Exact accepted source diagram revision.", ge=1)
-    role: Literal["tree", "uml", "entity"] = Field(description="Explicit semantic role of the diagram.")
-    scope: Literal["complete", "focused", "reference"] = Field(
-        description="Ownership scope claimed by the diagram within the unit."
-    )
-    kind: str = Field(description="Mermaiden diagram kind validated for the semantic role.")
+    kind: Literal["treeView-beta", "classDiagram"]
     snapshot_version: int = Field(description="Public Mermaiden snapshot contract version.", ge=1)
     registry_fingerprint: str = Field(description="Public Mermaiden registry fingerprint.")
     snapshot_digest: str = Field(description="SHA-256 digest of the canonical accepted snapshot.")
     snapshot: dict[str, JsonValue] = Field(description="Immutable derived canonical snapshot evidence.")
-    position: int = Field(description="Deterministic diagram position within the unit.", ge=0)
 
 
 class ArchitectureContractExclusion(StrictSchema):
-    id: str = Field(description="Published exclusion identifier.")
     path: str = Field(description="Normalized relative excluded path.")
     reason: str = Field(description="Accepted rationale for the exclusion.")
-    position: int = Field(description="Deterministic exclusion position within the unit.", ge=0)
 
 
 class ArchitectureContractUnit(StrictSchema):
-    id: str = Field(description="Published contract-unit identifier.")
     key: str = Field(description="Stable contract-unit key within the publication.")
     diagram_set_id: str = Field(description="Source diagram-set identity retained as provenance.")
     source_root: str = Field(description="Normalized project-relative governed source root.")
     coverage: Literal["closed", "declared"] = Field(description="Accepted coverage policy.")
-    position: int = Field(description="Deterministic unit position within the publication.", ge=0)
     diagrams: list[ArchitectureContractDiagram] = Field(description="Immutable accepted diagram evidence.")
+    placements: list[ArchitectureClassPlacement] = Field(description="Immutable explicit class-to-file placements.")
     exclusions: list[ArchitectureContractExclusion] = Field(description="Explicit accepted coverage exclusions.")
 
 
@@ -250,37 +244,17 @@ class ArchitectureContractPublication(StrictSchema):
     units: list[ArchitectureContractUnit] = Field(description="Ordered immutable project contract units.")
 
 
-class CompareArchitectureManifest(StrictSchema):
-    implementation_document: dict[str, JsonValue] = Field(
-        description="Canonical public Modwire implementation-manifest document."
-    )
-
-
 class ArchitectureManifestResponse(StrictSchema):
     schema_version: int = Field(description="Architecture-manifest schema version.", ge=1)
     project_id: ProjectId
     publication_id: str = Field(description="Accepted architecture-contract publication identifier.")
     publication_version: int = Field(description="Accepted project-local publication version.", ge=1)
     publication_revision: str = Field(description="Revision of the accepted architecture-contract publication.")
-    units: list[dict[str, JsonValue]] = Field(description="Canonical language-neutral contract units and assertions.")
+    units: tuple[ArchitectureContractManifestUnit, ...] = Field(
+        description="Typed structural contract units and assertions."
+    )
     digest_algorithm: Literal["sha256"] = Field(description="Algorithm covering the canonical manifest.")
     digest: str = Field(description="Digest of the canonical expected-code contract.")
-
-
-class ArchitectureComparisonResponse(StrictSchema):
-    schema_version: int = Field(description="Architecture-comparison schema version.", ge=1)
-    contract_digest: str = Field(description="Digest of the expected architecture manifest.")
-    implementation_digest: str = Field(description="Digest of canonical implementation evidence and receipts.")
-    realization_digest: str = Field(description="Digest of explicit architecture-to-implementation bindings.")
-    source_digest: str = Field(description="Digest of the observed source manifest.")
-    conclusion: Literal["conforms", "does_not_conform", "unverified"] = Field(
-        description="Deterministic project-conformance conclusion."
-    )
-    results: list[dict[str, JsonValue]] = Field(description="Typed assertion results and findings.")
-    passed: int = Field(description="Number of passing required assertions.", ge=0)
-    failed: int = Field(description="Number of failing required or coverage assertions.", ge=0)
-    unverified: int = Field(description="Number of assertions without sufficient evidence.", ge=0)
-    digest: str = Field(description="Digest of the canonical comparison result.")
 
 
 class CreateOperatingContract(StrictSchema):
@@ -518,147 +492,18 @@ class GuidanceHealthFinding(HealthFinding):
     remediation: str = Field(description="Remediation category supplied by the owning guidance rule.")
 
 
-class ArchitectureDiagramEvidence(StrictSchema):
-    diagram_id: str = Field(description="Accepted diagram identifier supporting the assertion.")
-    diagram_revision: int = Field(description="Exact accepted diagram revision.", ge=1)
-    element_id: str = Field(description="Stable diagram element identity supporting the assertion.")
-
-
-class ArchitectureDiagramRevision(StrictSchema):
-    diagram_id: str = Field(description="Accepted diagram identifier governing the contract unit.")
-    diagram_revision: int = Field(description="Exact accepted diagram revision.", ge=1)
-
-
-class ArchitectureAssertionEvidence(StrictSchema):
-    kind: Literal["assertion"] = Field(description="Contract-assertion evidence discriminator.")
-    diagram_evidence: tuple[ArchitectureDiagramEvidence, ...] = Field(
-        description="Exact diagram elements and revisions supporting the assertion."
-    )
-    implementation_evidence_ids: tuple[str, ...] = Field(
-        description="Canonical implementation evidence identities evaluated by the assertion."
-    )
-
-
-class ArchitectureUnexpectedEvidence(StrictSchema):
-    kind: Literal["unexpected"] = Field(description="Unexpected-implementation evidence discriminator.")
-    implementation_evidence_ids: tuple[str, ...] = Field(
-        description="Canonical unexpected implementation evidence identities."
-    )
-
-
-class ArchitectureCoverageEvidence(StrictSchema):
-    kind: Literal["coverage"] = Field(description="Closed-coverage evidence discriminator.")
-    diagram_revisions: tuple[ArchitectureDiagramRevision, ...] = Field(
-        description="Accepted diagrams establishing closed coverage for the contract unit."
-    )
-    assertion_kind: Literal[
-        "artifact",
-        "classifier",
-        "member",
-        "relationship",
-        "entity",
-        "entity_field",
-    ] = Field(description="Language-neutral assertion kind whose closed coverage could not be verified.")
-
-
-class ArchitectureSemanticValue(StrictSchema):
-    kind: Literal[
-        "artifact",
-        "classifier",
-        "member",
-        "relationship",
-        "entity",
-        "entity_field",
-    ] = Field(description="Language-neutral semantic value kind.")
-    fields: dict[str, JsonValue] = Field(description="Typed semantic fields serialized without provider payloads.")
-
-
-class ConformanceHealthFinding(HealthFinding):
-    kind: Literal["conformance"] = Field(description="Architecture-conformance evidence discriminator.")
-    fingerprint: str = Field(description="Stable fingerprint of the canonical assertion result.")
-    contract_unit: str = Field(description="Accepted architecture-contract unit containing the assertion.")
-    evidence: Annotated[
-        ArchitectureAssertionEvidence | ArchitectureUnexpectedEvidence | ArchitectureCoverageEvidence,
-        Field(discriminator="kind"),
-    ] = Field(description="Typed, non-synthetic location evidence for this finding.")
-    expected: ArchitectureSemanticValue = Field(description="Canonical expected semantic value.")
-    observed: tuple[ArchitectureSemanticValue, ...] = Field(description="Canonical observed semantic values.")
-    state: Literal["fail", "unverified"] = Field(description="Non-passing assertion state.")
-    finding_kind: Literal["missing", "unexpected", "mismatched", "ambiguous", "unsupported"] = Field(
-        description="Typed conformance failure classification."
-    )
-    owner: Literal["contract", "realization", "implementation", "observer"] = Field(
-        description="Authoritative boundary that owns remediation."
-    )
-
-
-class ArchitectureConformanceCoverage(StrictSchema):
-    assertion_kind: Literal[
-        "artifact",
-        "classifier",
-        "member",
-        "relationship",
-        "entity",
-        "entity_field",
-    ] = Field(description="Language-neutral semantic kind covered by the accepted contract.")
-    passed: int = Field(description="Passing mandatory assertions.", ge=0)
-    failed: int = Field(description="Failing mandatory or closed-coverage assertions.", ge=0)
-    unverified: int = Field(description="Mandatory assertions lacking complete evidence.", ge=0)
-
-
-class ArchitectureAttestationComponent(StrictSchema):
-    kind: Literal[
-        "contract",
-        "implementation_evidence",
-        "realization",
-        "policies",
-        "configuration",
-        "schemas",
-        "tools",
-        "comparator",
-        "findings",
-    ] = Field(description="Attested evidence component.")
-    digest: str = Field(description="SHA-256 digest of the canonical evidence component.")
-
-
-class ArchitectureConformanceAttestation(StrictSchema):
-    schema_version: int = Field(description="Architecture-attestation schema version.", ge=1)
-    digest_algorithm: Literal["sha256"] = Field(description="Attestation digest algorithm.")
-    components: tuple[ArchitectureAttestationComponent, ...] = Field(
-        description="Complete ordered attestation evidence."
-    )
-    contract_digest: str = Field(description="Digest covering the accepted contract bundle.")
-    implementation_evidence_digest: str = Field(
-        description="Digest covering canonical observations and provider receipts."
-    )
-    realization_digest: str = Field(description="Digest covering every intent-to-evidence binding outcome.")
-    source_digest: str = Field(description="Digest covering the observed source manifest.")
-    policy_digest: str = Field(description="Digest covering the effective operating-contract policies.")
-    configuration_digest: str = Field(description="Digest covering the architecture configuration revision.")
-    schema_digest: str = Field(description="Digest covering all participating schema versions.")
-    tools_digest: str = Field(description="Digest covering the observed producer tools.")
-    comparator_digest: str = Field(description="Digest covering the comparator revision.")
-    findings_digest: str = Field(description="Digest covering the complete ordered comparison.")
-    digest: str = Field(description="SHA-256 digest of the complete canonical attestation.")
-
-
 class HealthReportSummary(StrictSchema):
     id: str = Field(description="Stable health-report identifier.")
     title: str = Field(description="Human-readable health-report title.")
     failure_count: int = Field(description="Number of gating failures.", ge=0)
     advisory_count: int = Field(description="Number of advisory findings.", ge=0)
-    coverage: tuple[ArchitectureConformanceCoverage, ...] = Field(
-        description="Per-semantic-kind assertion totals; empty for non-conformance reports."
-    )
 
 
 class HealthReport(StrictSchema):
     revision: str = Field(description="SHA-256 revision of the complete canonical health report.")
     outcome: Literal["healthy", "advisory", "gating-failure"] = Field(description="Overall health outcome.")
     healthy: bool = Field(description="Whether all gating architecture and guidance rules pass.")
-    attestation: ArchitectureConformanceAttestation = Field(
-        description="Immutable architecture-conformance evidence for this completed health run."
-    )
+    comparison: ArchitectureComparison = Field(description="Typed structural comparison for this completed health run.")
     reports: tuple[HealthReportSummary, ...] = Field(description="Compact architecture and guidance report summaries.")
     failure_count: int = Field(description="Total gating failures.", ge=0)
     advisory_count: int = Field(description="Total advisory findings.", ge=0)
@@ -668,14 +513,14 @@ class HealthReport(StrictSchema):
     next_actions: tuple[str, ...] = Field(description="Distinct deterministic remediation instructions.")
     failures: tuple[
         Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding | ConformanceHealthFinding,
+            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding,
             Field(discriminator="kind"),
         ],
         ...,
     ] = Field(description="Typed gating findings.")
     advisories: tuple[
         Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding | ConformanceHealthFinding,
+            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding,
             Field(discriminator="kind"),
         ],
         ...,
@@ -689,8 +534,10 @@ class ReadHealthFindings(StrictSchema):
     limit: int = Field(default=0, description="Maximum findings returned; zero selects the remainder.", ge=0)
 
 
-class ReadHealthAttestation(StrictSchema):
-    expected_revision: str = Field(description="Health revision on which the read is based.")
+class ReadArchitectureHealthFindings(StrictSchema):
+    expected_revision: str
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=50, ge=1, le=200)
 
 
 class HealthFindingPage(StrictSchema):
@@ -701,7 +548,7 @@ class HealthFindingPage(StrictSchema):
     total: int = Field(description="Total findings in the selected collection.", ge=0)
     items: tuple[
         Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding | ConformanceHealthFinding,
+            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding,
             Field(discriminator="kind"),
         ],
         ...,

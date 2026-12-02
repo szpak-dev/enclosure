@@ -70,7 +70,6 @@ that operation.
 | `GET` | `/api/projects/{project_id}/architecture-configurations/{configuration_id}/content` | `read_project_architecture_configuration_content` | Read architecture configuration content |
 | `POST` | `/api/projects/{project_id}/architecture-contract-publications` | `publish_project_architecture_contract` | Publish a project architecture contract |
 | `GET` | `/api/projects/{project_id}/architecture-contract-publications/{publication_id}` | `get_project_architecture_contract` | Get a project architecture contract |
-| `POST` | `/api/projects/{project_id}/architecture-contract-publications/{publication_id}/comparisons` | `compare_project_architecture_manifest` | Compare a project architecture manifest |
 | `GET` | `/api/projects/{project_id}/architecture-contract-publications/{publication_id}/manifest` | `compile_project_architecture_manifest` | Compile a project architecture manifest |
 | `GET` | `/api/projects/{project_id}/guidance-relationships` | `find_guidance_relationships` | List guidance relationships |
 | `PUT` | `/api/projects/{project_id}/guidance-relationships` | `replace_guidance_relationships` | Replace guidance relationships |
@@ -85,7 +84,7 @@ that operation.
 | `PUT` | `/api/projects/{project_id}/workspaces/{workspace_id}` | `replace_workspace` | Replace a workspace binding |
 | `DELETE` | `/api/projects/{project_id}/workspaces/{workspace_id}` | `delete_workspace` | Delete a workspace binding |
 | `PUT` | `/api/projects/{project_id}/workspaces/{workspace_id}/agent-instructions` | `install_workspace_agent_instructions` | Install workspace agent instructions |
-| `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/health-attestation` | `read_project_health_attestation` | Read project health attestation |
+| `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-findings` | `read_architecture_health_findings` | Read architecture health findings |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/health-findings` | `read_project_health_findings` | Read project health findings |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/health-violations` | `check_project_health` | Check project health |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/insights` | `read_project_insights` | Read project insights |
@@ -167,35 +166,48 @@ The OpenAPI components define these named transport schemas:
 - `ApplyDiagramCommand`
 - `ApplyDiagramCommandBatch`
 - `ApprovalRequest`
-- `ArchitectureAssertionEvidence`
-- `ArchitectureAttestationComponent`
-- `ArchitectureComparisonResponse`
+- `ArchitectureAssertionDocument`
+- `ArchitectureClassPlacement`
+- `ArchitectureClassPlacementInput`
+- `ArchitectureComparison`
+- `ArchitectureComparisonConclusion`
 - `ArchitectureConfigurationContent`
 - `ArchitectureConfigurationPage`
-- `ArchitectureConformanceAttestation`
-- `ArchitectureConformanceCoverage`
+- `ArchitectureContractCoverage`
 - `ArchitectureContractDiagram`
 - `ArchitectureContractDiagramInput`
 - `ArchitectureContractExclusion`
+- `ArchitectureContractExclusionContract`
 - `ArchitectureContractExclusionInput`
+- `ArchitectureContractManifestUnit`
 - `ArchitectureContractPublication`
 - `ArchitectureContractUnit`
 - `ArchitectureContractUnitInput`
-- `ArchitectureCoverageEvidence`
-- `ArchitectureDiagramEvidence`
 - `ArchitectureDiagramRevision`
+- `ArchitectureDifferenceDocument`
+- `ArchitectureDuplicateFinding`
+- `ArchitectureFindingDocument`
+- `ArchitectureFindingPage`
 - `ArchitectureManifestResponse`
-- `ArchitectureSemanticValue`
-- `ArchitectureUnexpectedEvidence`
+- `ArchitectureMismatchFinding`
+- `ArchitectureMissingFinding`
+- `ArchitectureMissingTypeFinding`
+- `ArchitectureParameterDifference`
+- `ArchitectureTypeDifference`
+- `ArchitectureTypeReference`
+- `ArchitectureUnexpectedFinding`
+- `ArchitectureUnsupportedTypeFinding`
+- `ArchitectureUnverifiedFinding`
 - `AuditEvent`
 - `AuditEventPage`
+- `CapabilityCoverage`
+- `CapabilityStatus`
 - `Category`
 - `CategoryPage`
 - `CategoryReference`
 - `CategorySchemaRevision`
-- `CompareArchitectureManifest`
+- `ClassAssertion`
 - `ConfiguredOperatingContractBinding`
-- `ConformanceHealthFinding`
 - `ContextBudget`
 - `ContextCoverage`
 - `ContextOmission`
@@ -224,6 +236,8 @@ The OpenAPI components define these named transport schemas:
 - `DiscoverProject`
 - `DiscoveredProject`
 - `DownloadDiagramPng`
+- `FactCapability`
+- `FileAssertion`
 - `FindAuditEvents`
 - `FindDiagramPage`
 - `FindPage`
@@ -248,20 +262,23 @@ The OpenAPI components define these named transport schemas:
 - `InsightsReport`
 - `JsonValue`
 - `Language`
+- `MethodAssertion`
 - `OperatingContract`
 - `OperatingContractReference`
 - `OperatingContractRevision`
+- `ParameterContract`
 - `Project`
 - `ProjectArchitectureConfiguration`
 - `ProjectArchitectureConfigurationReference`
 - `ProjectPage`
 - `ProjectReference`
+- `PropertyAssertion`
 - `PublishArchitectureContract`
 - `PublishOperatingContractRevision`
 - `ReadArchitectureConfigurationContent`
+- `ReadArchitectureHealthFindings`
 - `ReadDiagramContent`
 - `ReadDiagramKindContent`
-- `ReadHealthAttestation`
 - `ReadHealthFindings`
 - `ReadInsightContent`
 - `ReadInsightPage`
@@ -304,6 +321,11 @@ The OpenAPI components define these named transport schemas:
 - `SearchRecords`
 - `SearchScaffoldings`
 - `ShapeHealthFinding`
+- `SourceParameter`
+- `SourceParameterKind`
+- `SourceTypeAbsent`
+- `SourceTypeReference`
+- `SourceTypeUnsupported`
 - `Tag`
 - `TagPage`
 - `TemplateManifest`
