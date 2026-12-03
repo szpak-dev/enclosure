@@ -38,6 +38,17 @@ class DiagramSet(ShortUUIDModel):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class UniversalModelRevision(models.Model):
+    revision = models.CharField(max_length=64, primary_key=True)
+    document = models.TextField()
+
+
+class DiagramSetAuthoringContext(models.Model):
+    diagram_set = models.OneToOneField(DiagramSet, on_delete=models.CASCADE, primary_key=True)
+    revision = models.CharField(max_length=64)
+    document = models.TextField()
+
+
 class Diagram(ShortUUIDModel):
     diagram_set = models.ForeignKey(DiagramSet, on_delete=models.CASCADE, related_name="diagrams")
     title = models.CharField(max_length=255)

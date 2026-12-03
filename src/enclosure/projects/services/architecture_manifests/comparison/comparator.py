@@ -5,9 +5,10 @@ from wireup import injectable
 from ...reports.model import ArchitectureCodeMapObservation
 from ..bindings.resolver import ArchitectureBindingResolver
 from ..model import ArchitectureContractManifest
-from .coverage import ArchitectureContractCoverageEvaluator, ArchitectureObservationCoverageEvaluator
+from .contract_coverage import ArchitectureContractCoverageEvaluator
 from .identity import ArchitectureComparisonIdentity
 from .model import ArchitectureComparison, ArchitectureComparisonConclusion, ArchitectureFindingKind
+from .observation_coverage import ArchitectureObservationCoverageEvaluator
 from .signatures import ArchitectureSignatureComparator
 
 

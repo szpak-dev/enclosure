@@ -15,7 +15,7 @@ from sirenity import (
 
 from ...security.adapters.http import ReadSecurityPermission, SecurityPermission
 from ..services.facade import ProjectsService
-from . import schemas
+from . import architecture, schemas
 
 
 @api_controller("/projects", tags=["Projects"], permissions=[SecurityPermission])
@@ -749,14 +749,12 @@ class ProjectsController(ControllerBase):
         workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
     ):
         report = DjangoRequest.resolve(request, ProjectsService).check_health(project_id, workspace_id)
-        return schemas.HealthReport.model_validate(
-            {**report.model_dump(exclude={"comparison"}), "comparison": report.comparison}
-        )
+        return schemas.HealthReport.model_validate(report.model_dump(mode="json"))
 
     @SirenContinuation(
         http_get,
         "/{project_id}/workspaces/{workspace_id}/architecture-health-findings",
-        response=schemas.ArchitectureFindingPage,
+        response=architecture.ArchitectureFindingPage,
         operation_id="read_architecture_health_findings",
         continuation={"offset": "next_offset", "limit": "limit"},
         source_inputs={

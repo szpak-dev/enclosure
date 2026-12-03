@@ -1,12 +1,13 @@
+from ....diagrams.contracts.structure.authoring import DiagramAuthoringContext
 from dataclasses import dataclass
 
 from django.core.exceptions import ObjectDoesNotExist
 from wireup import injectable
 
-from enclosure.diagrams.errors import DiagramsError
-from enclosure.diagrams.services.contracts.model import DiagramContractSnapshot
-from enclosure.diagrams.services.contracts.structure.model import ClassStructureContract, TreeStructureContract
-from enclosure.diagrams.services.facade import DiagramsService
+from ....diagrams.errors import DiagramsError
+from ....diagrams.services.contracts.model import DiagramContractSnapshot
+from ....diagrams.contracts.structure.requirements import ClassStructureContract, TreeStructureContract
+from ....diagrams.services.facade import DiagramsService
 
 from ...errors import ProjectsError
 from ..architecture_contracts.model import ArchitectureContractDiagramContract
@@ -25,10 +26,12 @@ class DiagramStructureAdapter:
         except DiagramsError as error:
             raise ProjectsError("Architecture tree contract could not be read.") from error
 
-    def classes(self, diagram: ArchitectureContractDiagramContract) -> ClassStructureContract:
+    def classes(
+        self, diagram: ArchitectureContractDiagramContract, context: DiagramAuthoringContext
+    ) -> ClassStructureContract:
         try:
             return self.diagrams.class_structure(
-                diagram.snapshot, diagram.snapshot_version, diagram.registry_fingerprint
+                diagram.diagram_id, diagram.snapshot, diagram.snapshot_version, diagram.registry_fingerprint, context
             )
         except DiagramsError as error:
             raise ProjectsError("Architecture class contract could not be read.") from error

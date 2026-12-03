@@ -10,7 +10,7 @@ from ...errors import ProjectHealthCanceled, ProjectHealthTimedOut, ProjectsErro
 from ..architecture_manifests.service import ArchitectureManifestService
 from ..contracts.model import ConfiguredOperatingContractBinding
 from ..registry.model import ArchitectureConfiguration, Project
-from ..reports.architecture import ArchitectureHealthReportService
+from ..reports.architecture.service import ArchitectureHealthReportService
 from ..reports.model import ArchitectureSource, HealthReportSet, ProjectHealthReport
 from ..reports.service import ReportsService
 from ..workspaces.model import WorkspaceBinding

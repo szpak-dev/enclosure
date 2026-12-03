@@ -1,11 +1,19 @@
 from dataclasses import dataclass
 
-from modwire.application import CapabilityStatus, FactCapability, InventoryStatus, SourceSymbolKind
 from wireup import injectable
 
-from ...reports.model import ArchitectureCodeMapObservation
+from ...architecture_conformance.correspondence.model import UnverifiedReason
+from ...architecture_conformance.evidence.model import (
+    ContentDigestKind,
+    FactValue,
+    FilesystemEntryKind,
+    FilesystemObservation,
+    NameFact,
+    ProjectionResult,
+)
 from ..assertions.model import ArchitectureAssertionKind
-from ..comparison.model import ArchitectureDuplicateFinding, ArchitectureFindingDocument, ArchitectureMissingFinding
+from ..comparison.model import ArchitectureFindingDocument, AssertionStatus
+from ..comparison.types import ArchitectureTypeComparator
 from ..model import ArchitectureContractManifest
 from .model import ArchitectureBindingResolution, ArchitectureClassBinding, ArchitectureFileBinding
 
@@ -13,90 +21,88 @@ from .model import ArchitectureBindingResolution, ArchitectureClassBinding, Arch
 @injectable
 @dataclass(frozen=True)
 class ArchitectureBindingResolver:
+    types: ArchitectureTypeComparator
+
     def resolve(
-        self, manifest: ArchitectureContractManifest, observation: ArchitectureCodeMapObservation
+        self,
+        manifest: ArchitectureContractManifest,
+        filesystem: FilesystemObservation,
+        projection: ProjectionResult,
     ) -> ArchitectureBindingResolution:
         files: list[ArchitectureFileBinding] = []
         classes: list[ArchitectureClassBinding] = []
         findings: list[ArchitectureFindingDocument] = []
-        supported = {
-            coverage.capability
-            for coverage in observation.code_map.code_map.producer.capabilities
-            if coverage.status == CapabilityStatus.SUPPORTED
-        }
-        observed_files = tuple(observation.code_map.code_map.extraction.files.values())
+        entries = {entry.path: entry for entry in filesystem.entries}
         for unit in manifest.units:
-            declared_files = {
-                (document.root.diagram_id, document.root.element_id): document.root
+            coordinates = unit.coordinates()
+            file_ids = {
+                (item.diagram_id, item.element_id): item.reference()
                 for document in unit.assertions
-                if document.root.kind == ArchitectureAssertionKind.FILE
+                if (item := document.root).kind == ArchitectureAssertionKind.FILE
             }
-            placements = {
-                (placement.class_diagram_id, placement.class_element_id): placement for placement in unit.placements
-            }
-            bound_files: dict[str, ArchitectureFileBinding] = {}
-            for assertion in declared_files.values():
-                matches = tuple(file for file in observed_files if file.file_id == assertion.path)
-                if len(matches) == 0:
-                    if FactCapability.SOURCES in supported:
-                        findings.append(
-                            ArchitectureFindingDocument(
-                                ArchitectureMissingFinding(assertion_id=assertion.id, coordinate=assertion.path)
-                            )
+            placements = {(item.class_diagram_id, item.class_element_id): item for item in unit.placements}
+            for document in unit.assertions:
+                assertion = document.root
+                if assertion.kind != ArchitectureAssertionKind.FILE:
+                    continue
+                if assertion.path in entries:
+                    entry = entries[assertion.path]
+                    if (
+                        entry.kind == FilesystemEntryKind.REGULAR_FILE
+                        and entry.content_digest.root.kind == ContentDigestKind.KNOWNCONTENTDIGEST
+                    ):
+                        files.append(
+                            ArchitectureFileBinding(assertion_reference=assertion.reference(), observed_file=entry)
                         )
-                elif len(matches) > 1:
-                    findings.append(
-                        ArchitectureFindingDocument(
-                            ArchitectureDuplicateFinding(
-                                assertion_id=assertion.id, observed_ids=tuple(file.file_id for file in matches)
-                            )
-                        )
-                    )
-                else:
-                    binding = ArchitectureFileBinding(assertion_id=assertion.id, observed_file=matches[0])
-                    files.append(binding)
-                    bound_files[assertion.id] = binding
+                        continue
+                findings.extend(
+                    self.types.unknown(
+                        assertion.reference(),
+                        coordinates[assertion.reference()],
+                        projection.provenance((), ()),
+                        UnverifiedReason.PATH_UNAVAILABLE
+                        if assertion.path in entries
+                        else UnverifiedReason.INCOMPLETE_INVENTORY,
+                        "Modwire's language-scoped inventory does not establish this regular source file.",
+                    ).findings
+                )
+            bound_files = {binding.assertion_reference for binding in files}
             for document in unit.assertions:
                 assertion = document.root
                 if assertion.kind != ArchitectureAssertionKind.CLASS:
                     continue
+                coordinate = coordinates[assertion.reference()]
                 placement = placements[(assertion.diagram_id, assertion.element_id)]
-                file = declared_files[(placement.tree_diagram_id, placement.file_element_id)]
-                if file.id not in bound_files:
+                file_id = file_ids[(placement.tree_diagram_id, placement.file_element_id)]
+                if file_id not in bound_files:
+                    findings.extend(
+                        self.types.unknown(
+                            assertion.reference(),
+                            coordinate,
+                            projection.provenance((), ()),
+                            UnverifiedReason.PARENT_NOT_BOUND,
+                            "The class's exact declared file is not bound.",
+                        ).findings
+                    )
                     continue
-                declarations = tuple(
-                    declaration
-                    for declaration in bound_files[file.id].observed_file.declarations
-                    if declaration.name == assertion.name
-                    and declaration.kind
-                    in (
-                        SourceSymbolKind.CLASS,
-                        SourceSymbolKind.ABSTRACT_CLASS,
-                        SourceSymbolKind.RECORD,
-                        SourceSymbolKind.ENUM,
-                    )
+                evaluation = self.types.fact(
+                    assertion.reference(), coordinate, FactValue(NameFact(name=assertion.name)), projection
                 )
-                if len(declarations) == 0:
-                    if bound_files[file.id].observed_file.inventory.declarations.status in (
-                        InventoryStatus.COMPLETE,
-                        InventoryStatus.NOT_APPLICABLE,
-                    ):
-                        findings.append(
-                            ArchitectureFindingDocument(
-                                ArchitectureMissingFinding(
-                                    assertion_id=assertion.id, coordinate=f"{file.path}::{assertion.name}"
-                                )
-                            )
-                        )
-                elif len(declarations) > 1:
-                    findings.append(
-                        ArchitectureFindingDocument(
-                            ArchitectureDuplicateFinding(
-                                assertion_id=assertion.id,
-                                observed_ids=tuple(item.declaration_id.canonical() for item in declarations),
-                            )
+                findings.extend(evaluation.findings)
+                if evaluation.receipts[0].status == AssertionStatus.VERIFIED:
+                    facts = tuple(
+                        item
+                        for item in projection.established
+                        if item.fact.coordinate.scope == coordinate.scope
+                        and item.fact.coordinate.path == coordinate.path
+                        and item.fact.coordinate.owners == coordinate.owners
+                    )
+                    classes.append(
+                        ArchitectureClassBinding(
+                            assertion_reference=assertion.reference(),
+                            identity=assertion.identity,
+                            coordinate=coordinate,
+                            facts=facts,
                         )
                     )
-                else:
-                    classes.append(ArchitectureClassBinding(assertion_id=assertion.id, observed_class=declarations[0]))
         return ArchitectureBindingResolution(files=tuple(files), classes=tuple(classes), findings=tuple(findings))

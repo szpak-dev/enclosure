@@ -1,12 +1,11 @@
 import json
 from dataclasses import dataclass
 from hashlib import sha256
-from pathlib import PurePosixPath
 
 from wireup import injectable
 
-from enclosure.diagrams.services.contracts.model import DiagramContractSnapshot
-
+from ....diagrams.contracts.structure.path import RelativeSourcePath
+from ....diagrams.services.contracts.model import DiagramContractSnapshot
 from ...errors import ProjectsError
 from ..adapters.diagrams import DiagramStructureAdapter
 from ..architecture_manifests.compiler import ArchitectureContractCompiler
@@ -37,52 +36,37 @@ class ArchitectureContractsService:
     ) -> ArchitectureContractPublication:
         if not units:
             raise ProjectsError("An architecture contract requires at least one contract unit.")
+        if len({unit.authoring.model.revision for unit in units}) != 1:
+            raise ProjectsError("A publication must pin one universal model revision across its contract units.")
+        scopes = {scope.key: scope for unit in units for scope in unit.correspondence.scopes}
+        if any(scopes[scope.key] != scope for unit in units for scope in unit.correspondence.scopes):
+            raise ProjectsError("A language scope key must identify the same scope throughout a publication.")
 
         unit_keys: set[str] = set()
         diagram_ids: set[str] = set()
         resolved_units: list[ArchitectureContractUnitContract] = []
         for unit in units:
-            if not unit.key or unit.key != unit.key.strip():
-                raise ProjectsError("Architecture contract unit keys must be non-empty and normalized.")
             if unit.key in unit_keys:
                 raise ProjectsError(f"Architecture contract unit key {unit.key!r} is duplicated.")
             unit_keys.add(unit.key)
-            if not unit.diagram_set_id or unit.diagram_set_id != unit.diagram_set_id.strip():
-                raise ProjectsError("Architecture contract diagram-set identifiers must be non-empty and normalized.")
-            if not unit.source_root or "\\" in unit.source_root:
-                raise ProjectsError(f"Architecture source root {unit.source_root!r} is not a normalized relative path.")
-            source_root = PurePosixPath(unit.source_root)
-            if source_root.is_absolute() or ".." in source_root.parts or str(source_root) != unit.source_root:
-                raise ProjectsError(f"Architecture source root {unit.source_root!r} is not a normalized relative path.")
-            if not unit.diagrams:
-                raise ProjectsError(f"Architecture contract unit {unit.key!r} requires diagrams.")
-
+            if self.diagrams.diagrams.get_authoring_context(unit.diagram_set_id) != unit.authoring:
+                raise ProjectsError("Publication authoring context is stale or does not belong to this set.")
+            if unit.correspondence.model_revision != unit.authoring.model.revision:
+                raise ProjectsError("Correspondence and authoring must pin the same universal model.")
             tree_members = tuple(
                 member for member in unit.diagrams if member.kind == ArchitectureContractDiagramKind.TREE_VIEW
             )
-            if len(tree_members) != 1:
-                raise ProjectsError(f"Architecture contract unit {unit.key!r} requires exactly one Tree diagram.")
+            if not tree_members:
+                raise ProjectsError(f"Architecture contract unit {unit.key!r} requires at least one TreeView.")
             if not any(member.kind == ArchitectureContractDiagramKind.CLASS_DIAGRAM for member in unit.diagrams):
                 raise ProjectsError(f"Architecture contract unit {unit.key!r} requires a ClassDiagram.")
 
-            exclusion_paths: set[str] = set()
+            exclusion_paths: set[RelativeSourcePath] = set()
             for exclusion in unit.exclusions:
-                if not exclusion.path or "\\" in exclusion.path:
-                    raise ProjectsError(f"Architecture exclusion {exclusion.path!r} is not a normalized relative path.")
-                exclusion_path = PurePosixPath(exclusion.path)
-                if (
-                    exclusion_path.is_absolute()
-                    or ".." in exclusion_path.parts
-                    or str(exclusion_path) != exclusion.path
-                    or exclusion.path == "."
-                ):
-                    raise ProjectsError(f"Architecture exclusion {exclusion.path!r} is not a normalized relative path.")
                 if exclusion.path in exclusion_paths:
                     raise ProjectsError(
                         f"Architecture exclusion {exclusion.path!r} is duplicated in unit {unit.key!r}."
                     )
-                if not exclusion.reason or exclusion.reason != exclusion.reason.strip():
-                    raise ProjectsError(f"Architecture exclusion {exclusion.path!r} requires a normalized rationale.")
                 exclusion_paths.add(exclusion.path)
 
             resolved_diagrams: list[DiagramContractSnapshot] = []
@@ -110,6 +94,9 @@ class ArchitectureContractsService:
                     diagram_set_id=unit.diagram_set_id,
                     source_root=unit.source_root,
                     coverage=unit.coverage,
+                    correspondence=unit.correspondence,
+                    authoring=unit.authoring,
+                    omitted_facets=unit.omitted_facets,
                     diagrams=tuple(
                         ArchitectureContractDiagramContract(
                             diagram_id=resolved.diagram_id,
@@ -128,6 +115,8 @@ class ArchitectureContractsService:
                             class_element_id=placement.class_element_id,
                             tree_diagram_id=placement.tree_diagram_id,
                             file_element_id=placement.file_element_id,
+                            scope_key=placement.scope_key,
+                            source_owner=placement.source_owner,
                         )
                         for placement in unit.placements
                     ),
@@ -144,7 +133,7 @@ class ArchitectureContractsService:
                 "project_id": project_id,
                 "authority": authority,
                 "units": [unit.model_dump(mode="json") for unit in resolved_units],
-                "schema_version": 2,
+                "schema_version": 3,
             },
             ensure_ascii=False,
             separators=(",", ":"),

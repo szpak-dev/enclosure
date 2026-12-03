@@ -18,7 +18,7 @@ class ArchitectureManifestService:
     def compile(self, project_id: str, publication_id: str) -> ArchitectureContractManifest:
         publication = self.contracts.get(project_id, publication_id)
         manifest = ArchitectureContractManifest(
-            schema_version=4,
+            schema_version=5,
             project_id=publication.project_id,
             publication_id=publication.id,
             publication_version=publication.version,

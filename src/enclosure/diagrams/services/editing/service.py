@@ -1,10 +1,14 @@
 from dataclasses import dataclass
 
+from django.db import transaction
 from django.db.models import QuerySet
 from wireup import injectable
 
+from ...contracts.structure.model import StructuralDiagramKind
+
 from ...errors import DiagramsError
 from ...models import Diagram, DiagramOrdering
+from ..contracts.authoring.service import DiagramAuthoringService
 from ..diagram_sets.service import DiagramSetService
 from ..mermaiden.model import DiagramCommand
 from ..mermaiden.service import MermaidenService
@@ -16,44 +20,42 @@ from .model import DiagramBatchReceipt, DiagramPage
 @dataclass(frozen=True)
 class DiagramEditingService:
     repository: DiagramsRepository
+    authoring: DiagramAuthoringService
     diagram_sets: DiagramSetService
     mermaiden: MermaidenService
 
     def create(self, diagram_set_id: str, title: str, kind: str) -> Diagram:
         self.diagram_sets.get(diagram_set_id)
+        diagram_id = self.repository.allocate_diagram_id()
         diagram = self.mermaiden.create(kind)
         state = self.mermaiden.capture(diagram)
-        return self.repository.create_diagram(
-            diagram_set_id,
-            title,
-            kind,
-            state.snapshot,
-            state.source,
-        )
+        with transaction.atomic():
+            return self.repository.create_diagram(diagram_id, diagram_set_id, title, kind, state.snapshot, state.source)
 
     def create_batch(
-        self,
-        diagram_set_id: str,
-        title: str,
-        kind: str,
-        commands: tuple[DiagramCommand, ...],
+        self, diagram_set_id: str, title: str, kind: str, commands: tuple[DiagramCommand, ...]
     ) -> DiagramBatchReceipt:
         self.diagram_sets.get(diagram_set_id)
+        diagram_id = self.repository.allocate_diagram_id()
         diagram = self.mermaiden.create(kind)
-        self.mermaiden.apply_batch(diagram, commands)
-        state = self.mermaiden.capture(diagram)
-        created = self.repository.create_diagram(
-            diagram_set_id,
-            title,
-            kind,
-            state.snapshot,
-            state.source,
-        )
-        return DiagramBatchReceipt(
-            diagram_id=str(created.id),
-            revision=created.revision,
-            applied_count=len(commands),
-        )
+        if kind == StructuralDiagramKind.CLASS_DIAGRAM:
+            context = self.authoring.models.get_context(diagram_set_id)
+            self.mermaiden.apply_batch(diagram, commands)
+            self.authoring.validate(diagram_id, diagram, context)
+            state = self.mermaiden.capture(diagram)
+            with transaction.atomic():
+                self.authoring.assert_current(diagram_set_id, context.revision)
+                created = self.repository.create_diagram(
+                    diagram_id, diagram_set_id, title, kind, state.snapshot, state.source
+                )
+        else:
+            self.mermaiden.apply_batch(diagram, commands)
+            state = self.mermaiden.capture(diagram)
+            with transaction.atomic():
+                created = self.repository.create_diagram(
+                    diagram_id, diagram_set_id, title, kind, state.snapshot, state.source
+                )
+        return DiagramBatchReceipt(diagram_id=str(created.id), revision=created.revision, applied_count=len(commands))
 
     def get(self, id: str) -> Diagram:
         return self.repository.get_diagram(id)
@@ -102,54 +104,30 @@ class DiagramEditingService:
             direction=ordering.direction,
         )
 
-    def apply(
-        self,
-        id: str,
-        expected_revision: int,
-        command: DiagramCommand,
-    ) -> Diagram:
-        stored = self.get(id)
-        if stored.revision != expected_revision:
-            raise DiagramsError(
-                f"Diagram {id!r} revision conflict: expected {expected_revision}, "
-                f"current revision is {stored.revision}."
-            )
-        diagram = self.mermaiden.restore(stored.snapshot)
-        self.mermaiden.apply(diagram, command)
-        state = self.mermaiden.capture(diagram)
-        return self.repository.replace_diagram_content(
-            id,
-            expected_revision,
-            state.snapshot,
-            state.source,
-        )
+    def apply(self, id: str, expected_revision: int, command: DiagramCommand) -> Diagram:
+        return self.mutate(id, expected_revision, (command,))
 
-    def apply_batch(
-        self,
-        id: str,
-        expected_revision: int,
-        commands: tuple[DiagramCommand, ...],
-    ) -> DiagramBatchReceipt:
+    def apply_batch(self, id: str, expected_revision: int, commands: tuple[DiagramCommand, ...]) -> DiagramBatchReceipt:
+        updated = self.mutate(id, expected_revision, commands)
+        return DiagramBatchReceipt(diagram_id=str(updated.id), revision=updated.revision, applied_count=len(commands))
+
+    def mutate(self, id: str, expected_revision: int, commands: tuple[DiagramCommand, ...]) -> Diagram:
         stored = self.get(id)
         if stored.revision != expected_revision:
-            raise DiagramsError(
-                f"Diagram {id!r} revision conflict: expected {expected_revision}, "
-                f"current revision is {stored.revision}."
-            )
+            raise DiagramsError(f"Diagram {id!r} revision conflict.")
         diagram = self.mermaiden.restore(stored.snapshot)
+        if stored.kind == StructuralDiagramKind.CLASS_DIAGRAM:
+            context = self.authoring.models.get_context(str(stored.diagram_set_id))
+            self.mermaiden.apply_batch(diagram, commands)
+            self.authoring.validate(id, diagram, context)
+            state = self.mermaiden.capture(diagram)
+            with transaction.atomic():
+                self.authoring.assert_current(str(stored.diagram_set_id), context.revision)
+                return self.repository.replace_diagram_content(id, expected_revision, state.snapshot, state.source)
         self.mermaiden.apply_batch(diagram, commands)
         state = self.mermaiden.capture(diagram)
-        updated = self.repository.replace_diagram_content(
-            id,
-            expected_revision,
-            state.snapshot,
-            state.source,
-        )
-        return DiagramBatchReceipt(
-            diagram_id=str(updated.id),
-            revision=updated.revision,
-            applied_count=len(commands),
-        )
+        with transaction.atomic():
+            return self.repository.replace_diagram_content(id, expected_revision, state.snapshot, state.source)
 
     def delete(self, id: str) -> None:
         self.repository.delete_diagram(id)

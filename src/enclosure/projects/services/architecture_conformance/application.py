@@ -10,7 +10,8 @@ from ..architecture_manifests.service import ArchitectureManifestService
 from ..contracts.service import OperatingContractsService
 from ..health.service import ProjectHealthService
 from ..registry.service import RegistryService
-from ..reports.architecture import ArchitectureFindingPage, ArchitectureHealthReportService
+from ..reports.architecture.model import ArchitectureFindingPage
+from ..reports.architecture.service import ArchitectureHealthReportService
 from ..reports.model import ProjectHealthReport
 from ..workspaces.service import WorkspaceService
 

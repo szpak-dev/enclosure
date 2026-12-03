@@ -2,12 +2,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field, JsonValue
 
-from enclosure.shared.schemas import StrictSchema
-
-from ..services.architecture_contracts.model import ArchitectureClassPlacement, ArchitectureClassPlacementInput
-from ..services.architecture_manifests.comparison.model import ArchitectureComparison
-from ..services.architecture_manifests.model import ArchitectureContractManifestUnit
-from ..services.reports.architecture import ArchitectureFindingPage as ArchitectureFindingPage
+from ...shared.schemas import StrictSchema
+from . import architecture
 
 ProjectId = Annotated[str, Field(description="Project identifier.")]
 WorkspaceId = Annotated[str, Field(description="Workspace-binding identifier.")]
@@ -198,7 +194,9 @@ class ArchitectureContractUnitInput(StrictSchema):
         description="Ordered exact diagram revisions with explicit structural kinds.",
         min_length=1,
     )
-    placements: list[ArchitectureClassPlacementInput] = Field(description="Exact accepted class-to-file placements.")
+    placements: list[architecture.ArchitectureClassPlacementInput] = Field(
+        description="Exact accepted class-to-file placements."
+    )
     exclusions: list[ArchitectureContractExclusionInput] = Field(
         default_factory=list,
         description="Ordered normalized coverage exclusions with mandatory rationale.",
@@ -235,7 +233,9 @@ class ArchitectureContractUnit(StrictSchema):
     source_root: str = Field(description="Normalized project-relative governed source root.")
     coverage: Literal["closed", "declared"] = Field(description="Accepted coverage policy.")
     diagrams: list[ArchitectureContractDiagram] = Field(description="Immutable accepted diagram evidence.")
-    placements: list[ArchitectureClassPlacement] = Field(description="Immutable explicit class-to-file placements.")
+    placements: list[architecture.ArchitectureClassPlacement] = Field(
+        description="Immutable explicit class-to-file placements."
+    )
     exclusions: list[ArchitectureContractExclusion] = Field(description="Explicit accepted coverage exclusions.")
 
 
@@ -254,7 +254,7 @@ class ArchitectureManifestResponse(StrictSchema):
     publication_id: str = Field(description="Accepted architecture-contract publication identifier.")
     publication_version: int = Field(description="Accepted project-local publication version.", ge=1)
     publication_revision: str = Field(description="Revision of the accepted architecture-contract publication.")
-    units: tuple[ArchitectureContractManifestUnit, ...] = Field(
+    units: tuple[architecture.ArchitectureContractManifestUnit, ...] = Field(
         description="Typed structural contract units and assertions."
     )
     digest_algorithm: Literal["sha256"] = Field(description="Algorithm covering the canonical manifest.")
@@ -507,7 +507,9 @@ class HealthReport(StrictSchema):
     revision: str = Field(description="SHA-256 revision of the complete canonical health report.")
     outcome: Literal["healthy", "advisory", "gating-failure"] = Field(description="Overall health outcome.")
     healthy: bool = Field(description="Whether all gating architecture and guidance rules pass.")
-    comparison: ArchitectureComparison = Field(description="Typed structural comparison for this completed health run.")
+    comparison: architecture.ArchitectureComparison = Field(
+        description="Typed structural comparison for this completed health run."
+    )
     reports: tuple[HealthReportSummary, ...] = Field(description="Compact architecture and guidance report summaries.")
     failure_count: int = Field(description="Total gating failures.", ge=0)
     advisory_count: int = Field(description="Total advisory findings.", ge=0)

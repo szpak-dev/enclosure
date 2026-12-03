@@ -3,23 +3,46 @@ from dataclasses import dataclass
 from pydantic import JsonValue
 from wireup import injectable
 
-from .extractors.class_diagram import ClassStructureExtractor
-from .extractors.tree import TreeStructureExtractor
-from .model import ClassStructureContract, TreeStructureContract
+from ....contracts.structure.authoring import DiagramAuthoringContext
+from ....contracts.structure.model import StructuralDiagramKind
+from ....contracts.structure.requirements import ClassStructureContract, TreeStructureContract
+from ....errors import DiagramsError
+from ...mermaiden.service import MermaidenService
+from .compiler import UniversalContractCompiler
 
 
 @injectable
 @dataclass(frozen=True)
 class DiagramStructureService:
-    trees: TreeStructureExtractor
-    classes: ClassStructureExtractor
+    mermaiden: MermaidenService
+    compiler: UniversalContractCompiler
 
     def tree_structure(
         self, snapshot: dict[str, JsonValue], snapshot_version: int, registry_fingerprint: str
     ) -> TreeStructureContract:
-        return self.trees.extract(snapshot, snapshot_version, registry_fingerprint)
+        self.validate_identity(snapshot, snapshot_version, registry_fingerprint, StructuralDiagramKind.TREE_VIEW)
+        return self.compiler.tree(self.mermaiden.restore(snapshot))
 
     def class_structure(
-        self, snapshot: dict[str, JsonValue], snapshot_version: int, registry_fingerprint: str
+        self,
+        diagram_id: str,
+        snapshot: dict[str, JsonValue],
+        snapshot_version: int,
+        registry_fingerprint: str,
+        context: DiagramAuthoringContext,
     ) -> ClassStructureContract:
-        return self.classes.extract(snapshot, snapshot_version, registry_fingerprint)
+        self.validate_identity(snapshot, snapshot_version, registry_fingerprint, StructuralDiagramKind.CLASS_DIAGRAM)
+        return self.compiler.classes(diagram_id, self.mermaiden.restore(snapshot), context)
+
+    def validate_identity(
+        self,
+        snapshot: dict[str, JsonValue],
+        snapshot_version: int,
+        registry_fingerprint: str,
+        kind: StructuralDiagramKind,
+    ) -> None:
+        identity = self.mermaiden.snapshot_contract_identity(kind)
+        if snapshot["kind"] != kind or snapshot["version"] != snapshot_version:
+            raise DiagramsError("Archived diagram snapshot does not match its accepted evidence.")
+        if identity.snapshot_version != snapshot_version or identity.registry_fingerprint != registry_fingerprint:
+            raise DiagramsError("Archived diagram snapshot contract is not supported by this runtime.")

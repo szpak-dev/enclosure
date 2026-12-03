@@ -1,4 +1,4 @@
-from enclosure.shared.errors import DomainError, GatewayTimeoutError, InternalExecutionError, ServiceUnavailableError
+from ..shared.errors import DomainError, GatewayTimeoutError, InternalExecutionError, ServiceUnavailableError
 
 
 class ProjectsError(DomainError): ...
@@ -14,3 +14,7 @@ class ProjectHealthTimedOut(GatewayTimeoutError): ...
 
 
 class ProjectHealthExecutionFailed(InternalExecutionError): ...
+
+
+class UnsupportedCorrespondenceProfile(ProjectsError):
+    pass

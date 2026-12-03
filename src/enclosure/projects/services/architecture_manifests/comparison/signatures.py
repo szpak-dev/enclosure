@@ -1,20 +1,25 @@
 from dataclasses import dataclass
 
-from modwire.application import InventoryStatus, SourceParameterBindingKind, SourceParameterKind
 from wireup import injectable
 
-from ..assertions.model import ArchitectureAssertionKind
+from .....diagrams.contracts.structure.requirements import ResultRequirementKind, TypeRequirementKind
+from ...architecture_conformance.correspondence.model import UnverifiedReason
+from ...architecture_conformance.evidence.model import (
+    FactFacet,
+    FactValue,
+    MemberCoordinate,
+    NameFact,
+    ParameterCoordinate,
+    ParametersFact,
+    ProjectionResult,
+    ResultFact,
+    StructuralCoordinate,
+    TypeFact,
+)
+from ..assertions.model import ArchitectureAssertionKind, ArchitectureAssertionReference
 from ..bindings.model import ArchitectureBindingResolution
 from ..model import ArchitectureContractManifest
-from .model import (
-    ArchitectureDifferenceDocument,
-    ArchitectureDuplicateFinding,
-    ArchitectureFindingDocument,
-    ArchitectureMismatchFinding,
-    ArchitectureMissingFinding,
-    ArchitectureParameterDifference,
-    ArchitectureUnsupportedParameterFinding,
-)
+from .model import ArchitectureFindingDocument, AssertionReceipt, AssertionStatus, StructuralEvaluation
 from .types import ArchitectureTypeComparator
 
 
@@ -27,125 +32,114 @@ class ArchitectureSignatureComparator:
         self,
         manifest: ArchitectureContractManifest,
         bindings: ArchitectureBindingResolution,
-    ) -> tuple[ArchitectureFindingDocument, ...]:
-        owners = {binding.assertion_id: binding.observed_class for binding in bindings.classes}
+        projection: ProjectionResult,
+    ) -> StructuralEvaluation:
+        owners = {binding.assertion_reference for binding in bindings.classes}
+        receipts: list[AssertionReceipt] = []
         findings: list[ArchitectureFindingDocument] = []
         for unit in manifest.units:
+            coordinates = unit.coordinates()
             for document in unit.assertions:
                 assertion = document.root
-                if (
-                    assertion.kind == ArchitectureAssertionKind.FILE
-                    or assertion.kind == ArchitectureAssertionKind.CLASS
-                ):
+                if assertion.kind not in (ArchitectureAssertionKind.PROPERTY, ArchitectureAssertionKind.METHOD):
                     continue
-                if assertion.owner_id not in owners:
-                    continue
-                owner = owners[assertion.owner_id]
-                coordinate = f"{owner.declaration_id.canonical()}::{assertion.name}"
+                coordinate = coordinates[assertion.reference()]
+                requirements: list[tuple[StructuralCoordinate, FactValue]] = []
                 if assertion.kind == ArchitectureAssertionKind.PROPERTY:
-                    properties = tuple(item for item in owner.properties if item.name == assertion.name)
-                    if len(properties) == 0:
-                        if owner.inventory.properties.status in (
-                            InventoryStatus.COMPLETE,
-                            InventoryStatus.NOT_APPLICABLE,
-                        ):
-                            findings.append(
-                                ArchitectureFindingDocument(
-                                    ArchitectureMissingFinding(assertion_id=assertion.id, coordinate=coordinate)
-                                )
+                    requirements.append((coordinate, FactValue(NameFact(name=assertion.name))))
+                    if assertion.type.root.kind == TypeRequirementKind.ASSERTED:
+                        requirements.append(
+                            (
+                                coordinate.at(FactFacet.PROPERTY_TYPE, coordinate.member),
+                                FactValue(TypeFact(reference=assertion.type.root.reference)),
                             )
-                    elif len(properties) > 1:
-                        findings.append(
-                            ArchitectureFindingDocument(
-                                ArchitectureDuplicateFinding(
-                                    assertion_id=assertion.id,
-                                    observed_ids=tuple(item.declaration_id.canonical() for item in properties),
-                                )
-                            )
-                        )
-                    else:
-                        findings.extend(
-                            self.types.compare(assertion.id, coordinate, assertion.type, properties[0].type)
                         )
                 else:
-                    methods = tuple(
-                        item for item in (*owner.methods, *owner.abstract_methods) if item.name == assertion.name
+                    operation = assertion.operation
+                    requirements.extend(
+                        (
+                            (coordinate, FactValue(NameFact(name=operation.name))),
+                            (
+                                coordinate.at(FactFacet.PARAMETERS, coordinate.member),
+                                FactValue(ParametersFact(names=tuple(p.name for p in operation.parameters))),
+                            ),
+                        )
                     )
-                    if len(methods) == 0:
-                        if all(
-                            inventory.status in (InventoryStatus.COMPLETE, InventoryStatus.NOT_APPLICABLE)
-                            for inventory in (owner.inventory.methods, owner.inventory.abstract_methods)
-                        ):
-                            findings.append(
-                                ArchitectureFindingDocument(
-                                    ArchitectureMissingFinding(assertion_id=assertion.id, coordinate=coordinate)
-                                )
+                    for parameter in operation.parameters:
+                        if parameter.type.root.kind == TypeRequirementKind.ASSERTED:
+                            parameter_coordinate = coordinate.at(
+                                FactFacet.PARAMETER_TYPE,
+                                MemberCoordinate(
+                                    ParameterCoordinate(operation=operation.name, position=parameter.position)
+                                ),
                             )
-                        continue
-                    if len(methods) > 1:
-                        findings.append(
-                            ArchitectureFindingDocument(
-                                ArchitectureDuplicateFinding(
-                                    assertion_id=assertion.id,
-                                    observed_ids=tuple(item.declaration_id.canonical() for item in methods),
-                                )
+                            requirements.append(
+                                (parameter_coordinate, FactValue(TypeFact(reference=parameter.type.root.reference)))
+                            )
+                    if operation.result.root.kind != ResultRequirementKind.NOT_ASSERTED:
+                        requirements.append(
+                            (
+                                coordinate.at(FactFacet.RESULT, coordinate.member),
+                                FactValue(
+                                    ResultFact(has_value=operation.result.root.kind == ResultRequirementKind.VALUE)
+                                ),
                             )
                         )
-                        continue
-                    method = methods[0]
-                    parameters_differ = len(assertion.parameters) != len(method.parameters)
-                    for position, parameter in enumerate(method.parameters):
-                        location = f"{coordinate}.parameters[{position}]"
-                        if parameter.kind == SourceParameterKind.UNSUPPORTED:
-                            findings.append(
-                                ArchitectureFindingDocument(
-                                    ArchitectureUnsupportedParameterFinding(
-                                        assertion_id=assertion.id, coordinate=location, observed=parameter
-                                    )
-                                )
+                    if operation.result.root.kind == ResultRequirementKind.VALUE:
+                        requirements.append(
+                            (
+                                coordinate.at(FactFacet.RESULT_TYPE, coordinate.member),
+                                FactValue(TypeFact(reference=operation.result.root.type)),
                             )
-                            continue
-                        if parameter.binding.kind != SourceParameterBindingKind.NAMED:
-                            findings.append(
-                                ArchitectureFindingDocument(
-                                    ArchitectureUnsupportedParameterFinding(
-                                        assertion_id=assertion.id, coordinate=location, observed=parameter
-                                    )
-                                )
-                            )
-                        elif position < len(assertion.parameters):
-                            parameters_differ = parameters_differ or (
-                                assertion.parameters[position].name != parameter.binding.name
-                            )
-                        if position < len(assertion.parameters):
-                            findings.extend(
-                                self.types.compare(
-                                    assertion.id,
-                                    f"{location}.type",
-                                    assertion.parameters[position].type,
-                                    parameter.type,
-                                )
-                            )
-                    if parameters_differ:
-                        findings.append(
-                            ArchitectureFindingDocument(
-                                ArchitectureMismatchFinding(
-                                    assertion_id=assertion.id,
-                                    differences=(
-                                        ArchitectureDifferenceDocument(
-                                            ArchitectureParameterDifference(
-                                                coordinate=f"{coordinate}.parameters",
-                                                expected=assertion.parameters,
-                                                observed=method.parameters,
-                                            )
-                                        ),
+                        )
+                bound = ArchitectureAssertionReference(assertion.owner) in owners
+                for position, (location, expected) in enumerate(requirements):
+                    if bound:
+                        evaluation = self.types.fact(assertion.reference(), location, expected, projection)
+                    else:
+                        evaluation = self.types.unknown(
+                            assertion.reference(),
+                            location,
+                            projection.provenance((), ()),
+                            UnverifiedReason.PARENT_NOT_BOUND,
+                            "The owning declaration or member has no unambiguous source binding.",
+                        )
+                    if position == 0:
+                        bound = bound and evaluation.receipts[0].status == AssertionStatus.VERIFIED
+                    receipts.extend(evaluation.receipts)
+                    findings.extend(evaluation.findings)
+        return StructuralEvaluation(receipts=tuple(receipts), findings=tuple(findings))
+
+    def omitted(self, manifest: ArchitectureContractManifest) -> tuple[StructuralCoordinate, ...]:
+        omitted: list[StructuralCoordinate] = []
+        for unit in manifest.units:
+            coordinates = unit.coordinates()
+            for document in unit.assertions:
+                assertion = document.root
+                coordinate = coordinates[assertion.reference()]
+                if (
+                    assertion.kind == ArchitectureAssertionKind.PROPERTY
+                    and assertion.type.root.kind == TypeRequirementKind.NOT_ASSERTED
+                ):
+                    omitted.append(coordinate.at(FactFacet.PROPERTY_TYPE, coordinate.member))
+                elif assertion.kind == ArchitectureAssertionKind.METHOD:
+                    for parameter in assertion.operation.parameters:
+                        if parameter.type.root.kind == TypeRequirementKind.NOT_ASSERTED:
+                            omitted.append(
+                                coordinate.at(
+                                    FactFacet.PARAMETER_TYPE,
+                                    MemberCoordinate(
+                                        ParameterCoordinate(
+                                            operation=assertion.operation.name, position=parameter.position
+                                        )
                                     ),
                                 )
                             )
+                    if assertion.operation.result.root.kind == ResultRequirementKind.NOT_ASSERTED:
+                        omitted.extend(
+                            (
+                                coordinate.at(FactFacet.RESULT, coordinate.member),
+                                coordinate.at(FactFacet.RESULT_TYPE, coordinate.member),
+                            )
                         )
-                    findings.extend(
-                        self.types.compare(
-                            assertion.id, f"{coordinate}.return_type", assertion.return_type, method.return_type
-                        )
-                    )
-        return tuple(findings)
+        return tuple(sorted(omitted, key=lambda coordinate: coordinate.model_dump_json()))

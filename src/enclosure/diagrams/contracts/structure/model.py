@@ -1,0 +1,142 @@
+from enum import StrEnum
+from typing import Annotated, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
+
+from ...errors import DiagramsError
+
+
+class ModelIdentity(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    namespace: str = Field(min_length=1, description="Case-sensitive namespace owning the universal declaration.")
+    key: str = Field(min_length=1, description="Stable declaration key within its namespace.")
+
+
+class StructuralDiagramKind(StrEnum):
+    CLASS_DIAGRAM = "classDiagram"
+    TREE_VIEW = "treeView-beta"
+
+
+class UniversalNamespace(StrEnum):
+    CORE = "uml.core"
+
+
+class ArityLimitKind(StrEnum):
+    FINITE = "finite"
+    UNBOUNDED = "unbounded"
+
+
+class FiniteArity(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Literal[ArityLimitKind.FINITE] = Field(
+        default=ArityLimitKind.FINITE, description="A finite generic argument limit."
+    )
+    value: int = Field(ge=0, description="Maximum number of ordered type arguments.")
+
+
+class UnboundedArity(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Literal[ArityLimitKind.UNBOUNDED] = Field(
+        default=ArityLimitKind.UNBOUNDED, description="No upper generic argument limit."
+    )
+
+
+class ArityLimit(RootModel[Annotated[FiniteArity | UnboundedArity, Field(discriminator="kind")]]):
+    model_config = ConfigDict(frozen=True)
+
+
+class TypeArity(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    minimum: int = Field(ge=0, description="Minimum number of ordered type arguments.")
+    maximum: ArityLimit = Field(description="Finite or explicitly unbounded upper argument limit.")
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> Self:
+        maximum = self.maximum.root
+        if maximum.kind == ArityLimitKind.FINITE and maximum.value < self.minimum:
+            raise DiagramsError("Maximum type arity is below its minimum.")
+        return self
+
+    def accepts(self, count: int) -> bool:
+        maximum = self.maximum.root
+        return count >= self.minimum and (maximum.kind == ArityLimitKind.UNBOUNDED or count <= maximum.value)
+
+
+class UniversalResultKeyword(StrEnum):
+    VOID = "Void"
+
+
+class TypeDeclarationKind(StrEnum):
+    PRIMITIVE = "primitive"
+    NOMINAL = "nominal"
+    PARAMETER = "parameter"
+    CONSTRUCTOR = "constructor"
+
+
+class TypeDeclaration(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    identity: ModelIdentity = Field(description="Stable semantic identity of this type declaration.")
+    name: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", description="Language-neutral diagram type name.")
+    kind: TypeDeclarationKind = Field(description="Universal declaration category.")
+    parameters: tuple[ModelIdentity, ...] = Field(description="Ordered identities of nominal generic parameters.")
+    arity: TypeArity = Field(description="Permitted number of ordered generic arguments.")
+
+
+class TypeReference(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    declaration: ModelIdentity = Field(description="Registered universal declaration referenced by this type.")
+    arguments: tuple["TypeReference", ...] = Field(description="Ordered recursive universal type arguments.")
+
+
+class UniversalContractModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    revision: str = Field(min_length=1, description="Content digest of this immutable universal model.")
+    types: tuple[TypeDeclaration, ...] = Field(description="Complete registry of universal type declarations.")
+
+    @model_validator(mode="after")
+    def validate_registry(self) -> Self:
+        identities = {item.identity: item for item in self.types}
+        if len(identities) != len(self.types) or len({item.name for item in self.types}) != len(self.types):
+            raise DiagramsError("Universal type identities and names must be unique.")
+        for item in self.types:
+            if item.name == UniversalResultKeyword.VOID:
+                raise DiagramsError("Void is reserved for a no-result signature.")
+            if len(set(item.parameters)) != len(item.parameters):
+                raise DiagramsError("Generic parameter identities must be distinct.")
+            for parameter in item.parameters:
+                if parameter not in identities or identities[parameter].kind != TypeDeclarationKind.PARAMETER:
+                    raise DiagramsError("Generic parameters must reference registered parameter declarations.")
+            if item.kind in (TypeDeclarationKind.PRIMITIVE, TypeDeclarationKind.PARAMETER):
+                if item.parameters or item.arity != TypeArity(minimum=0, maximum=ArityLimit(FiniteArity(value=0))):
+                    raise DiagramsError("Primitive and parameter declarations have zero arity.")
+            if item.kind == TypeDeclarationKind.NOMINAL:
+                count = len(item.parameters)
+                if item.arity != TypeArity(minimum=count, maximum=ArityLimit(FiniteArity(value=count))):
+                    raise DiagramsError("Nominal arity must match its ordered parameter declarations.")
+        return self
+
+    def resolve(self, identity: ModelIdentity) -> TypeDeclaration:
+        for declaration in self.types:
+            if declaration.identity == identity:
+                return declaration
+        raise DiagramsError(f"Unknown universal identity {identity.namespace}:{identity.key}.")
+
+    def named(self, name: str) -> TypeDeclaration:
+        for declaration in self.types:
+            if declaration.name == name:
+                return declaration
+        raise DiagramsError(f"Unregistered universal type name {name!r}.")
+
+    def validate_reference(self, reference: TypeReference) -> None:
+        declaration = self.resolve(reference.declaration)
+        if not declaration.arity.accepts(len(reference.arguments)):
+            raise DiagramsError(f"Invalid generic arity for {declaration.name}.")
+        for argument in reference.arguments:
+            self.validate_reference(argument)

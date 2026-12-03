@@ -17,8 +17,17 @@ from ..api.schemas import (
 from ..models import Diagram, DiagramOrderField, DiagramOrdering, DiagramSet, SortDirection
 from .catalog import DiagramCatalogService, DiagramKindContentPage
 from .content import DiagramContentDocument, DiagramContentPage, DiagramContentService
-from .contracts import DiagramContractService, DiagramContractSnapshot
-from .contracts.structure.model import ClassStructureContract, TreeStructureContract
+from .contracts.model import DiagramContractSnapshot
+from .contracts.service import DiagramContractService
+from ..contracts.structure.requirements import ClassStructureContract, TreeStructureContract
+from ..contracts.structure.authoring import (
+    BindAuthoringModel,
+    DeclarationModelBinding,
+    DiagramAuthoringContext,
+    PublishUniversalModel,
+)
+from ..contracts.structure.model import UniversalContractModel
+from .contracts.authoring.model_service import UniversalModelService
 from .contracts.structure.service import DiagramStructureService
 from .diagram_sets.model import DiagramSetPage
 from .diagram_sets.service import DiagramSetService
@@ -34,6 +43,7 @@ class DiagramsService:
     catalog: DiagramCatalogService
     content: DiagramContentService
     contracts: DiagramContractService
+    models: UniversalModelService
     structure: DiagramStructureService
     diagram_sets: DiagramSetService
     editing: DiagramEditingService
@@ -112,9 +122,28 @@ class DiagramsService:
         return self.structure.tree_structure(snapshot, snapshot_version, registry_fingerprint)
 
     def class_structure(
-        self, snapshot: dict[str, JsonValue], snapshot_version: int, registry_fingerprint: str
+        self,
+        diagram_id: str,
+        snapshot: dict[str, JsonValue],
+        snapshot_version: int,
+        registry_fingerprint: str,
+        context: DiagramAuthoringContext,
     ) -> ClassStructureContract:
-        return self.structure.class_structure(snapshot, snapshot_version, registry_fingerprint)
+        return self.structure.class_structure(diagram_id, snapshot, snapshot_version, registry_fingerprint, context)
+
+    def publish_universal_model(self, input: PublishUniversalModel) -> UniversalContractModel:
+        return self.models.publish(input)
+
+    def initialize_authoring_model(
+        self, diagram_set_id: str, model_revision: str, bindings: tuple[DeclarationModelBinding, ...]
+    ) -> DiagramAuthoringContext:
+        return self.models.initialize(diagram_set_id, model_revision, bindings)
+
+    def bind_authoring_model(self, diagram_set_id: str, input: BindAuthoringModel) -> DiagramAuthoringContext:
+        return self.models.bind(diagram_set_id, input)
+
+    def get_authoring_context(self, diagram_set_id: str) -> DiagramAuthoringContext:
+        return self.models.get_context(diagram_set_id)
 
     def read_diagram_content(
         self,

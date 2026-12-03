@@ -4,7 +4,13 @@ from wireup import injectable
 
 from ..adapters.diagrams import DiagramStructureAdapter
 from ..architecture_contracts.model import ArchitectureContractDiagramKind, ArchitectureContractUnitContract
-from .assertions.model import ArchitectureAssertionDocument, ArchitectureAssertionKind, ClassAssertion, FileAssertion
+from .assertions.model import (
+    ArchitectureAssertionDocument,
+    ArchitectureAssertionKind,
+    ClassAssertion,
+    CoverageAssertion,
+    FileAssertion,
+)
 from .compilers.classes import ClassSignatureCompiler
 from .compilers.placements import ArchitectureClassPlacementCompiler
 from .compilers.tree import TreeStructureCompiler
@@ -31,17 +37,31 @@ class ArchitectureContractCompiler:
                 if diagram.kind == ArchitectureContractDiagramKind.TREE_VIEW:
                     files.extend(self.tree.compile(unit, diagram, self.diagrams.tree(diagram)))
                 else:
-                    assertions.extend(self.classes.compile(unit, diagram, self.diagrams.classes(diagram)))
+                    assertions.extend(
+                        self.classes.compile(unit, diagram, self.diagrams.classes(diagram, unit.authoring))
+                    )
             for document in assertions:
                 if document.root.kind == ArchitectureAssertionKind.CLASS:
                     classes.append(document.root)
             placements = self.placements.compile(unit, tuple(files), tuple(classes))
             assertions.extend(ArchitectureAssertionDocument(file) for file in files)
+            assertions.append(
+                ArchitectureAssertionDocument(
+                    CoverageAssertion(
+                        unit_key=unit.key,
+                        coverage=unit.coverage,
+                        root=unit.source_root,
+                    )
+                )
+            )
             compiled.append(
                 ArchitectureContractManifestUnit(
                     key=unit.key,
                     source_root=unit.source_root,
                     coverage=unit.coverage,
+                    correspondence=unit.correspondence,
+                    authoring=unit.authoring,
+                    omitted_facets=unit.omitted_facets,
                     diagram_revisions=tuple(
                         ArchitectureDiagramRevision(
                             diagram_id=diagram.diagram_id, diagram_revision=diagram.diagram_revision
@@ -50,7 +70,9 @@ class ArchitectureContractCompiler:
                     ),
                     placements=placements,
                     exclusions=unit.exclusions,
-                    assertions=tuple(sorted(assertions, key=lambda assertion: assertion.root.id)),
+                    assertions=tuple(
+                        sorted(assertions, key=lambda assertion: assertion.root.reference().model_dump_json())
+                    ),
                 )
             )
         return tuple(compiled)

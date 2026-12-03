@@ -43,7 +43,7 @@ from .registry.model import (
 )
 from .registry.service import RegistryService
 from .reports.adapters.architecture import ArchitectureAdapter
-from .reports.architecture import ArchitectureFindingPage
+from .reports.architecture.model import ArchitectureFindingPage
 from .reports.model import (
     ArchitectureSource,
     HealthFindingKind,

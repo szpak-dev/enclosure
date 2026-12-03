@@ -1,0 +1,48 @@
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from ...errors import DiagramsError
+from .model import ModelIdentity, TypeDeclaration, TypeDeclarationKind, UniversalContractModel
+
+
+class DeclarationModelBinding(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    diagram_id: str = Field(min_length=1, description="Enclosure diagram ID owning the class depiction.")
+    class_element_id: str = Field(min_length=1, description="Exact class element ID within the owning diagram.")
+    identity: ModelIdentity = Field(description="Registered nominal identity assigned to this depiction.")
+
+
+class DiagramAuthoringContext(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    revision: str = Field(min_length=1, description="Digest pinning the complete authoring context.")
+    model: UniversalContractModel = Field(description="Immutable model governing this diagram set.")
+    bindings: tuple[DeclarationModelBinding, ...] = Field(description="Explicit diagram/class-to-model assignments.")
+
+    @model_validator(mode="after")
+    def validate_bindings(self) -> Self:
+        pairs = {(binding.diagram_id, binding.class_element_id) for binding in self.bindings}
+        if len(pairs) != len(self.bindings):
+            raise DiagramsError("Duplicate diagram/class binding.")
+        for binding in self.bindings:
+            if self.model.resolve(binding.identity).kind != TypeDeclarationKind.NOMINAL:
+                raise DiagramsError("Class depictions must bind to nominal declarations.")
+        return self
+
+    def identity(self, diagram_id: str, class_element_id: str) -> ModelIdentity:
+        for binding in self.bindings:
+            if binding.diagram_id == diagram_id and binding.class_element_id == class_element_id:
+                return binding.identity
+        raise DiagramsError(f"Missing model binding for diagram {diagram_id!r}, class {class_element_id!r}.")
+
+
+class PublishUniversalModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    types: tuple[TypeDeclaration, ...] = Field(description="Complete universal type registry to publish immutably.")
+
+
+class BindAuthoringModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    expected_context_revision: str = Field(min_length=1, description="Exact context revision to replace.")
+    model_revision: str = Field(min_length=1, description="Exact immutable universal model revision to bind.")
+    bindings: tuple[DeclarationModelBinding, ...] = Field(description="Complete replacement of depiction bindings.")

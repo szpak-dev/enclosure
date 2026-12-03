@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from pathlib import Path
 
 import yaml
 from django.conf import settings
@@ -14,9 +15,10 @@ from pydantic import JsonValue, TypeAdapter
 from wireup import injectable
 from yaml import YAMLError
 
-from enclosure.diagnostics.services import CacheDiagnosticsContext
-
+from .....diagnostics.services import CacheDiagnosticsContext
+from .....diagrams.contracts.structure.path import RelativeSourcePath
 from ....errors import ProjectsError
+from ...architecture_conformance.correspondence.model import LanguageScope
 from ..model import (
     ArchitectureCodeMapObservation,
     ArchitectureReportObservation,
@@ -29,6 +31,18 @@ from ..model import (
 @dataclass(frozen=True)
 class ArchitectureAdapter:
     cache_diagnostics: CacheDiagnosticsContext
+
+    def observe_scope(
+        self,
+        source: ArchitectureSource,
+        scope: LanguageScope,
+        exclusions: tuple[RelativeSourcePath, ...],
+    ) -> ArchitectureSourceObservation:
+        application = ModwireApplication.create()
+        root = Path(source.architecture_root) / scope.root.root
+        patterns = tuple(path.relative_to(scope.root).root for path in exclusions if path.is_within(scope.root))
+        observation = application.observe_sources(scope.language, str(root), ScanPolicy(excluded_patterns=patterns))
+        return ArchitectureSourceObservation(observation=observation, source_digest=observation.identity().digest)
 
     def validate_yaml_config(self, boundaries_yaml: str, shape_yaml: str) -> None:
         self.build_configuration(ModwireApplication.create(), boundaries_yaml, shape_yaml)

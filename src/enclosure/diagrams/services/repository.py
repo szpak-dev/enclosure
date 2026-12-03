@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db.models import F, Max, QuerySet
 from django.db.models.functions import Coalesce
 from pydantic import JsonValue
+from shortuuid import ShortUUID
 from wireup import injectable
 
 from ...core.models import DjangoRepository
@@ -54,6 +55,7 @@ class DiagramsRepository(DjangoRepository[Diagram]):
 
     def create_diagram(
         self,
+        diagram_id: str,
         diagram_set_id: str,
         title: str,
         kind: str,
@@ -61,12 +63,16 @@ class DiagramsRepository(DjangoRepository[Diagram]):
         source: str,
     ) -> Diagram:
         return self.model.objects.create(
+            id=diagram_id,
             diagram_set_id=diagram_set_id,
             title=title,
             kind=kind,
             snapshot=snapshot,
             source=source,
         )
+
+    def allocate_diagram_id(self) -> str:
+        return ShortUUID().uuid()
 
     def get_diagram(self, id: str) -> Diagram:
         return self.find_all_diagrams().get(pk=id)
