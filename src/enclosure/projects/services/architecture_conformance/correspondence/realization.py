@@ -4,9 +4,7 @@ from hashlib import sha256
 
 from wireup import injectable
 
-from .....shared.contracts.assertions import ArchitectureAssertionKind
-from .....shared.contracts.correspondence import CorrespondenceContext, UnverifiedReason
-from .....shared.contracts.evidence import DeclarationCoordinate, FactFacet, MemberCoordinate
+from .....shared.contracts.correspondence import CorrespondenceContext, CorrespondenceRuleFamily, UnverifiedReason
 from .....shared.contracts.realization import (
     AdmissibleRealizations,
     RealizationKind,
@@ -16,7 +14,6 @@ from .....shared.contracts.realization import (
     UniversalRequirements,
     UnsupportedRealization,
 )
-from .....shared.contracts.structure import ResultRequirementKind
 from .....shared.contracts.universal import TypeReference
 from ....errors import UnsupportedCorrespondenceProfile
 from .catalogue.model import CorrespondenceRule
@@ -74,18 +71,12 @@ class ProfileRealizationPlanner(RealizationPlanner, TypeRealizationResolver):
         self,
         result: RealizationResult,
         required: frozenset[RealizationRequirementReference],
-        context: CorrespondenceContext,
     ) -> RealizationResult:
         used = result.root.provenance.rules
         bindings = tuple(
-            binding.id
-            for binding in context.nominal_bindings
-            if binding.profile == context.profile
-            and binding.source.scope_key == context.scope.key
-            and self.catalogue.nominal(
-                binding, len(context.model.resolve(binding.universal_identity).parameters)
-            ).revision
-            in used
+            rule.reference.root.binding_id
+            for rule in used
+            if rule.reference.root.family == CorrespondenceRuleFamily.NOMINAL
         )
         result = result.with_provenance(result.root.provenance.include((), bindings))
         value = result.root
@@ -108,23 +99,18 @@ class ProfileRealizationPlanner(RealizationPlanner, TypeRealizationResolver):
             return self.unsupported(initial, UnverifiedReason.UNSUPPORTED_PROFILE)
         if not profile.applicable(context.scope):
             return self.unsupported(initial, UnverifiedReason.UNKNOWN_LANGUAGE_VERSION)
-        required = {request.requirement for request in requirements.type_requests()}
+        required = {
+            request.requirement for request in requirements.type_requests if request.requirement.in_scope(context.scope)
+        }
         required.update(
-            RealizationRequirementReference(
-                assertion=assertion.reference(),
-                facet=FactFacet.RESULT,
-                member=MemberCoordinate(DeclarationCoordinate()),
-            )
-            for document in requirements.assertions
-            if (assertion := document.root).kind == ArchitectureAssertionKind.METHOD
-            and assertion.operation.result.root.kind == ResultRequirementKind.NO_VALUE
+            requirement for requirement in requirements.no_result_requests if requirement.in_scope(context.scope)
         )
         results = tuple(
             rule.realization.root.rule.plan(requirements, context, self)
             for rule in self.rules(context)
             if rule.realization.root.kind == DirectionalSupportKind.SUPPORTED
         )
-        return self.finish(initial.merge(results), frozenset(required), context)
+        return self.finish(initial.merge(results), frozenset(required))
 
     def resolve(
         self,
@@ -144,4 +130,4 @@ class ProfileRealizationPlanner(RealizationPlanner, TypeRealizationResolver):
             for rule in self.rules(context)
             if rule.realization.root.kind == DirectionalSupportKind.SUPPORTED
         )
-        return self.finish(initial.merge(results), frozenset((requirement,)), context)
+        return self.finish(initial.merge(results), frozenset((requirement,)))

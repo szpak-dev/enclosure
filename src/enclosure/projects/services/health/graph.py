@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
+from ....shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
 from ..adapters.records import RecordsAdapter
@@ -72,9 +73,11 @@ class GuidanceGraphService:
     ) -> GuidanceGraph:
         entry_point_ids = (
             ()
-            if binding.state == "unconfigured"
+            if binding.state == OperatingContractBindingState.UNCONFIGURED
             else tuple(
-                reference.id for reference in binding.effective_revision.references if reference.kind == "guidance"
+                reference.id
+                for reference in binding.effective_revision.references
+                if reference.kind == OperatingContractReferenceKind.GUIDANCE
             )
         )
         supplemental_ids = tuple(

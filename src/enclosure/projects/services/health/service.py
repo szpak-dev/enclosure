@@ -7,6 +7,7 @@ import structlog
 from wireup import injectable
 
 from ....shared.contracts.health import ProjectHealthReport
+from ....shared.contracts.operating import OperatingContractReferenceKind
 from ...errors import ProjectHealthCanceled, ProjectHealthTimedOut, ProjectsError
 from ..architecture_conformance.evidence.repository import ArchitectureEvidenceRepository
 from ..architecture_manifests.service import ArchitectureManifestService
@@ -54,7 +55,7 @@ class ProjectHealthService:
             references = tuple(
                 reference
                 for reference in binding.effective_revision.references
-                if reference.kind == "architecture"
+                if reference.kind == OperatingContractReferenceKind.ARCHITECTURE
                 and reference.authority == f"project:{project.id}:architecture-contract"
             )
             if len(references) != 1:

@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from pydantic import Field, JsonValue
 
 from ...shared.contracts.architecture import ArchitectureContractUnitInput
+from ...shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
 from ...shared.schemas import StrictSchema
 
 
@@ -190,7 +191,7 @@ class OperatingContract(StrictSchema):
 
 
 class OperatingContractReference(StrictSchema):
-    kind: Literal["guidance", "policy", "architecture"] = Field(description="Referenced contract kind.")
+    kind: OperatingContractReferenceKind = Field(description="Referenced contract kind.")
     id: str = Field(description="Identifier owned by the referenced domain.", min_length=1)
     authority: str = Field(description="Canonical authority of the referenced contract.", min_length=1)
     revision: str = Field(description="Immutable referenced revision.", min_length=1)
@@ -220,7 +221,9 @@ class WriteOperatingContractBinding(StrictSchema):
 
 
 class ConfiguredOperatingContractBinding(StrictSchema):
-    state: Literal["configured"] = Field(description="Discriminator for an active operating-contract binding.")
+    state: Literal[OperatingContractBindingState.CONFIGURED] = Field(
+        description="Discriminator for an active operating-contract binding."
+    )
     project_id: Annotated[str, Field(description="Project identifier.")]
     contract: OperatingContract = Field(description="Canonical operating-contract envelope bound to the project.")
     update_policy: Literal["pinned", "follow-latest"] = Field(
@@ -233,7 +236,9 @@ class ConfiguredOperatingContractBinding(StrictSchema):
 
 
 class UnconfiguredOperatingContractBinding(StrictSchema):
-    state: Literal["unconfigured"] = Field(description="Discriminator for a project without a contract binding.")
+    state: Literal[OperatingContractBindingState.UNCONFIGURED] = Field(
+        description="Discriminator for a project without a contract binding."
+    )
     project_id: Annotated[str, Field(description="Project identifier.")]
 
 

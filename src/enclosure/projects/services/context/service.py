@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 
 from wireup import injectable
 
+from ....shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
 from ..adapters.model import WorkspaceGuidance
 from ..contracts.model import (
     ConfiguredOperatingContractBinding,
@@ -31,7 +32,7 @@ class WorkspaceContextService:
         binding: ConfiguredOperatingContractBinding | UnconfiguredOperatingContractBinding,
         task: str,
     ) -> WorkspaceContext:
-        if binding.state == "unconfigured":
+        if binding.state == OperatingContractBindingState.UNCONFIGURED:
             route = GuidanceRoute(
                 items=(),
                 missing_mandatory_ids=(),
@@ -61,7 +62,9 @@ class WorkspaceContextService:
             )
 
         guidance_references = tuple(
-            reference for reference in binding.effective_revision.references if reference.kind == "guidance"
+            reference
+            for reference in binding.effective_revision.references
+            if reference.kind == OperatingContractReferenceKind.GUIDANCE
         )
         record_ids = tuple(reference.id for reference in guidance_references)
         route = self.routing.route(

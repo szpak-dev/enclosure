@@ -18,6 +18,7 @@ from ...shared.contracts.architecture import ArchitectureContractPublication
 from ...shared.contracts.evidence import ArchitectureEvidencePage
 from ...shared.contracts.health import HealthFindingPage, ProjectHealthReport
 from ...shared.contracts.manifest import ArchitectureContractManifest
+from ...shared.contracts.operating import OperatingContractBindingState
 from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
 from ...shared.http.permissions import ReadSecurityPermission, SecurityPermission
 from ..services.facade import ProjectsService
@@ -373,7 +374,7 @@ class ProjectsController(ControllerBase):
         project_id: Annotated[str, Path(description="Project identifier.")],
     ):
         binding = DjangoRequest.resolve(request, ProjectsService).get_project_operating_contract_binding(project_id)
-        if binding.state == "unconfigured":
+        if binding.state == OperatingContractBindingState.UNCONFIGURED:
             return Status(409, binding)
         return binding
 

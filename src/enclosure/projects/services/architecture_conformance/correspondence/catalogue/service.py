@@ -55,6 +55,7 @@ from ..rules.projection.rule import ProjectionRule
 from ..rules.projection.sequence import SequenceTypeProjectionRule
 from ..rules.projection.signature import SignatureProjectionRule
 from ..rules.realization.no_result import NoResultRealizationRule
+from ..rules.realization.nominal import NominalRealizationRule
 from ..rules.realization.structural import StructuralRealizationRule
 from .model import CorrespondenceProfile, CorrespondenceRule
 
@@ -330,12 +331,32 @@ class CorrespondenceCatalogue:
                 ),
             )
         )
-        return self.type_rule(
+        capabilities = (FactCapability.TYPE_REFERENCES,)
+        revision = self.revision(
             RuleReference(NominalRuleReference(binding_id=binding.id)),
-            GenericTypeProjectionRule(selector, binding.universal_identity),
-            binding.universal_identity,
-            source,
             {"binding": binding.model_dump_json()},
+            source,
+            capabilities,
+        )
+        return CorrespondenceRule(
+            revision=revision,
+            capabilities=capabilities,
+            projection=ProjectionSupport(
+                SupportedProjection(GenericTypeProjectionRule(selector, binding.universal_identity))
+            ),
+            realization=RealizationSupport(
+                SupportedRealization(
+                    NominalRealizationRule(
+                        source=source,
+                        target=binding.universal_identity,
+                        revision=revision,
+                        site=binding.source,
+                    )
+                )
+            ),
+            projection_fidelity=MappingFidelity.FACTS_PRESERVED,
+            realization_fidelity=MappingFidelity.FACTS_PRESERVED,
+            round_trip=RoundTripGuarantee.NOT_GUARANTEED,
         )
 
     def revision(

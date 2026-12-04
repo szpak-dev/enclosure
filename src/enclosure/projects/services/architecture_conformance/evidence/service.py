@@ -51,7 +51,7 @@ class ArchitectureEvidenceService:
         scopes = {scope for unit in manifest.units for scope in unit.correspondence.scopes}
         captures: list[ScopedCodeMapObservation] = []
         for scope in sorted(scopes, key=lambda item: item.model_dump_json()):
-            observed = self.architecture.observe_scope(source, scope, ())
+            observed = self.architecture.observe_scope(source, scope)
             code_map = self.architecture.code_map(source, observed)
             producer = code_map.code_map.code_map.producer
             producer_revision = self.digest(producer.model_dump_json())
@@ -105,7 +105,7 @@ class ArchitectureEvidenceService:
 
     def verify(self, source: ArchitectureSource, evidence: SourceEvidence) -> None:
         for capture in evidence.captures:
-            observed = self.architecture.observe_scope(source, capture.scope, ())
+            observed = self.architecture.observe_scope(source, capture.scope)
             if observed.source_digest != capture.revision.source_digest:
                 raise ProjectsError("Source inventory changed during conformance evaluation.")
 

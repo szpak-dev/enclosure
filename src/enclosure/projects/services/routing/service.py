@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
+from ....shared.contracts.operating import OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
 from ..adapters.records import RecordsAdapter
@@ -55,7 +56,11 @@ class WorkspaceRoutingService:
         task: str,
         max_optional_characters: int,
     ) -> GuidanceRoute:
-        mandatory_ids = tuple(reference.id for reference in mandatory_references if reference.kind == "guidance")
+        mandatory_ids = tuple(
+            reference.id
+            for reference in mandatory_references
+            if reference.kind == OperatingContractReferenceKind.GUIDANCE
+        )
         mandatory_resolution = self.records.resolve_guidance(mandatory_ids)
         mandatory_by_id = {guidance.id: guidance for guidance in mandatory_resolution.guidance}
         mandatory = tuple(mandatory_by_id[record_id] for record_id in mandatory_ids if record_id in mandatory_by_id)

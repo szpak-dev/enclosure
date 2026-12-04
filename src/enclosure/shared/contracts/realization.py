@@ -1,20 +1,33 @@
 from enum import StrEnum
+from functools import cached_property
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from .assertions import ArchitectureAssertionDocument, ArchitectureAssertionKind, ArchitectureAssertionReference
-from .correspondence import ProfileRevision, RuleRevision, SourceRepresentation, UnverifiedReason
-from .evidence import DeclarationCoordinate, FactFacet, MemberCoordinate, ParameterCoordinate
+from .assertions import ArchitectureAssertionKind, ArchitectureAssertionReference
+from .correspondence import LanguageScope, ProfileRevision, RuleRevision, SourceRepresentation, UnverifiedReason
+from .evidence import (
+    FactFacet,
+    LanguageObservationScope,
+    MemberCoordinate,
+    ObservationScope,
+    ParameterCoordinate,
+    StructuralCoordinate,
+)
+from .manifest import ArchitectureContractManifestUnit
 from .structure import ResultRequirementKind, TypeRequirementKind
-from .universal import TypeReference, UniversalContractModel
+from .universal import TypeReference
 
 
 class RealizationRequirementReference(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     assertion: ArchitectureAssertionReference = Field(description="Exact independent diagram assertion being realized.")
-    facet: FactFacet = Field(description="Requested fact within this assertion.")
-    member: MemberCoordinate = Field(description="Declaration or ordered parameter addressed by the requirement.")
+    coordinate: StructuralCoordinate = Field(
+        description="Exact source scope, file, owner, member and facet being realized."
+    )
+
+    def in_scope(self, scope: LanguageScope) -> bool:
+        return self.coordinate.scope == ObservationScope(LanguageObservationScope(scope_key=scope.key))
 
 
 class TypeRealizationRequest(BaseModel):
@@ -25,24 +38,25 @@ class TypeRealizationRequest(BaseModel):
 
 class UniversalRequirements(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    model: UniversalContractModel = Field(description="Exact model defining the requested universal identities.")
-    assertions: tuple[ArchitectureAssertionDocument, ...] = Field(
-        description="Requested structural requirements to realize."
+    unit: ArchitectureContractManifestUnit = Field(
+        description="Accepted manifest unit supplying assertions, source placements and universal model."
     )
     digest: str = Field(min_length=1, description="Canonical digest of the complete planning request.")
 
+    @cached_property
     def type_requests(self) -> tuple[TypeRealizationRequest, ...]:
         requests: list[TypeRealizationRequest] = []
-        for document in self.assertions:
+        coordinates = self.unit.coordinates()
+        for document in self.unit.assertions:
             assertion = document.root
+            coordinate = coordinates[assertion.reference()]
             if assertion.kind == ArchitectureAssertionKind.PROPERTY:
                 if assertion.type.root.kind == TypeRequirementKind.ASSERTED:
                     requests.append(
                         TypeRealizationRequest(
                             requirement=RealizationRequirementReference(
                                 assertion=assertion.reference(),
-                                facet=FactFacet.PROPERTY_TYPE,
-                                member=MemberCoordinate(DeclarationCoordinate()),
+                                coordinate=coordinate.at(FactFacet.PROPERTY_TYPE, coordinate.member),
                             ),
                             reference=assertion.type.root.reference,
                         )
@@ -54,12 +68,14 @@ class UniversalRequirements(BaseModel):
                             TypeRealizationRequest(
                                 requirement=RealizationRequirementReference(
                                     assertion=assertion.reference(),
-                                    facet=FactFacet.PARAMETER_TYPE,
-                                    member=MemberCoordinate(
-                                        ParameterCoordinate(
-                                            operation=assertion.operation.name,
-                                            position=parameter.position,
-                                        )
+                                    coordinate=coordinate.at(
+                                        FactFacet.PARAMETER_TYPE,
+                                        MemberCoordinate(
+                                            ParameterCoordinate(
+                                                operation=assertion.operation.name,
+                                                position=parameter.position,
+                                            )
+                                        ),
                                     ),
                                 ),
                                 reference=parameter.type.root.reference,
@@ -70,13 +86,27 @@ class UniversalRequirements(BaseModel):
                         TypeRealizationRequest(
                             requirement=RealizationRequirementReference(
                                 assertion=assertion.reference(),
-                                facet=FactFacet.RESULT_TYPE,
-                                member=MemberCoordinate(DeclarationCoordinate()),
+                                coordinate=coordinate.at(FactFacet.RESULT_TYPE, coordinate.member),
                             ),
                             reference=assertion.operation.result.root.type,
                         )
                     )
         return tuple(requests)
+
+    @cached_property
+    def no_result_requests(self) -> tuple[RealizationRequirementReference, ...]:
+        coordinates = self.unit.coordinates()
+        return tuple(
+            RealizationRequirementReference(
+                assertion=assertion.reference(),
+                coordinate=coordinates[assertion.reference()].at(
+                    FactFacet.RESULT, coordinates[assertion.reference()].member
+                ),
+            )
+            for document in self.unit.assertions
+            if (assertion := document.root).kind == ArchitectureAssertionKind.METHOD
+            and assertion.operation.result.root.kind == ResultRequirementKind.NO_VALUE
+        )
 
 
 class RealizationProvenance(BaseModel):

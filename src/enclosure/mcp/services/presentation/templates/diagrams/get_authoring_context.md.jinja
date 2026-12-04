@@ -1,5 +1,7 @@
 Current authoring context.
 
-- Context revision: `{{ data.revision }}`
-- Model revision: `{{ data.model.revision }}`
-- Class bindings: {{ data.bindings | length }}
+- Context revision: `{{ properties.revision }}`
+- Model revision: `{{ properties.model.revision }}`
+- Class bindings: {{ properties.bindings | length }}
+
+Use the supplied revision-pinned content read for the complete document.

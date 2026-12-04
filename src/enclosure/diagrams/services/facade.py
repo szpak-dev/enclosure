@@ -5,6 +5,7 @@ from pydantic import JsonValue
 from wireup import injectable
 
 from ...shared.contracts.authoring import (
+    AuthoringContentPage,
     BindAuthoringModel,
     DeclarationModelBinding,
     DiagramAuthoringContext,
@@ -26,6 +27,7 @@ from ..api.schemas import (
 from ..models import Diagram, DiagramOrderField, DiagramOrdering, DiagramSet, SortDirection
 from .catalog import DiagramCatalogService, DiagramKindContentPage
 from .content import DiagramContentDocument, DiagramContentPage, DiagramContentService
+from .contracts.authoring.content import AuthoringContentService
 from .contracts.authoring.model_service import UniversalModelService
 from .contracts.service import DiagramContractService
 from .contracts.structure.service import DiagramStructureService
@@ -44,6 +46,7 @@ class DiagramsService:
     content: DiagramContentService
     contracts: DiagramContractService
     models: UniversalModelService
+    authoring_content: AuthoringContentService
     structure: DiagramStructureService
     diagram_sets: DiagramSetService
     editing: DiagramEditingService
@@ -144,6 +147,14 @@ class DiagramsService:
 
     def get_authoring_context(self, diagram_set_id: str) -> DiagramAuthoringContext:
         return self.models.get_context(diagram_set_id)
+
+    def read_universal_model_content(self, model_revision: str, offset: int, limit: int) -> AuthoringContentPage:
+        return self.authoring_content.read_model(model_revision, offset, limit)
+
+    def read_authoring_context_content(
+        self, diagram_set_id: str, expected_revision: str, offset: int, limit: int
+    ) -> AuthoringContentPage:
+        return self.authoring_content.read_context(diagram_set_id, expected_revision, offset, limit)
 
     def read_diagram_content(
         self,

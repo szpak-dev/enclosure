@@ -18,6 +18,10 @@ class StructuralDiagramKind(StrEnum):
     TREE_VIEW = "treeView-beta"
 
 
+class StructuralElementKind(StrEnum):
+    CLASS = "class"
+
+
 class UniversalNamespace(StrEnum):
     CORE = "uml.core"
 

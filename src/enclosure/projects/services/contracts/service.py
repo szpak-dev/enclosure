@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
+from ....shared.contracts.operating import OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
 from ..adapters.records import RecordsAdapter
@@ -40,7 +41,7 @@ class OperatingContractsService:
             raise ProjectsError("An operating contract revision requires mandatory guidance.")
         if len(record_ids) != len(set(record_ids)):
             raise ProjectsError("An operating contract revision cannot reference guidance more than once.")
-        if any(reference.kind == "guidance" for reference in references):
+        if any(reference.kind == OperatingContractReferenceKind.GUIDANCE for reference in references):
             raise ProjectsError("Guidance references must be published through record identifiers.")
 
         resolution = self.records.resolve_guidance(
@@ -51,7 +52,7 @@ class OperatingContractsService:
 
         guidance = tuple(
             OperatingContractReference(
-                kind="guidance",
+                kind=OperatingContractReferenceKind.GUIDANCE,
                 id=item.id,
                 authority=item.authority,
                 revision=item.revision,
@@ -114,7 +115,7 @@ class OperatingContractsService:
             raise ProjectsError("Operating contract guidance must reference existing records.")
         return tuple(
             OperatingContractReference(
-                kind="guidance",
+                kind=OperatingContractReferenceKind.GUIDANCE,
                 id=item.id,
                 authority=item.authority,
                 revision=item.revision,
@@ -171,7 +172,7 @@ class OperatingContractsService:
             (
                 item.position,
                 OperatingContractReference(
-                    kind="guidance",
+                    kind=OperatingContractReferenceKind.GUIDANCE,
                     id=item.record_id,
                     authority=item.authority,
                     revision=item.record_revision,

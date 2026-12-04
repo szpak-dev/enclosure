@@ -60,7 +60,7 @@ class RealizationRule(ABC):
             requirement=requirement,
             rule=self.revision,
             representation=representation,
-            preserved=(requirement.facet,),
+            preserved=(requirement.coordinate.facet,),
             unresolved=(),
         )
 

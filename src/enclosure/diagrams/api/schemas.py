@@ -3,8 +3,22 @@ from typing import Annotated, Literal
 
 from pydantic import Field, JsonValue, StringConstraints
 
-from ...shared.contracts.authoring import DeclarationModelBinding
+from ...shared.contracts.authoring import AuthoringContentLimit, DeclarationModelBinding
 from ...shared.schemas import StrictSchema
+
+
+class ReadAuthoringContent(StrictSchema):
+    offset: int = Field(default=0, ge=0, description="Character offset at which the read starts.")
+    limit: int = Field(
+        default=AuthoringContentLimit.DEFAULT,
+        ge=1,
+        le=AuthoringContentLimit.MAXIMUM,
+        description="Maximum number of canonical JSON characters returned.",
+    )
+
+
+class ReadAuthoringContextContent(ReadAuthoringContent):
+    expected_revision: str = Field(min_length=1, description="Exact authoring-context revision to read.")
 
 
 class InitializeAuthoringModel(StrictSchema):

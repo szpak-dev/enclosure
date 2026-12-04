@@ -1,9 +1,26 @@
+from enum import IntEnum
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .errors import UniversalContractError
 from .universal import ModelIdentity, TypeDeclaration, TypeDeclarationKind, UniversalContractModel
+
+
+class AuthoringContentLimit(IntEnum):
+    DEFAULT = 2048
+    MAXIMUM = 4096
+
+
+class AuthoringContentPage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    revision: str = Field(description="Exact model or authoring-context revision served by this page.")
+    offset: int = Field(description="Starting character offset.")
+    limit: int = Field(description="Maximum characters requested for this page.")
+    total_characters: int = Field(description="Complete serialized document length.")
+    content: str = Field(description="Exact bounded portion of the canonical JSON document.")
+    has_more: bool = Field(description="Whether the document continues beyond this page.")
+    next_offset: int = Field(description="Character offset for the next page.")
 
 
 class DeclarationModelBinding(BaseModel):

@@ -43,7 +43,8 @@ class StructuralRealizationRule(RealizationRule):
             context,
             tuple(
                 self.plan_type(request.reference, request.requirement, context, resolver)
-                for request in requirements.type_requests()
+                for request in requirements.type_requests
+                if request.requirement.in_scope(context.scope)
             ),
         )
 

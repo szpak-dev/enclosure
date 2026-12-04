@@ -27,6 +27,7 @@ from .....shared.contracts.structure import (
 )
 from .....shared.contracts.universal import (
     StructuralDiagramKind,
+    StructuralElementKind,
     TypeReference,
     UniversalContractModel,
     UniversalResultKeyword,
@@ -78,7 +79,7 @@ class UniversalContractCompiler:
         classes = tuple(
             Class.model_validate(item, from_attributes=True)
             for item in diagram.walk_elements("")
-            if item.kind == "class"
+            if item.kind == StructuralElementKind.CLASS
         )
         try:
             views = tuple(

@@ -167,6 +167,12 @@ class SourceVersion(RootModel[Annotated[KnownSourceVersion | UnknownSourceVersio
     model_config = ConfigDict(frozen=True)
 
 
+class SourceScanPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    excluded_patterns: tuple[str, ...] = Field(description="Glob patterns excluded from source traversal.")
+    follow_symlinks: bool = Field(description="Whether source traversal follows symbolic links.")
+
+
 class LanguageScope(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     key: str = Field(min_length=1, description="Key carried by LanguageScope.")
@@ -175,6 +181,9 @@ class LanguageScope(BaseModel):
     language: str = Field(min_length=1, description="Language carried by LanguageScope.")
     language_version: SourceVersion = Field(description="Language version carried by LanguageScope.")
     dialect: SourceVersion = Field(description="Dialect carried by LanguageScope.")
+    scan_policy: SourceScanPolicy = Field(
+        description="Explicit traversal policy for this language scope, independent of report and coverage exclusions."
+    )
 
 
 class CorrespondenceContext(BaseModel):

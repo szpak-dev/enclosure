@@ -6,12 +6,13 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from .correspondence import LanguageScope, NominalCorrespondence
 from .errors import ArchitectureContractError
+from .vocabulary import VocabularyRevision
 
 
 class CorrespondenceConfiguration(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     model_revision: str = Field(min_length=1, description="Exact immutable universal model revision.")
-    vocabulary_revision: str = Field(min_length=1, description="Version fixing the universal vocabulary meanings.")
+    vocabulary_revision: VocabularyRevision = Field(description="Version fixing the universal vocabulary meanings.")
     scopes: tuple[LanguageScope, ...] = Field(
         min_length=1, description="Explicit language scopes with pinned profiles."
     )

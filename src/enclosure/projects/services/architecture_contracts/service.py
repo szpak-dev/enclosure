@@ -53,9 +53,9 @@ class ArchitectureContractsService:
                 raise ProjectsError("Publication authoring context is stale or does not belong to this set.")
             if unit.correspondence.model_revision != unit.authoring.model.revision:
                 raise ProjectsError("Correspondence and authoring must pin the same universal model.")
-            tree_members = tuple(
-                member for member in unit.diagrams if member.kind == StructuralDiagramKind.TREE_VIEW
-            )
+            for binding in unit.correspondence.nominal_bindings:
+                unit.authoring.model.resolve(binding.universal_identity)
+            tree_members = tuple(member for member in unit.diagrams if member.kind == StructuralDiagramKind.TREE_VIEW)
             if not tree_members:
                 raise ProjectsError(f"Architecture contract unit {unit.key!r} requires at least one TreeView.")
             if not any(member.kind == StructuralDiagramKind.CLASS_DIAGRAM for member in unit.diagrams):
@@ -120,8 +120,7 @@ class ArchitectureContractsService:
                 "project_id": project_id,
                 "authority": authority,
                 "units": [
-                    TypeAdapter(dict[str, JsonValue]).validate_json(unit.model_dump_json())
-                    for unit in resolved_units
+                    TypeAdapter(dict[str, JsonValue]).validate_json(unit.model_dump_json()) for unit in resolved_units
                 ],
                 "schema_version": ArchitecturePublicationVersion.UNIVERSAL_V1,
             },

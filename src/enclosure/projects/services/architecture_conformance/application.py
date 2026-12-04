@@ -6,6 +6,7 @@ from ....shared.contracts.architecture import ArchitectureContractPublication, A
 from ....shared.contracts.evidence import ArchitectureEvidencePage
 from ....shared.contracts.health import ProjectHealthReport
 from ....shared.contracts.manifest import ArchitectureContractManifest
+from ....shared.contracts.operating import OperatingContractBindingState
 from ....shared.contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
 from ...errors import ProjectsError
 from ..architecture_contracts.service import ArchitectureContractsService
@@ -50,7 +51,7 @@ class ArchitectureConformanceApplicationService:
         project = self.registry.get(project_id)
         configuration = self.registry.get_current_architecture_configuration(project_id)
         binding = self.contracts.get_binding(project_id)
-        if binding.state == "unconfigured":
+        if binding.state == OperatingContractBindingState.UNCONFIGURED:
             raise ProjectsError("Project health requires a configured operating contract.")
         workspace = self.workspaces.get(project_id, workspace_id)
         report = self.health.check(project, workspace, configuration, binding)

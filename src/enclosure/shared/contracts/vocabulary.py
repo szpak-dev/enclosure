@@ -5,6 +5,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from .universal import ModelIdentity
 
 
+class VocabularyRevision(StrEnum):
+    V1 = "v1"
+
+
 class PrimitiveKind(StrEnum):
     BOOLEAN = "Boolean"
     INTEGER = "Integer"
@@ -22,7 +26,7 @@ class ConstructorKind(StrEnum):
 
 class UniversalVocabulary(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    revision: str = Field(min_length=1, description="Revision fixing the vocabulary meanings and generic arities.")
+    revision: VocabularyRevision = Field(description="Revision fixing the vocabulary meanings and generic arities.")
     primitives: dict[PrimitiveKind, ModelIdentity] = Field(
         description="Universal primitive identities by vocabulary key."
     )
