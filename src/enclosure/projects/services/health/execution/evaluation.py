@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from wireup import injectable
 
 from .....diagnostics.services import CacheDiagnosticsContext
-from ....contracts.comparison import ArchitectureComparisonConclusion
+from .....shared.contracts.comparison import ArchitectureComparisonConclusion
 from ...architecture_conformance.evidence.service import ArchitectureEvidenceService
 from ...architecture_conformance.service import ArchitectureConformanceService
 from ...reports.adapters.architecture import ArchitectureAdapter
@@ -36,6 +36,7 @@ class HealthWorkerEvaluationService:
             self.phases.finish(phase, item_count=len(comparison.findings))
             phase = self.phases.start(HealthExecutionPhase.MODWIRE_REPORTS)
             reports = self.architecture.observe_reports(request.source, observation).reports
+            self.evidence.verify(request.source, evidence)
             self.architecture.verify_source_identity(request.source, observation.source_digest)
             self.phases.finish(phase, item_count=len(reports))
             healthy = comparison.conclusion == ArchitectureComparisonConclusion.CONFORMS and all(

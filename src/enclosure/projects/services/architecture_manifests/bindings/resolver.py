@@ -2,10 +2,10 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ....contracts.assertions import ArchitectureAssertionKind
-from ....contracts.comparison import ArchitectureFindingDocument, AssertionStatus
-from ....contracts.correspondence import UnverifiedReason
-from ....contracts.evidence import (
+from .....shared.contracts.assertions import ArchitectureAssertionKind
+from .....shared.contracts.comparison import ArchitectureFindingDocument, AssertionStatus
+from .....shared.contracts.correspondence import UnverifiedReason
+from .....shared.contracts.evidence import (
     ContentDigestKind,
     FactValue,
     FilesystemEntryKind,
@@ -13,7 +13,7 @@ from ....contracts.evidence import (
     NameFact,
     ProjectionResult,
 )
-from ....contracts.manifest import ArchitectureContractManifest
+from .....shared.contracts.manifest import ArchitectureContractManifestUnit
 from ..comparison.types import ArchitectureTypeComparator
 from .model import ArchitectureBindingResolution, ArchitectureClassBinding, ArchitectureFileBinding
 
@@ -25,7 +25,7 @@ class ArchitectureBindingResolver:
 
     def resolve(
         self,
-        manifest: ArchitectureContractManifest,
+        unit: ArchitectureContractManifestUnit,
         filesystem: FilesystemObservation,
         projection: ProjectionResult,
     ) -> ArchitectureBindingResolution:
@@ -33,76 +33,68 @@ class ArchitectureBindingResolver:
         classes: list[ArchitectureClassBinding] = []
         findings: list[ArchitectureFindingDocument] = []
         entries = {entry.path: entry for entry in filesystem.entries}
-        for unit in manifest.units:
-            coordinates = unit.coordinates()
-            file_ids = {
-                (item.diagram_id, item.element_id): item.reference()
-                for document in unit.assertions
-                if (item := document.root).kind == ArchitectureAssertionKind.FILE
-            }
-            placements = {(item.class_diagram_id, item.class_element_id): item for item in unit.placements}
-            for document in unit.assertions:
-                assertion = document.root
-                if assertion.kind != ArchitectureAssertionKind.FILE:
+        coordinates = unit.coordinates()
+        file_ids = {
+            (item.diagram_id, item.element_id): item.reference()
+            for document in unit.assertions
+            if (item := document.root).kind == ArchitectureAssertionKind.FILE
+        }
+        placements = {(item.class_diagram_id, item.class_element_id): item for item in unit.placements}
+        for document in unit.assertions:
+            assertion = document.root
+            if assertion.kind != ArchitectureAssertionKind.FILE:
+                continue
+            if assertion.path in entries:
+                entry = entries[assertion.path]
+                if (
+                    entry.kind == FilesystemEntryKind.REGULAR_FILE
+                    and entry.content_digest.root.kind == ContentDigestKind.KNOWNCONTENTDIGEST
+                ):
+                    files.append(
+                        ArchitectureFileBinding(assertion_reference=assertion.reference(), observed_file=entry)
+                    )
                     continue
-                if assertion.path in entries:
-                    entry = entries[assertion.path]
-                    if (
-                        entry.kind == FilesystemEntryKind.REGULAR_FILE
-                        and entry.content_digest.root.kind == ContentDigestKind.KNOWNCONTENTDIGEST
-                    ):
-                        files.append(
-                            ArchitectureFileBinding(assertion_reference=assertion.reference(), observed_file=entry)
-                        )
-                        continue
+            findings.extend(
+                self.types.unknown(
+                    assertion.reference(),
+                    coordinates[assertion.reference()],
+                    projection.provenance((), ()),
+                    UnverifiedReason.PATH_UNAVAILABLE
+                    if assertion.path in entries
+                    else UnverifiedReason.INCOMPLETE_INVENTORY,
+                    "Modwire's language-scoped inventory does not establish this regular source file.",
+                ).findings
+            )
+        bound_files = {binding.assertion_reference for binding in files}
+        for document in unit.assertions:
+            assertion = document.root
+            if assertion.kind != ArchitectureAssertionKind.CLASS:
+                continue
+            coordinate = coordinates[assertion.reference()]
+            placement = placements[(assertion.diagram_id, assertion.element_id)]
+            file_id = file_ids[(placement.tree_diagram_id, placement.file_element_id)]
+            if file_id not in bound_files:
                 findings.extend(
                     self.types.unknown(
                         assertion.reference(),
-                        coordinates[assertion.reference()],
+                        coordinate,
                         projection.provenance((), ()),
-                        UnverifiedReason.PATH_UNAVAILABLE
-                        if assertion.path in entries
-                        else UnverifiedReason.INCOMPLETE_INVENTORY,
-                        "Modwire's language-scoped inventory does not establish this regular source file.",
+                        UnverifiedReason.PARENT_NOT_BOUND,
+                        "The class's exact declared file is not bound.",
                     ).findings
                 )
-            bound_files = {binding.assertion_reference for binding in files}
-            for document in unit.assertions:
-                assertion = document.root
-                if assertion.kind != ArchitectureAssertionKind.CLASS:
-                    continue
-                coordinate = coordinates[assertion.reference()]
-                placement = placements[(assertion.diagram_id, assertion.element_id)]
-                file_id = file_ids[(placement.tree_diagram_id, placement.file_element_id)]
-                if file_id not in bound_files:
-                    findings.extend(
-                        self.types.unknown(
-                            assertion.reference(),
-                            coordinate,
-                            projection.provenance((), ()),
-                            UnverifiedReason.PARENT_NOT_BOUND,
-                            "The class's exact declared file is not bound.",
-                        ).findings
+                continue
+            evaluation = self.types.fact(
+                assertion.reference(), coordinate, FactValue(NameFact(name=assertion.name)), projection
+            )
+            findings.extend(evaluation.findings)
+            if evaluation.receipts[0].status == AssertionStatus.VERIFIED:
+                classes.append(
+                    ArchitectureClassBinding(
+                        assertion_reference=assertion.reference(),
+                        identity=assertion.identity,
+                        coordinate=coordinate,
+                        facts=projection.facts_at(coordinate),
                     )
-                    continue
-                evaluation = self.types.fact(
-                    assertion.reference(), coordinate, FactValue(NameFact(name=assertion.name)), projection
                 )
-                findings.extend(evaluation.findings)
-                if evaluation.receipts[0].status == AssertionStatus.VERIFIED:
-                    facts = tuple(
-                        item
-                        for item in projection.established
-                        if item.fact.coordinate.scope == coordinate.scope
-                        and item.fact.coordinate.path == coordinate.path
-                        and item.fact.coordinate.owners == coordinate.owners
-                    )
-                    classes.append(
-                        ArchitectureClassBinding(
-                            assertion_reference=assertion.reference(),
-                            identity=assertion.identity,
-                            coordinate=coordinate,
-                            facts=facts,
-                        )
-                    )
         return ArchitectureBindingResolution(files=tuple(files), classes=tuple(classes), findings=tuple(findings))

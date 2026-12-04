@@ -2,15 +2,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field, JsonValue
 
+from ...shared.contracts.architecture import ArchitectureContractUnitInput
 from ...shared.schemas import StrictSchema
-from ..contracts.architecture import ArchitectureContractPublication, ArchitectureContractUnitInput
-from ..contracts.evidence import ArchitectureEvidencePage
-from ..contracts.health import HealthFindingPage, ProjectHealthReport
-from ..contracts.manifest import ArchitectureContractManifest
-from ..contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
-
-ProjectId = Annotated[str, Field(description="Project identifier.")]
-WorkspaceId = Annotated[str, Field(description="Workspace-binding identifier.")]
 
 
 class DiscoverProject(StrictSchema):
@@ -116,7 +109,7 @@ class ContextReceipt(StrictSchema):
 
 
 class WorkspaceContext(StrictSchema):
-    project_id: ProjectId
+    project_id: Annotated[str, Field(description="Project identifier.")]
     root: str = Field(description="Registered project root.")
     readiness: Literal["ready", "incomplete", "conflicted"] = Field(
         description="Whether the returned context is safe to treat as complete."
@@ -129,7 +122,7 @@ class WorkspaceContext(StrictSchema):
 
 class GuidanceScope(StrictSchema):
     id: str = Field(description="Guidance-scope identifier.")
-    project_id: ProjectId
+    project_id: Annotated[str, Field(description="Project identifier.")]
     record_id: str = Field(description="Optional guidance record made eligible for this project.")
     position: int = Field(description="Deterministic fallback position within the project.", ge=1)
 
@@ -148,7 +141,7 @@ class GuidanceRelationshipInput(StrictSchema):
 
 class GuidanceRelationship(GuidanceRelationshipInput):
     id: str = Field(description="Guidance-relationship identifier.")
-    project_id: ProjectId
+    project_id: Annotated[str, Field(description="Project identifier.")]
 
 
 class ReplaceGuidanceRelationships(StrictSchema):
@@ -228,7 +221,7 @@ class WriteOperatingContractBinding(StrictSchema):
 
 class ConfiguredOperatingContractBinding(StrictSchema):
     state: Literal["configured"] = Field(description="Discriminator for an active operating-contract binding.")
-    project_id: ProjectId
+    project_id: Annotated[str, Field(description="Project identifier.")]
     contract: OperatingContract = Field(description="Canonical operating-contract envelope bound to the project.")
     update_policy: Literal["pinned", "follow-latest"] = Field(
         description="Policy used to resolve the effective published revision."
@@ -241,7 +234,7 @@ class ConfiguredOperatingContractBinding(StrictSchema):
 
 class UnconfiguredOperatingContractBinding(StrictSchema):
     state: Literal["unconfigured"] = Field(description="Discriminator for a project without a contract binding.")
-    project_id: ProjectId
+    project_id: Annotated[str, Field(description="Project identifier.")]
 
 
 class GenerateProjectSource(StrictSchema):
@@ -257,12 +250,12 @@ class GeneratedProjectSource(StrictSchema):
 
 
 class ProjectReference(StrictSchema):
-    id: ProjectId
+    id: Annotated[str, Field(description="Project identifier.")]
     title: str = Field(description="Editable logical project title.")
 
 
 class Project(StrictSchema):
-    id: ProjectId
+    id: Annotated[str, Field(description="Project identifier.")]
     title: str = Field(description="Editable logical project title.")
     language_id: str = Field(description="Detected programming-language identifier.")
     language_version: str = Field(description="Detected programming-language version, when available.")
@@ -288,8 +281,8 @@ class DeleteWorkspaceBinding(StrictSchema):
 
 
 class WorkspaceBinding(WriteWorkspaceBinding):
-    id: WorkspaceId
-    project_id: ProjectId
+    id: Annotated[str, Field(description="Workspace-binding identifier.")]
+    project_id: Annotated[str, Field(description="Project identifier.")]
     revision: int = Field(description="Optimistic-concurrency revision.", ge=1)
 
 
@@ -307,7 +300,7 @@ class WorkspaceResolution(StrictSchema):
 
 class ProjectArchitectureConfigurationReference(StrictSchema):
     id: str = Field(description="Architecture configuration identifier within the project.")
-    project_id: ProjectId
+    project_id: Annotated[str, Field(description="Project identifier.")]
     revision: str = Field(description="Deterministic revision of the architecture configuration.")
 
 
@@ -372,7 +365,7 @@ class ReadArchitectureConfigurationContent(StrictSchema):
 
 
 class ArchitectureConfigurationContent(StrictSchema):
-    project_id: ProjectId
+    project_id: Annotated[str, Field(description="Project identifier.")]
     configuration_id: str = Field(description="Architecture configuration identifier within the project.")
     revision: str = Field(description="Deterministic revision of the architecture configuration.")
     document: Literal["boundaries_yaml", "shape_yaml"] = Field(
@@ -415,8 +408,8 @@ class InsightFinding(StrictSchema):
 
 
 class InsightsReport(StrictSchema):
-    project_id: ProjectId
-    workspace_id: WorkspaceId
+    project_id: Annotated[str, Field(description="Project identifier.")]
+    workspace_id: Annotated[str, Field(description="Workspace-binding identifier.")]
     revision: str = Field(description="Deterministic revision of the complete insights report.")
     report_count: int = Field(description="Number of complete non-gating architecture reports.", ge=0)
     reports: tuple[dict[str, JsonValue], ...] = Field(description="Complete non-gating architecture reports.")
@@ -433,8 +426,8 @@ class ReadInsightPage(StrictSchema):
 
 
 class InsightPage(StrictSchema):
-    project_id: ProjectId
-    workspace_id: WorkspaceId
+    project_id: Annotated[str, Field(description="Project identifier.")]
+    workspace_id: Annotated[str, Field(description="Workspace-binding identifier.")]
     revision: str = Field(description="Deterministic revision of the complete insights report.")
     path: str = Field(description="Absolute JSON pointer identifying the paged insight collection.")
     offset: int = Field(description="Item offset at which this page starts.", ge=0)
@@ -463,15 +456,3 @@ class InsightContentPage(StrictSchema):
     has_more: bool = Field(description="Whether another insight-content page remains.")
     next_section_offset: int = Field(description="Section offset for the next read.", ge=0)
     next_item_offset: int = Field(description="Item offset for the next read.", ge=0)
-
-
-__all__ = [
-    "ArchitectureContractPublication",
-    "ArchitectureContractUnitInput",
-    "ArchitectureContractManifest",
-    "ArchitectureFindingPage",
-    "ArchitectureReceiptPage",
-    "ArchitectureEvidencePage",
-    "HealthFindingPage",
-    "ProjectHealthReport",
-]

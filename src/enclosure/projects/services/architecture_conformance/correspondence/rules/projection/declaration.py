@@ -2,9 +2,8 @@ from dataclasses import dataclass
 
 from modwire.application import SourceTypeNode
 
-from .......diagrams.contracts import RelativeSourcePath
-from ......contracts.correspondence import CorrespondenceContext
-from ......contracts.evidence import (
+from .......shared.contracts.correspondence import CorrespondenceContext
+from .......shared.contracts.evidence import (
     DeclarationCoordinate,
     EstablishedFact,
     EvidenceReference,
@@ -19,6 +18,7 @@ from ......contracts.evidence import (
     StructuralCoordinate,
     UniversalFact,
 )
+from .......shared.contracts.path import RelativeSourcePath
 from .model import RuleNotApplicable, RuleProjected, RuleProjectionResult
 from .resolver import TypeProjectionResolver
 from .rule import ProjectionRule

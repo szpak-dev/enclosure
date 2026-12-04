@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from pydantic import TypeAdapter
 from wireup import injectable
 
-from ....contracts.evidence import ArchitectureEvidencePage, SourceEvidenceRecord
-from ....contracts.identity import ConformanceInputRevision
+from .....shared.contracts.evidence import ArchitectureEvidencePage, SourceEvidenceRecord
+from .....shared.contracts.identity import ConformanceInputRevision
 from ....errors import ProjectsError
 from ....models import ArchitectureEvidenceDocument
 

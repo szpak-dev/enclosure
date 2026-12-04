@@ -4,8 +4,8 @@ from modwire.application import (
     SourceTypeNode,
 )
 
-from ......contracts.correspondence import CorrespondenceContext
-from ......contracts.evidence import EvidenceReference, SourceEvidence
+from .......shared.contracts.correspondence import CorrespondenceContext
+from .......shared.contracts.evidence import EvidenceReference, SourceEvidence
 from .model import RuleProjectionResult
 
 

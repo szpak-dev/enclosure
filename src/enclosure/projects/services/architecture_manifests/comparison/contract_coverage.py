@@ -2,9 +2,9 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ....contracts.architecture import ArchitectureContractCoverage
-from ....contracts.assertions import ArchitectureAssertionKind, ArchitectureAssertionReference
-from ....contracts.comparison import (
+from .....shared.contracts.architecture import ArchitectureContractCoverage
+from .....shared.contracts.assertions import ArchitectureAssertionKind, ArchitectureAssertionReference
+from .....shared.contracts.comparison import (
     ArchitectureFindingDocument,
     ArchitectureUnexpectedFinding,
     ArchitectureUnverifiedFinding,
@@ -12,8 +12,8 @@ from ....contracts.comparison import (
     AssertionStatus,
     StructuralEvaluation,
 )
-from ....contracts.correspondence import UnverifiedReason
-from ....contracts.evidence import (
+from .....shared.contracts.correspondence import UnverifiedReason
+from .....shared.contracts.evidence import (
     CorrespondenceProvenance,
     EstablishedFact,
     EvidenceReference,
@@ -25,7 +25,7 @@ from ....contracts.evidence import (
     ProjectionResult,
     StructuralCoordinate,
 )
-from ....contracts.manifest import ArchitectureContractManifest, ArchitectureContractManifestUnit
+from .....shared.contracts.manifest import ArchitectureContractManifestUnit
 
 
 @injectable
@@ -33,26 +33,12 @@ from ....contracts.manifest import ArchitectureContractManifest, ArchitectureCon
 class ArchitectureContractCoverageEvaluator:
     def compare(
         self,
-        manifest: ArchitectureContractManifest,
-        filesystem: FilesystemObservation,
-        projection: ProjectionResult,
-    ) -> StructuralEvaluation:
-        evaluations = tuple(
-            self.unit(unit, filesystem, projection)
-            for unit in manifest.units
-            if unit.coverage == ArchitectureContractCoverage.CLOSED
-        )
-        return StructuralEvaluation(
-            receipts=tuple(receipt for evaluation in evaluations for receipt in evaluation.receipts),
-            findings=tuple(finding for evaluation in evaluations for finding in evaluation.findings),
-        )
-
-    def unit(
-        self,
         unit: ArchitectureContractManifestUnit,
         filesystem: FilesystemObservation,
         projection: ProjectionResult,
     ) -> StructuralEvaluation:
+        if unit.coverage != ArchitectureContractCoverage.CLOSED:
+            return StructuralEvaluation(receipts=(), findings=())
         coordinates = unit.coordinates()
         assertion = next(
             document.root for document in unit.assertions if document.root.kind == ArchitectureAssertionKind.COVERAGE

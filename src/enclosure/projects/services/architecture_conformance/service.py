@@ -2,9 +2,10 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ...contracts.comparison import ArchitectureComparison
-from ...contracts.evidence import SourceEvidence
-from ...contracts.manifest import ArchitectureContractManifest
+from ....shared.contracts.comparison import ArchitectureComparison, StructuralEvaluation
+from ....shared.contracts.configuration import CorrespondenceConfiguration
+from ....shared.contracts.evidence import ProjectionResult, SourceEvidence
+from ....shared.contracts.manifest import ArchitectureContractManifest
 from ..architecture_manifests.comparison.comparator import ArchitectureContractComparator
 from .correspondence.projection.service import ArchitectureProjectionService
 
@@ -16,4 +17,12 @@ class ArchitectureConformanceService:
     projection: ArchitectureProjectionService
 
     def compare(self, manifest: ArchitectureContractManifest, observation: SourceEvidence) -> ArchitectureComparison:
-        return self.comparator.compare(manifest, observation.filesystem, self.projection.project(manifest, observation))
+        projections: dict[CorrespondenceConfiguration, ProjectionResult] = {}
+        evaluations: list[StructuralEvaluation] = []
+        for unit in manifest.units:
+            if unit.correspondence not in projections:
+                projections[unit.correspondence] = self.projection.project(unit, observation)
+            evaluations.append(
+                self.comparator.evaluate(unit, observation.filesystem, projections[unit.correspondence])
+            )
+        return self.comparator.compare(manifest, observation.inputs, tuple(evaluations))

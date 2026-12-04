@@ -17,7 +17,9 @@ from sirenity import (
     siren_pagination,
 )
 
-from ...security.adapters.http import SecurityPermission
+from ...shared.contracts.authoring import BindAuthoringModel, DiagramAuthoringContext, PublishUniversalModel
+from ...shared.contracts.universal import UniversalContractModel
+from ...shared.http.permissions import SecurityPermission
 from ..services.facade import DiagramPng, DiagramsService
 from . import schemas
 
@@ -120,8 +122,68 @@ class DiagramKindsController(ControllerBase):
         }
 
 
+@api_controller("/diagrams/universal-models", tags=["Universal models"], permissions=[SecurityPermission])
+class UniversalModelsController(ControllerBase):
+    @route.post(
+        "",
+        response={201: UniversalContractModel},
+        operation_id="publish_universal_model",
+        summary="Publish a universal type model",
+        description="Publish the complete language-neutral type registry as an immutable model revision.",
+    )
+    def publish(self, request: HttpRequest, body: PublishUniversalModel) -> Status[UniversalContractModel]:
+        return Status(201, DjangoRequest.resolve(request, DiagramsService).publish_universal_model(body))
+
+
 @api_controller("/diagram-sets", tags=["Diagram sets"], permissions=[SecurityPermission])
 class DiagramSetsController(ControllerBase):
+    @route.post(
+        "/{diagram_set_id}/authoring-model",
+        response={201: DiagramAuthoringContext},
+        operation_id="initialize_authoring_model",
+        summary="Initialize a diagram set's authoring model",
+        description="Pin a published universal model and explicit class bindings for a previously unbound set.",
+    )
+    def initialize_authoring_model(
+        self,
+        request: HttpRequest,
+        diagram_set_id: Annotated[str, Path(description="Diagram set identifier.")],
+        body: schemas.InitializeAuthoringModel,
+    ) -> Status[DiagramAuthoringContext]:
+        context = DjangoRequest.resolve(request, DiagramsService).initialize_authoring_model(
+            diagram_set_id, body.model_revision, body.bindings
+        )
+        return Status(201, context)
+
+    @route.put(
+        "/{diagram_set_id}/authoring-model",
+        response=DiagramAuthoringContext,
+        operation_id="bind_authoring_model",
+        summary="Replace a diagram set's authoring bindings",
+        description="Replace the universal model and complete binding set against the expected context revision.",
+    )
+    def bind_authoring_model(
+        self,
+        request: HttpRequest,
+        diagram_set_id: Annotated[str, Path(description="Diagram set identifier.")],
+        body: BindAuthoringModel,
+    ) -> DiagramAuthoringContext:
+        return DjangoRequest.resolve(request, DiagramsService).bind_authoring_model(diagram_set_id, body)
+
+    @route.get(
+        "/{diagram_set_id}/authoring-model",
+        response=DiagramAuthoringContext,
+        operation_id="get_authoring_context",
+        summary="Get a diagram set's authoring context",
+        description="Return the pinned universal model, complete class bindings, and current context revision.",
+    )
+    def get_authoring_context(
+        self,
+        request: HttpRequest,
+        diagram_set_id: Annotated[str, Path(description="Diagram set identifier.")],
+    ) -> DiagramAuthoringContext:
+        return DjangoRequest.resolve(request, DiagramsService).get_authoring_context(diagram_set_id)
+
     @route.post(
         "",
         response={201: schemas.DiagramSet},
@@ -232,7 +294,10 @@ class DiagramSetsController(ControllerBase):
         response={201: schemas.DiagramCommandBatchReceipt},
         operation_id="create_diagram_batch",
         summary="Create a diagram from a command batch",
-        description="Create a typed diagram from an ordered command batch and return a compact receipt.",
+        description=(
+            "Create a non-ClassDiagram from an ordered command batch. For ClassDiagram, create an empty "
+            "diagram, bind its declarations to the authoring model, then apply a command batch."
+        ),
     )
     def create_diagram_batch(
         self,

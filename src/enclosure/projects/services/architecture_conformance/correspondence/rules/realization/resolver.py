@@ -1,8 +1,8 @@
 from abc import ABC, abstractmethod
 
-from .......diagrams.contracts import TypeReference
-from ......contracts.correspondence import CorrespondenceContext
-from ......contracts.realization import RealizationRequirementReference, RealizationResult
+from .......shared.contracts.correspondence import CorrespondenceContext
+from .......shared.contracts.realization import RealizationRequirementReference, RealizationResult
+from .......shared.contracts.universal import TypeReference
 
 
 class TypeRealizationResolver(ABC):

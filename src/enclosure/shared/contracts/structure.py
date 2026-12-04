@@ -3,8 +3,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from .model import ModelIdentity, TypeReference, UniversalContractModel
 from .path import RelativeSourcePath
+from .universal import ModelIdentity, TypeReference, UniversalContractModel
 
 
 class TypeRequirementKind(StrEnum):

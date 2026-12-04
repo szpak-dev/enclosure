@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from .....contracts.correspondence import CorrespondenceContext
-from .....contracts.evidence import ProjectionResult, SourceEvidence
+from ......shared.contracts.correspondence import CorrespondenceContext
+from ......shared.contracts.evidence import ProjectionResult, SourceEvidence
 from .evaluation import RuleProjectionEvaluator
 from .interface import SourceProjector
 

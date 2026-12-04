@@ -2,15 +2,16 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ...contracts.architecture import ArchitectureContractDiagramKind, ArchitectureContractUnitContract
-from ...contracts.assertions import (
+from ....shared.contracts.architecture import ArchitectureContractUnitContract
+from ....shared.contracts.assertions import (
     ArchitectureAssertionDocument,
     ArchitectureAssertionKind,
     ClassAssertion,
     CoverageAssertion,
     FileAssertion,
 )
-from ...contracts.manifest import ArchitectureContractManifestUnit, ArchitectureDiagramRevision
+from ....shared.contracts.manifest import ArchitectureContractManifestUnit, ArchitectureDiagramRevision
+from ....shared.contracts.universal import StructuralDiagramKind
 from ..adapters.diagrams import DiagramStructureAdapter
 from .compilers.classes import ClassSignatureCompiler
 from .compilers.placements import ArchitectureClassPlacementCompiler
@@ -34,7 +35,7 @@ class ArchitectureContractCompiler:
             files: list[FileAssertion] = []
             classes: list[ClassAssertion] = []
             for diagram in unit.diagrams:
-                if diagram.kind == ArchitectureContractDiagramKind.TREE_VIEW:
+                if diagram.kind == StructuralDiagramKind.TREE_VIEW:
                     files.extend(self.tree.compile(unit, diagram, self.diagrams.tree(diagram)))
                 else:
                     assertions.extend(

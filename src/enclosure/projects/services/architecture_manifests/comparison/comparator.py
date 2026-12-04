@@ -2,17 +2,18 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ....contracts.comparison import (
+from .....shared.contracts.comparison import (
     ArchitectureComparison,
     ArchitectureComparisonConclusion,
     ArchitectureComparisonContent,
     ArchitectureFindingKind,
     AssertionScopeSummary,
     ExcludedCharacteristic,
+    StructuralEvaluation,
 )
-from ....contracts.evidence import FilesystemObservation, ProjectionResult
-from ....contracts.identity import DigestAlgorithm, StructuralDocumentVersion
-from ....contracts.manifest import ArchitectureContractManifest
+from .....shared.contracts.evidence import FilesystemObservation, ProjectionResult
+from .....shared.contracts.identity import ConformanceInputRevision, DigestAlgorithm, StructuralDocumentVersion
+from .....shared.contracts.manifest import ArchitectureContractManifest, ArchitectureContractManifestUnit
 from ..bindings.resolver import ArchitectureBindingResolver
 from .contract_coverage import ArchitectureContractCoverageEvaluator
 from .identity import ArchitectureComparisonIdentity
@@ -29,18 +30,29 @@ class ArchitectureContractComparator:
     contract_coverage: ArchitectureContractCoverageEvaluator
     identity: ArchitectureComparisonIdentity
 
-    def compare(
-        self, manifest: ArchitectureContractManifest, filesystem: FilesystemObservation, projection: ProjectionResult
-    ) -> ArchitectureComparison:
-        bindings = self.bindings.resolve(manifest, filesystem, projection)
+    def evaluate(
+        self, unit: ArchitectureContractManifestUnit, filesystem: FilesystemObservation, projection: ProjectionResult
+    ) -> StructuralEvaluation:
+        bindings = self.bindings.resolve(unit, filesystem, projection)
         evaluations = (
-            self.signatures.compare(manifest, bindings, projection),
-            self.observation_coverage.evaluate(manifest, bindings, projection),
-            self.contract_coverage.compare(manifest, filesystem, projection),
+            self.signatures.compare(unit, bindings, projection),
+            self.observation_coverage.evaluate(unit, bindings, projection),
+            self.contract_coverage.compare(unit, filesystem, projection),
         )
+        return StructuralEvaluation(
+            receipts=tuple(receipt for result in evaluations for receipt in result.receipts),
+            findings=(*bindings.findings, *(finding for result in evaluations for finding in result.findings)),
+        )
+
+    def compare(
+        self,
+        manifest: ArchitectureContractManifest,
+        inputs: ConformanceInputRevision,
+        evaluations: tuple[StructuralEvaluation, ...],
+    ) -> ArchitectureComparison:
         findings = tuple(
             sorted(
-                (*bindings.findings, *(finding for result in evaluations for finding in result.findings)),
+                (finding for result in evaluations for finding in result.findings),
                 key=lambda finding: finding.model_dump_json(),
             )
         )
@@ -61,7 +73,7 @@ class ArchitectureContractComparator:
         )
         content = ArchitectureComparisonContent(
             schema_version=StructuralDocumentVersion.UNIVERSAL_V1,
-            inputs=projection.inputs,
+            inputs=inputs,
             conclusion=conclusion,
             receipts=receipts,
             findings=findings,

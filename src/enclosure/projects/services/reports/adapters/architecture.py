@@ -16,8 +16,8 @@ from wireup import injectable
 from yaml import YAMLError
 
 from .....diagnostics.services import CacheDiagnosticsContext
-from .....diagrams.contracts import RelativeSourcePath
-from ....contracts.correspondence import LanguageScope
+from .....shared.contracts.correspondence import LanguageScope
+from .....shared.contracts.path import RelativeSourcePath
 from ....errors import ProjectsError
 from ..model import (
     ArchitectureCodeMapObservation,
@@ -59,7 +59,7 @@ class ArchitectureAdapter:
         application = ModwireApplication.create()
         config = self.build_configuration(application, source.boundaries_yaml, source.shape_yaml)
         observation = application.observe_sources(
-            source.language,
+            source.report_language,
             source.architecture_root,
             ScanPolicy(excluded_patterns=config.excluded_patterns),
         )

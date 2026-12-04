@@ -2,13 +2,13 @@ import json
 from dataclasses import dataclass
 from hashlib import sha256
 
-from pydantic import BaseModel, JsonValue, TypeAdapter
+from modwire.application import SourceClassMethod, SourceClassProperty, SourceDeclaration
+from pydantic import JsonValue, TypeAdapter
 from wireup import injectable
 
-from .....diagrams.contracts import RelativeSourcePath
-from ....contracts.comparison import ArchitectureComparison
-from ....contracts.correspondence import UnverifiedReason
-from ....contracts.evidence import (
+from .....shared.contracts.comparison import ArchitectureComparison, ArchitectureFindingKind
+from .....shared.contracts.correspondence import UnverifiedReason
+from .....shared.contracts.evidence import (
     ContentDigest,
     DeclarationCoordinate,
     EvidencePayloadSchema,
@@ -29,8 +29,9 @@ from ....contracts.evidence import (
     SourceEvidenceRecord,
     StructuralCoordinate,
 )
-from ....contracts.identity import ConformanceEngineRevision, ConformanceInputRevision, SourceCaptureRevision
-from ....contracts.manifest import ArchitectureContractManifest
+from .....shared.contracts.identity import ConformanceEngineRevision, ConformanceInputRevision, SourceCaptureRevision
+from .....shared.contracts.manifest import ArchitectureContractManifest
+from .....shared.contracts.path import RelativeSourcePath
 from ....errors import ProjectsError
 from ...reports.adapters.architecture import ArchitectureAdapter
 from ...reports.model import ArchitectureSource
@@ -52,8 +53,6 @@ class ArchitectureEvidenceService:
         for scope in sorted(scopes, key=lambda item: item.model_dump_json()):
             observed = self.architecture.observe_scope(source, scope, ())
             code_map = self.architecture.code_map(source, observed)
-            if self.architecture.observe_scope(source, scope, ()).source_digest != observed.source_digest:
-                raise ProjectsError("Source inventory changed while Modwire captured conformance evidence.")
             producer = code_map.code_map.code_map.producer
             producer_revision = self.digest(producer.model_dump_json())
             capabilities_digest = self.digest([item.model_dump_json() for item in producer.capabilities])
@@ -104,6 +103,12 @@ class ArchitectureEvidenceService:
         )
         return SourceEvidence(inputs=inputs, filesystem=filesystem, captures=tuple(captures))
 
+    def verify(self, source: ArchitectureSource, evidence: SourceEvidence) -> None:
+        for capture in evidence.captures:
+            observed = self.architecture.observe_scope(source, capture.scope, ())
+            if observed.source_digest != capture.revision.source_digest:
+                raise ProjectsError("Source inventory changed during conformance evaluation.")
+
     def inventory(
         self,
         manifest: ArchitectureContractManifest,
@@ -153,7 +158,14 @@ class ArchitectureEvidenceService:
         references = {reference for receipt in comparison.receipts for reference in receipt.provenance.source_evidence}
         for document in comparison.findings:
             references.update(document.root.provenance.source_evidence)
-        payloads: dict[tuple[str, ObservationIdentity], tuple[EvidencePayloadSchema, BaseModel]] = {
+            if document.root.kind == ArchitectureFindingKind.UNEXPECTED:
+                references.add(document.root.observed)
+            elif document.root.kind == ArchitectureFindingKind.UNVERIFIED:
+                references.update(document.root.observations)
+        payloads: dict[
+            tuple[str, ObservationIdentity],
+            tuple[EvidencePayloadSchema, FilesystemEntry | SourceDeclaration | SourceClassMethod | SourceClassProperty],
+        ] = {
             (evidence.filesystem.digest, ObservationIdentity(entry.path)): (
                 EvidencePayloadSchema.FILESYSTEM_ENTRY_V1,
                 entry,
@@ -169,20 +181,21 @@ class ArchitectureEvidenceService:
                     )
                     for item in (
                         *file.declarations,
-                        *file.canonical_callables(),
-                        *file.values,
-                        *file.namespaces,
-                        *file.callable_aliases,
+                        *(
+                            method
+                            for owner in file.declarations
+                            for method in (*owner.methods, *owner.abstract_methods)
+                        ),
                         *(prop for owner in file.declarations for prop in owner.properties),
-                        *(signature for owner in file.declarations for signature in owner.signatures),
                     )
                 )
+        serializer = TypeAdapter(FilesystemEntry | SourceDeclaration | SourceClassMethod | SourceClassProperty)
         return tuple(
             SourceEvidenceRecord(
                 reference=reference,
                 producer_schema=payloads[(reference.capture_digest, reference.observation)][0],
                 payload=TypeAdapter(dict[str, JsonValue]).validate_json(
-                    payloads[(reference.capture_digest, reference.observation)][1].model_dump_json()
+                    serializer.dump_json(payloads[(reference.capture_digest, reference.observation)][1])
                 ),
             )
             for reference in sorted(references, key=EvidenceReference.model_dump_json)

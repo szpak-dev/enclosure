@@ -6,20 +6,20 @@ from django.db import transaction
 from pydantic import JsonValue, ValidationError
 from wireup import injectable
 
-from ....contracts.structure.authoring import (
+from .....shared.contracts.authoring import (
     BindAuthoringModel,
     DeclarationModelBinding,
     DiagramAuthoringContext,
     PublishUniversalModel,
 )
-from ....contracts.structure.model import (
+from .....shared.contracts.universal import (
     ArityLimitKind,
     StructuralDiagramKind,
     TypeDeclarationKind,
     UniversalContractModel,
     UniversalNamespace,
 )
-from ....contracts.structure.vocabulary import ConstructorKind, PrimitiveKind
+from .....shared.contracts.vocabulary import ConstructorKind, PrimitiveKind
 from ....errors import DiagramsError
 from ....models import Diagram
 from .repository import UniversalModelRepository

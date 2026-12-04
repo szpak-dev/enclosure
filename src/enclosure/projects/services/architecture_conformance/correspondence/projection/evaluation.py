@@ -1,17 +1,16 @@
 from dataclasses import dataclass
 
-from modwire.application import CapabilityStatus, FactCapability, InventoryStatus, SourceTypeKind, SourceTypeNode
+from modwire.application import FactCapability, InventoryStatus, SourceTypeKind, SourceTypeNode
 from wireup import injectable
 
-from ......diagrams.contracts import RelativeSourcePath
-from .....contracts.correspondence import (
+from ......shared.contracts.correspondence import (
     CorrespondenceContext,
     CorrespondenceRuleFamily,
     RuleRevision,
     SourceNameReference,
     UnverifiedReason,
 )
-from .....contracts.evidence import (
+from ......shared.contracts.evidence import (
     CorrespondenceProvenance,
     DeclarationCoordinate,
     EstablishedFact,
@@ -28,6 +27,7 @@ from .....contracts.evidence import (
     StructuralCoordinate,
     UnresolvedFact,
 )
+from ......shared.contracts.path import RelativeSourcePath
 from .....errors import ProjectsError, UnsupportedCorrespondenceProfile
 from ..catalogue.service import CorrespondenceCatalogue
 from ..rules.model import DirectionalSupportKind
@@ -107,11 +107,7 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
         )
         if len(captures) != 1:
             raise ProjectsError("Type evidence must identify exactly one source capture.")
-        supported = {
-            item.capability
-            for item in captures[0].code_map.code_map.producer.capabilities
-            if item.status == CapabilityStatus.SUPPORTED
-        }
+        available = captures[0].available_capabilities
         rules = list(profile.rules)
         if node.form.kind == SourceTypeKind.NAMED:
             source = SourceNameReference(
@@ -132,7 +128,7 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
             result = support.rule.project_type(node, reference, evidence, context, self).root
             if result.kind == RuleProjectionKind.NOT_APPLICABLE:
                 continue
-            if not set(rule.capabilities).issubset(supported):
+            if not set(rule.capabilities).issubset(available):
                 result = self.unresolved(
                     reference,
                     evidence,
@@ -277,13 +273,7 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
                         if any(ref.capture_digest == capture.revision.digest for ref in references)
                     )
                     supported = all(
-                        capabilities.issubset(
-                            {
-                                entry.capability
-                                for entry in capture.code_map.code_map.producer.capabilities
-                                if entry.status == CapabilityStatus.SUPPORTED
-                            }
-                        )
+                        capabilities.issubset(capture.available_capabilities)
                         for capture in captures
                     )
                     if profile_available and supported:

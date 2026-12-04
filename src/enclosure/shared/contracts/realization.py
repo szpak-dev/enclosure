@@ -3,10 +3,11 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from ...diagrams.contracts import ResultRequirementKind, TypeReference, TypeRequirementKind, UniversalContractModel
 from .assertions import ArchitectureAssertionDocument, ArchitectureAssertionKind, ArchitectureAssertionReference
 from .correspondence import ProfileRevision, RuleRevision, SourceRepresentation, UnverifiedReason
 from .evidence import DeclarationCoordinate, FactFacet, MemberCoordinate, ParameterCoordinate
+from .structure import ResultRequirementKind, TypeRequirementKind
+from .universal import TypeReference, UniversalContractModel
 
 
 class RealizationRequirementReference(BaseModel):

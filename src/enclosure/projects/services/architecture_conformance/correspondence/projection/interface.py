@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 
-from .....contracts.correspondence import CorrespondenceContext
-from .....contracts.evidence import ProjectionResult, SourceEvidence
+from ......shared.contracts.correspondence import CorrespondenceContext
+from ......shared.contracts.evidence import ProjectionResult, SourceEvidence
 
 
 class SourceProjector(ABC):

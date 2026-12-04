@@ -1,29 +1,18 @@
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-from ...diagrams.contracts import DiagramAuthoringContext, OmittedDiagramFacet, RelativeSourcePath
-from ..errors import ProjectsError
+from .authoring import DiagramAuthoringContext
 from .configuration import CorrespondenceConfiguration
+from .errors import ArchitectureContractError
+from .path import RelativeSourcePath
+from .selection import OmittedDiagramFacet
+from .universal import StructuralDiagramKind
 
 
-class ArchitectureContractDiagramKind(StrEnum):
-    TREE_VIEW = "treeView-beta"
-    CLASS_DIAGRAM = "classDiagram"
-
-
-class ArchitectureClassPlacementInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    class_diagram_id: str = Field(description="Accepted ClassDiagram containing the placed class.")
-    class_element_id: str = Field(description="Exact class element identifier within the accepted ClassDiagram.")
-    tree_diagram_id: str = Field(description="Accepted TreeView containing the destination file.")
-    file_element_id: str = Field(description="Exact file element identifier within the accepted TreeView.")
-    scope_key: str = Field(min_length=1, description="Published language scope owning this source declaration.")
-    source_owner: tuple[Annotated[str, Field(pattern=r"^\S(?:[\s\S]*\S)?$")], ...] = Field(
-        description="Exact lexical owner chain enclosing the source class."
-    )
+class ArchitecturePublicationVersion(IntEnum):
+    UNIVERSAL_V1 = 3
 
 
 class ArchitectureClassPlacement(BaseModel):
@@ -49,10 +38,10 @@ class ArchitectureContractDiagramInput(BaseModel):
 
     diagram_id: str = Field(description="Identifier of the accepted structural diagram.")
     expected_revision: int = Field(description="Exact diagram revision accepted for publication.")
-    kind: ArchitectureContractDiagramKind = Field(description="Structural diagram kind.")
+    kind: StructuralDiagramKind = Field(description="Structural diagram kind.")
 
 
-class ArchitectureContractExclusionInput(BaseModel):
+class ArchitectureContractExclusionContract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     path: RelativeSourcePath = Field(description="Unit-relative file or subtree excluded from coverage.")
@@ -61,7 +50,7 @@ class ArchitectureContractExclusionInput(BaseModel):
     @model_validator(mode="after")
     def validate_exclusion(self) -> Self:
         if self.path.is_root():
-            raise ProjectsError("A coverage exclusion cannot exclude the entire unit root.")
+            raise ArchitectureContractError("A coverage exclusion cannot exclude the entire unit root.")
         return self
 
 
@@ -75,10 +64,10 @@ class ArchitectureContractUnitInput(BaseModel):
     diagrams: tuple[ArchitectureContractDiagramInput, ...] = Field(
         min_length=1, description="Exact diagram revisions comprising this unit."
     )
-    placements: tuple[ArchitectureClassPlacementInput, ...] = Field(
+    placements: tuple[ArchitectureClassPlacement, ...] = Field(
         description="Explicit class-view to file and source-scope bindings."
     )
-    exclusions: tuple[ArchitectureContractExclusionInput, ...] = Field(
+    exclusions: tuple[ArchitectureContractExclusionContract, ...] = Field(
         description="Accepted unit-relative coverage exclusions and their reasons."
     )
     correspondence: CorrespondenceConfiguration = Field(
@@ -95,18 +84,11 @@ class ArchitectureContractDiagramContract(BaseModel):
 
     diagram_id: str = Field(description="Identifier of the accepted structural diagram.")
     diagram_revision: int = Field(description="Archived accepted diagram revision.")
-    kind: ArchitectureContractDiagramKind = Field(description="Structural diagram kind.")
+    kind: StructuralDiagramKind = Field(description="Structural diagram kind.")
     snapshot_version: int = Field(description="Producer snapshot schema version.")
     registry_fingerprint: str = Field(description="Producer registry fingerprint for the archived snapshot.")
     snapshot_digest: str = Field(description="Canonical digest of the archived diagram snapshot.")
     snapshot: dict[str, JsonValue] = Field(description="Immutable canonical diagram snapshot.")
-
-
-class ArchitectureContractExclusionContract(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    path: RelativeSourcePath = Field(description="Normalized relative path of the declared file or coverage exclusion.")
-    reason: str = Field(description="Explicit rationale for excluding the relative path from coverage.")
 
 
 class ArchitectureContractUnitContract(BaseModel):

@@ -5,7 +5,8 @@ from modwire_hex.django import DjangoRequest
 from ninja import Path, Query
 from ninja_extra import ControllerBase, api_controller, route
 
-from ..adapters.http import ApprovalPermission, AuditPermission, DjangoActorAuthenticator
+from ...shared.http.authentication import DjangoActorAuthenticator
+from ...shared.http.permissions import ApprovalPermission, AuditPermission
 from ..services.facade import SecurityService
 from . import schemas
 

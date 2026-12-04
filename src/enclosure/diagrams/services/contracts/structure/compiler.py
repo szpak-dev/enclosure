@@ -8,15 +8,9 @@ from mermaiden.diagrams.treeview.relations import TreeBranch
 from pydantic import ValidationError
 from wireup import injectable
 
-from ....contracts.structure.authoring import DiagramAuthoringContext
-from ....contracts.structure.model import (
-    StructuralDiagramKind,
-    TypeReference,
-    UniversalContractModel,
-    UniversalResultKeyword,
-)
-from ....contracts.structure.path import RelativeSourcePath
-from ....contracts.structure.requirements import (
+from .....shared.contracts.authoring import DiagramAuthoringContext
+from .....shared.contracts.path import RelativeSourcePath
+from .....shared.contracts.structure import (
     AssertedType,
     ClassStructureContract,
     DeclarationContract,
@@ -30,6 +24,12 @@ from ....contracts.structure.requirements import (
     ResultValue,
     TreeStructureContract,
     TypeRequirement,
+)
+from .....shared.contracts.universal import (
+    StructuralDiagramKind,
+    TypeReference,
+    UniversalContractModel,
+    UniversalResultKeyword,
 )
 from ....errors import DiagramsError
 

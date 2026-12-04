@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from mermaiden.diagrams.domain import DiagramModel
 from wireup import injectable
 
-from ....contracts.structure.authoring import DiagramAuthoringContext
-from ....contracts.structure.model import StructuralDiagramKind
+from .....shared.contracts.authoring import DiagramAuthoringContext
+from .....shared.contracts.universal import StructuralDiagramKind
 from ....errors import DiagramsError
 from ..structure.compiler import UniversalContractCompiler
 from .model_service import UniversalModelService

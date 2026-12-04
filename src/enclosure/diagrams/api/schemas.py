@@ -3,15 +3,19 @@ from typing import Annotated, Literal
 
 from pydantic import Field, JsonValue, StringConstraints
 
-from enclosure.shared.schemas import StrictSchema
+from ...shared.contracts.authoring import DeclarationModelBinding
+from ...shared.schemas import StrictSchema
 
-DiagramId = Annotated[str, Field(description="Diagram identifier.")]
-DiagramSetId = Annotated[str, Field(description="Diagram set identifier.")]
-DiagramKindId = Annotated[str, Field(description="Mermaiden diagram-kind identifier.")]
+
+class InitializeAuthoringModel(StrictSchema):
+    model_revision: str = Field(min_length=1, description="Published universal model revision to bind to the set.")
+    bindings: tuple[DeclarationModelBinding, ...] = Field(
+        description="Explicit model identities assigned to class elements in existing diagrams."
+    )
 
 
 class DiagramKind(StrictSchema):
-    id: DiagramKindId
+    id: Annotated[str, Field(description="Mermaiden diagram-kind identifier.")]
     name: str = Field(description="Human-readable diagram-kind name.")
 
 
@@ -36,7 +40,7 @@ class ReadDiagramKindContent(StrictSchema):
 
 
 class DiagramKindContent(StrictSchema):
-    kind: DiagramKindId
+    kind: Annotated[str, Field(description="Mermaiden diagram-kind identifier.")]
     revision: str = Field(description="SHA-256 revision of the canonical diagram-kind contract.")
     offset: int = Field(description="Character offset at which this page starts.", ge=0)
     limit: int = Field(description="Maximum characters selected for this page.", ge=1)
@@ -47,7 +51,7 @@ class DiagramKindContent(StrictSchema):
 
 
 class DiagramCommandSchema(StrictSchema):
-    kind: DiagramKindId
+    kind: Annotated[str, Field(description="Mermaiden diagram-kind identifier.")]
     operation: str = Field(description="Command operation name.")
     content_revision: str = Field(description="SHA-256 revision of the canonical diagram-kind contract.")
     content_total_characters: int = Field(description="Canonical diagram-kind contract size in characters.", ge=0)
@@ -126,20 +130,20 @@ class ApplyDiagramCommandBatch(StrictSchema):
 
 
 class DiagramCommandBatchReceipt(StrictSchema):
-    diagram_id: DiagramId
+    diagram_id: Annotated[str, Field(description="Diagram identifier.")]
     revision: int = Field(description="Resulting optimistic-concurrency revision.", ge=1)
     applied_count: int = Field(description="Number of commands applied by the accepted batch.", ge=1, le=1000)
 
 
 class DiagramReference(StrictSchema):
-    id: DiagramId
+    id: Annotated[str, Field(description="Diagram identifier.")]
     title: str = Field(description="Human-readable diagram title.")
-    kind: DiagramKindId
+    kind: Annotated[str, Field(description="Mermaiden diagram-kind identifier.")]
     revision: int = Field(description="Current optimistic-concurrency revision.", ge=1)
 
 
 class DiagramSummary(DiagramReference):
-    diagram_set_id: DiagramSetId
+    diagram_set_id: Annotated[str, Field(description="Diagram set identifier.")]
     created_at: datetime = Field(description="Time at which the diagram was created.")
     updated_at: datetime = Field(description="Time at which the diagram was last updated.")
 
@@ -165,7 +169,7 @@ class DownloadDiagramPng(StrictSchema):
 
 
 class DiagramPng(StrictSchema):
-    diagram_id: DiagramId
+    diagram_id: Annotated[str, Field(description="Diagram identifier.")]
     revision: int = Field(description="Exported diagram revision.", ge=1)
     filename: str = Field(description="Suggested filename for the complete PNG artifact.")
     media_type: Literal["image/png"] = Field(description="Media type of the rendered artifact.")
@@ -177,7 +181,7 @@ class DiagramPng(StrictSchema):
 
 
 class DiagramContent(StrictSchema):
-    diagram_id: DiagramId
+    diagram_id: Annotated[str, Field(description="Diagram identifier.")]
     revision: int = Field(description="Diagram revision used for this read.", ge=1)
     document: Literal["source", "snapshot"] = Field(description="Diagram document that was read.")
     offset: int = Field(description="Character offset at which this page starts.", ge=0)
@@ -189,7 +193,7 @@ class DiagramContent(StrictSchema):
 
 
 class DiagramSetSummary(StrictSchema):
-    id: DiagramSetId
+    id: Annotated[str, Field(description="Diagram set identifier.")]
     title: str = Field(description="Human-readable diagram-set title.")
     description: str = Field(description="Purpose and topic of the diagram set.")
     created_at: datetime = Field(description="Time at which the diagram set was created.")

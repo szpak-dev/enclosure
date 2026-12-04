@@ -4,9 +4,8 @@ from hashlib import sha256
 
 from pydantic import JsonValue
 
-from .......diagrams.contracts import TypeReference
-from ......contracts.correspondence import CorrespondenceContext, RuleRevision, SourceRepresentation
-from ......contracts.realization import (
+from .......shared.contracts.correspondence import CorrespondenceContext, RuleRevision, SourceRepresentation
+from .......shared.contracts.realization import (
     AdmissibleRealizations,
     RealizationCandidate,
     RealizationProvenance,
@@ -14,6 +13,7 @@ from ......contracts.realization import (
     RealizationResult,
     UniversalRequirements,
 )
+from .......shared.contracts.universal import TypeReference
 from .resolver import TypeRealizationResolver
 
 

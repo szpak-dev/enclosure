@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from django.http import HttpRequest, HttpResponse
 from modwire_hex.django import DjangoRequest
 
-from ...services.audit import ExecutionOutcome
-from ...services.facade import SecurityService
-from ...services.policies import OperationIntent
+from ...security.services.audit import ExecutionOutcome
+from ...security.services.facade import SecurityService
+from ...security.services.policies import OperationIntent
 from .authentication import DjangoActorAuthenticator
 
 

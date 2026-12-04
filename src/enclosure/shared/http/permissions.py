@@ -6,11 +6,11 @@ from modwire_hex.django import DjangoRequest
 from ninja_extra.controllers import ControllerBase
 from ninja_extra.permissions import BasePermission
 
-from ...errors import UnmappedOperationError
-from ...services.enforcement.factory import OperationIntentFactory
-from ...services.facade import SecurityService
-from ...services.policies.model import OperationClassification
-from ...services.policies.registry import OperationPolicyRegistry
+from ...security.errors import UnmappedOperationError
+from ...security.services.enforcement.factory import OperationIntentFactory
+from ...security.services.facade import SecurityService
+from ...security.services.policies.model import OperationClassification
+from ...security.services.policies.registry import OperationPolicyRegistry
 from .authentication import DjangoActorAuthenticator
 
 

@@ -2,9 +2,9 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from .....diagrams.contracts import TreeStructureContract
-from ....contracts.architecture import ArchitectureContractDiagramContract, ArchitectureContractUnitContract
-from ....contracts.assertions import FileAssertion
+from .....shared.contracts.architecture import ArchitectureContractDiagramContract, ArchitectureContractUnitContract
+from .....shared.contracts.assertions import FileAssertion
+from .....shared.contracts.structure import TreeStructureContract
 from ....errors import ProjectsError
 
 

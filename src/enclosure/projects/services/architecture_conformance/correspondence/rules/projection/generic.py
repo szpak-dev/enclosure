@@ -2,15 +2,15 @@ from dataclasses import dataclass
 
 from modwire.application import SourceTypeNode
 
-from .......diagrams.contracts import ModelIdentity, TypeReference
-from ......contracts.correspondence import CorrespondenceContext, SourceTypeSelector, UnverifiedReason
-from ......contracts.evidence import (
+from .......shared.contracts.correspondence import CorrespondenceContext, SourceTypeSelector, UnverifiedReason
+from .......shared.contracts.evidence import (
     CorrespondenceProvenance,
     EvidenceReference,
     FactValueKind,
     SourceEvidence,
     UnresolvedFact,
 )
+from .......shared.contracts.universal import ModelIdentity, TypeReference
 from ......errors import ProjectsError
 from .model import RuleNotApplicable, RuleProjected, RuleProjectionKind, RuleProjectionResult
 from .resolver import TypeProjectionResolver

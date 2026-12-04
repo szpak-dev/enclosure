@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ....contracts.architecture import ArchitectureClassPlacement, ArchitectureContractUnitContract
-from ....contracts.assertions import ClassAssertion, FileAssertion
+from .....shared.contracts.architecture import ArchitectureClassPlacement, ArchitectureContractUnitContract
+from .....shared.contracts.assertions import ClassAssertion, FileAssertion
 from ....errors import ProjectsError
 
 

@@ -5,8 +5,8 @@ import structlog
 from wireup import injectable
 
 from .....diagnostics.services import CacheDiagnosticsContext
+from .....shared.contracts.manifest import ArchitectureContractManifest
 from .....shared.execution import RequestCancellationContext
-from ....contracts.manifest import ArchitectureContractManifest
 from ....errors import ProjectHealthCanceled, ProjectHealthExecutionFailed, ProjectHealthTimedOut, ProjectsError
 from ...reports.model import ArchitectureHealthResult, ArchitectureSource
 from .gateway import HealthWorkerGateway

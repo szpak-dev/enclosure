@@ -2,16 +2,15 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from .....diagrams.contracts import ResultRequirementKind, TypeRequirementKind
-from ....contracts.assertions import ArchitectureAssertionKind, ArchitectureAssertionReference
-from ....contracts.comparison import (
+from .....shared.contracts.assertions import ArchitectureAssertionKind, ArchitectureAssertionReference
+from .....shared.contracts.comparison import (
     ArchitectureFindingDocument,
     AssertionReceipt,
     AssertionStatus,
     StructuralEvaluation,
 )
-from ....contracts.correspondence import UnverifiedReason
-from ....contracts.evidence import (
+from .....shared.contracts.correspondence import UnverifiedReason
+from .....shared.contracts.evidence import (
     FactFacet,
     FactValue,
     MemberCoordinate,
@@ -23,7 +22,8 @@ from ....contracts.evidence import (
     StructuralCoordinate,
     TypeFact,
 )
-from ....contracts.manifest import ArchitectureContractManifest
+from .....shared.contracts.manifest import ArchitectureContractManifest, ArchitectureContractManifestUnit
+from .....shared.contracts.structure import ResultRequirementKind, TypeRequirementKind
 from ..bindings.model import ArchitectureBindingResolution
 from .types import ArchitectureTypeComparator
 
@@ -35,84 +35,83 @@ class ArchitectureSignatureComparator:
 
     def compare(
         self,
-        manifest: ArchitectureContractManifest,
+        unit: ArchitectureContractManifestUnit,
         bindings: ArchitectureBindingResolution,
         projection: ProjectionResult,
     ) -> StructuralEvaluation:
         owners = {binding.assertion_reference for binding in bindings.classes}
         receipts: list[AssertionReceipt] = []
         findings: list[ArchitectureFindingDocument] = []
-        for unit in manifest.units:
-            coordinates = unit.coordinates()
-            for document in unit.assertions:
-                assertion = document.root
-                if assertion.kind not in (ArchitectureAssertionKind.PROPERTY, ArchitectureAssertionKind.METHOD):
-                    continue
-                coordinate = coordinates[assertion.reference()]
-                requirements: list[tuple[StructuralCoordinate, FactValue]] = []
-                if assertion.kind == ArchitectureAssertionKind.PROPERTY:
-                    requirements.append((coordinate, FactValue(NameFact(name=assertion.name))))
-                    if assertion.type.root.kind == TypeRequirementKind.ASSERTED:
-                        requirements.append(
-                            (
-                                coordinate.at(FactFacet.PROPERTY_TYPE, coordinate.member),
-                                FactValue(TypeFact(reference=assertion.type.root.reference)),
-                            )
-                        )
-                else:
-                    operation = assertion.operation
-                    requirements.extend(
+        coordinates = unit.coordinates()
+        for document in unit.assertions:
+            assertion = document.root
+            if assertion.kind not in (ArchitectureAssertionKind.PROPERTY, ArchitectureAssertionKind.METHOD):
+                continue
+            coordinate = coordinates[assertion.reference()]
+            requirements: list[tuple[StructuralCoordinate, FactValue]] = []
+            if assertion.kind == ArchitectureAssertionKind.PROPERTY:
+                requirements.append((coordinate, FactValue(NameFact(name=assertion.name))))
+                if assertion.type.root.kind == TypeRequirementKind.ASSERTED:
+                    requirements.append(
                         (
-                            (coordinate, FactValue(NameFact(name=operation.name))),
-                            (
-                                coordinate.at(FactFacet.PARAMETERS, coordinate.member),
-                                FactValue(ParametersFact(names=tuple(p.name for p in operation.parameters))),
+                            coordinate.at(FactFacet.PROPERTY_TYPE, coordinate.member),
+                            FactValue(TypeFact(reference=assertion.type.root.reference)),
+                        )
+                    )
+            else:
+                operation = assertion.operation
+                requirements.extend(
+                    (
+                        (coordinate, FactValue(NameFact(name=operation.name))),
+                        (
+                            coordinate.at(FactFacet.PARAMETERS, coordinate.member),
+                            FactValue(ParametersFact(names=tuple(p.name for p in operation.parameters))),
+                        ),
+                    )
+                )
+                for parameter in operation.parameters:
+                    if parameter.type.root.kind == TypeRequirementKind.ASSERTED:
+                        parameter_coordinate = coordinate.at(
+                            FactFacet.PARAMETER_TYPE,
+                            MemberCoordinate(
+                                ParameterCoordinate(operation=operation.name, position=parameter.position)
+                            ),
+                        )
+                        requirements.append(
+                            (parameter_coordinate, FactValue(TypeFact(reference=parameter.type.root.reference)))
+                        )
+                if operation.result.root.kind != ResultRequirementKind.NOT_ASSERTED:
+                    requirements.append(
+                        (
+                            coordinate.at(FactFacet.RESULT, coordinate.member),
+                            FactValue(
+                                ResultFact(has_value=operation.result.root.kind == ResultRequirementKind.VALUE)
                             ),
                         )
                     )
-                    for parameter in operation.parameters:
-                        if parameter.type.root.kind == TypeRequirementKind.ASSERTED:
-                            parameter_coordinate = coordinate.at(
-                                FactFacet.PARAMETER_TYPE,
-                                MemberCoordinate(
-                                    ParameterCoordinate(operation=operation.name, position=parameter.position)
-                                ),
-                            )
-                            requirements.append(
-                                (parameter_coordinate, FactValue(TypeFact(reference=parameter.type.root.reference)))
-                            )
-                    if operation.result.root.kind != ResultRequirementKind.NOT_ASSERTED:
-                        requirements.append(
-                            (
-                                coordinate.at(FactFacet.RESULT, coordinate.member),
-                                FactValue(
-                                    ResultFact(has_value=operation.result.root.kind == ResultRequirementKind.VALUE)
-                                ),
-                            )
+                if operation.result.root.kind == ResultRequirementKind.VALUE:
+                    requirements.append(
+                        (
+                            coordinate.at(FactFacet.RESULT_TYPE, coordinate.member),
+                            FactValue(TypeFact(reference=operation.result.root.type)),
                         )
-                    if operation.result.root.kind == ResultRequirementKind.VALUE:
-                        requirements.append(
-                            (
-                                coordinate.at(FactFacet.RESULT_TYPE, coordinate.member),
-                                FactValue(TypeFact(reference=operation.result.root.type)),
-                            )
-                        )
-                bound = ArchitectureAssertionReference(assertion.owner) in owners
-                for position, (location, expected) in enumerate(requirements):
-                    if bound:
-                        evaluation = self.types.fact(assertion.reference(), location, expected, projection)
-                    else:
-                        evaluation = self.types.unknown(
-                            assertion.reference(),
-                            location,
-                            projection.provenance((), ()),
-                            UnverifiedReason.PARENT_NOT_BOUND,
-                            "The owning declaration or member has no unambiguous source binding.",
-                        )
-                    if position == 0:
-                        bound = bound and evaluation.receipts[0].status == AssertionStatus.VERIFIED
-                    receipts.extend(evaluation.receipts)
-                    findings.extend(evaluation.findings)
+                    )
+            bound = ArchitectureAssertionReference(assertion.owner) in owners
+            for position, (location, expected) in enumerate(requirements):
+                if bound:
+                    evaluation = self.types.fact(assertion.reference(), location, expected, projection)
+                else:
+                    evaluation = self.types.unknown(
+                        assertion.reference(),
+                        location,
+                        projection.provenance((), ()),
+                        UnverifiedReason.PARENT_NOT_BOUND,
+                        "The owning declaration or member has no unambiguous source binding.",
+                    )
+                if position == 0:
+                    bound = bound and evaluation.receipts[0].status == AssertionStatus.VERIFIED
+                receipts.extend(evaluation.receipts)
+                findings.extend(evaluation.findings)
         return StructuralEvaluation(receipts=tuple(receipts), findings=tuple(findings))
 
     def omitted(self, manifest: ArchitectureContractManifest) -> tuple[StructuralCoordinate, ...]:

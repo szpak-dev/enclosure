@@ -4,7 +4,7 @@ from typing import Self
 
 from pydantic import ConfigDict, Field, RootModel, model_validator
 
-from ...errors import DiagramsError
+from .errors import UniversalContractError
 
 
 class RelativeSourcePath(RootModel[str]):
@@ -16,11 +16,11 @@ class RelativeSourcePath(RootModel[str]):
     def validate_path(self) -> Self:
         path = PurePosixPath(self.root)
         if path.is_absolute():
-            raise DiagramsError("Source paths must be relative to the workspace.")
+            raise UniversalContractError("Source paths must be relative to the workspace.")
         if pardir in path.parts:
-            raise DiagramsError("Source paths cannot traverse a parent directory.")
+            raise UniversalContractError("Source paths cannot traverse a parent directory.")
         if path.as_posix() != self.root:
-            raise DiagramsError("Source paths must already be normalized.")
+            raise UniversalContractError("Source paths must already be normalized.")
         return self
 
     def is_root(self) -> bool:
@@ -34,5 +34,5 @@ class RelativeSourcePath(RootModel[str]):
 
     def relative_to(self, root: Self) -> Self:
         if not self.is_within(root):
-            raise DiagramsError("Source path lies outside its declared root.")
+            raise UniversalContractError("Source path lies outside its declared root.")
         return self.model_validate(PurePosixPath(self.root).relative_to(root.root).as_posix())

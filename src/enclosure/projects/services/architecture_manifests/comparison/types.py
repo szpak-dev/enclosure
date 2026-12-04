@@ -2,9 +2,8 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from .....diagrams.contracts import TypeRequirement, TypeRequirementKind
-from ....contracts.assertions import ArchitectureAssertionReference
-from ....contracts.comparison import (
+from .....shared.contracts.assertions import ArchitectureAssertionReference
+from .....shared.contracts.comparison import (
     ArchitectureDifferenceDocument,
     ArchitectureFindingDocument,
     ArchitectureMismatchFinding,
@@ -15,17 +14,20 @@ from ....contracts.comparison import (
     AssertionStatus,
     StructuralEvaluation,
 )
-from ....contracts.correspondence import UnverifiedReason
-from ....contracts.evidence import (
+from .....shared.contracts.correspondence import UnverifiedReason
+from .....shared.contracts.evidence import (
     CorrespondenceProvenance,
+    DeclarationCoordinate,
     EvidenceReference,
     FactFacet,
     FactValue,
     InventoryCompleteness,
+    MemberCoordinate,
     ProjectionResult,
     StructuralCoordinate,
     TypeFact,
 )
+from .....shared.contracts.structure import TypeRequirement, TypeRequirementKind
 
 
 @injectable
@@ -99,8 +101,8 @@ class ArchitectureTypeComparator:
         expected: FactValue,
         observed: ProjectionResult,
     ) -> StructuralEvaluation:
-        facts = tuple(item for item in observed.established if item.fact.coordinate == coordinate)
-        unresolved = tuple(item for item in observed.unresolved if item.coordinate == coordinate)
+        facts = observed.facts_at(coordinate)
+        unresolved = observed.unresolved_at(coordinate)
         provenance = observed.provenance(facts, unresolved)
         observations = provenance.source_evidence
         if unresolved:
@@ -187,13 +189,14 @@ class ArchitectureTypeComparator:
         observed: ProjectionResult,
         provenance: CorrespondenceProvenance,
     ) -> StructuralEvaluation:
-        inventories = tuple(
-            item
-            for item in observed.inventories
-            if item.coordinate.scope == coordinate.scope
-            and item.coordinate.path == coordinate.path
-            and item.coordinate.facet == coordinate.facet
-            and (coordinate.facet == FactFacet.DECLARATION_NAME or item.coordinate.owners == coordinate.owners)
+        inventories = observed.inventories_at(
+            StructuralCoordinate(
+                scope=coordinate.scope,
+                path=coordinate.path,
+                owners=() if coordinate.facet == FactFacet.DECLARATION_NAME else coordinate.owners,
+                member=MemberCoordinate(DeclarationCoordinate()),
+                facet=coordinate.facet,
+            )
         )
         if not inventories or any(item.completeness != InventoryCompleteness.COMPLETE for item in inventories):
             return self.unknown(

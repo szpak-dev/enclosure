@@ -3,7 +3,7 @@ from hashlib import sha256
 
 from wireup import injectable
 
-from ...contracts.manifest import ArchitectureManifestContent
+from ....shared.contracts.manifest import ArchitectureManifestContent
 
 
 @injectable

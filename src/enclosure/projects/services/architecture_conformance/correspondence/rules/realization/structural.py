@@ -1,8 +1,7 @@
 from dataclasses import dataclass
 from itertools import product
 
-from .......diagrams.contracts import ModelIdentity, TypeReference
-from ......contracts.correspondence import (
+from .......shared.contracts.correspondence import (
     ArraySourceRepresentation,
     CorrespondenceContext,
     NamedSourceRepresentation,
@@ -11,7 +10,7 @@ from ......contracts.correspondence import (
     SourceRepresentation,
     SourceRepresentationKind,
 )
-from ......contracts.realization import (
+from .......shared.contracts.realization import (
     AdmissibleRealizations,
     RealizationChoice,
     RealizationKind,
@@ -21,6 +20,7 @@ from ......contracts.realization import (
     UniversalRequirements,
     UnsupportedRealization,
 )
+from .......shared.contracts.universal import ModelIdentity, TypeReference
 from ......errors import ProjectsError
 from .resolver import TypeRealizationResolver
 from .rule import RealizationRule

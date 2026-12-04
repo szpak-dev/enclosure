@@ -14,7 +14,12 @@ from sirenity import (
     siren_pagination,
 )
 
-from ...security.adapters.http import ReadSecurityPermission, SecurityPermission
+from ...shared.contracts.architecture import ArchitectureContractPublication
+from ...shared.contracts.evidence import ArchitectureEvidencePage
+from ...shared.contracts.health import HealthFindingPage, ProjectHealthReport
+from ...shared.contracts.manifest import ArchitectureContractManifest
+from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
+from ...shared.http.permissions import ReadSecurityPermission, SecurityPermission
 from ..services.facade import ProjectsService
 from . import schemas
 
@@ -23,7 +28,7 @@ from . import schemas
 class ProjectsController(ControllerBase):
     @route.post(
         "/{project_id}/architecture-contract-publications",
-        response={201: schemas.ArchitectureContractPublication},
+        response={201: ArchitectureContractPublication},
         operation_id="publish_project_architecture_contract",
         summary="Publish a project architecture contract",
         description="Validate exact diagram revisions and publish one immutable project architecture contract.",
@@ -42,7 +47,7 @@ class ProjectsController(ControllerBase):
 
     @route.get(
         "/{project_id}/architecture-contract-publications/{publication_id}",
-        response=schemas.ArchitectureContractPublication,
+        response=ArchitectureContractPublication,
         operation_id="get_project_architecture_contract",
         summary="Get a project architecture contract",
         description="Return one immutable project architecture contract publication and its accepted evidence.",
@@ -60,7 +65,7 @@ class ProjectsController(ControllerBase):
 
     @route.get(
         "/{project_id}/architecture-contract-publications/{publication_id}/manifest",
-        response=schemas.ArchitectureContractManifest,
+        response=ArchitectureContractManifest,
         operation_id="compile_project_architecture_manifest",
         summary="Compile a project architecture manifest",
         description="Compile accepted diagram evidence into one canonical expected-code contract.",
@@ -696,7 +701,7 @@ class ProjectsController(ControllerBase):
     @siren_follow_ups(
         http_get,
         "/{project_id}/workspaces/{workspace_id}/health-violations",
-        response=schemas.ProjectHealthReport,
+        response=ProjectHealthReport,
         operation_id="check_project_health",
         follow_ups={
             "failures": SirenFollowUp(
@@ -755,7 +760,7 @@ class ProjectsController(ControllerBase):
     @SirenContinuation(
         http_get,
         "/{project_id}/workspaces/{workspace_id}/architecture-health-findings",
-        response=schemas.ArchitectureFindingPage,
+        response=ArchitectureFindingPage,
         operation_id="read_architecture_health_findings",
         continuation={"offset": "next_offset", "limit": "limit"},
         source_inputs={
@@ -772,7 +777,7 @@ class ProjectsController(ControllerBase):
         project_id: Annotated[str, Path(description="Project identifier.")],
         workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
         query: Query[schemas.ReadArchitectureHealthFindings],
-    ) -> schemas.ArchitectureFindingPage:
+    ) -> ArchitectureFindingPage:
         page = DjangoRequest.resolve(request, ProjectsService).read_architecture_health_findings(
             project_id,
             workspace_id,
@@ -785,7 +790,7 @@ class ProjectsController(ControllerBase):
     @SirenContinuation(
         http_get,
         "/{project_id}/workspaces/{workspace_id}/health-findings",
-        response=schemas.HealthFindingPage,
+        response=HealthFindingPage,
         operation_id="read_project_health_findings",
         continuation={"offset": "next_offset", "limit": "limit"},
         source_inputs={
@@ -911,7 +916,7 @@ class ProjectsController(ControllerBase):
     @SirenContinuation(
         http_get,
         "/{project_id}/workspaces/{workspace_id}/architecture-health-receipts",
-        response=schemas.ArchitectureReceiptPage,
+        response=ArchitectureReceiptPage,
         operation_id="read_architecture_health_receipts",
         continuation={"offset": "next_offset", "limit": "limit"},
         source_inputs={
@@ -928,7 +933,7 @@ class ProjectsController(ControllerBase):
         project_id: Annotated[str, Path(description="Project identifier.")],
         workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
         query: Query[schemas.ReadArchitectureHealthFindings],
-    ) -> schemas.ArchitectureReceiptPage:
+    ) -> ArchitectureReceiptPage:
         page = DjangoRequest.resolve(request, ProjectsService).read_architecture_health_receipts(
             project_id,
             workspace_id,
@@ -941,7 +946,7 @@ class ProjectsController(ControllerBase):
     @SirenContinuation(
         http_get,
         "/{project_id}/workspaces/{workspace_id}/architecture-health-evidence",
-        response=schemas.ArchitectureEvidencePage,
+        response=ArchitectureEvidencePage,
         operation_id="read_architecture_health_evidence",
         continuation={"offset": "next_offset", "limit": "limit"},
         source_inputs={
@@ -958,7 +963,7 @@ class ProjectsController(ControllerBase):
         project_id: Annotated[str, Path(description="Project identifier.")],
         workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
         query: Query[schemas.ReadArchitectureHealthFindings],
-    ) -> schemas.ArchitectureEvidencePage:
+    ) -> ArchitectureEvidencePage:
         page = DjangoRequest.resolve(request, ProjectsService).read_architecture_health_evidence(
             project_id,
             workspace_id,

@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ...contracts.identity import DigestAlgorithm, StructuralDocumentVersion
-from ...contracts.manifest import ArchitectureContractManifest, ArchitectureManifestContent
+from ....shared.contracts.identity import DigestAlgorithm, StructuralDocumentVersion
+from ....shared.contracts.manifest import ArchitectureContractManifest, ArchitectureManifestContent
 from ..architecture_contracts.service import ArchitectureContractsService
 from .compiler import ArchitectureContractCompiler
 from .identity import ArchitectureManifestIdentity

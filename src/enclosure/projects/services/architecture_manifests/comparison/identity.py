@@ -3,7 +3,7 @@ from hashlib import sha256
 
 from wireup import injectable
 
-from ....contracts.comparison import ArchitectureComparisonContent
+from .....shared.contracts.comparison import ArchitectureComparisonContent
 
 
 @injectable

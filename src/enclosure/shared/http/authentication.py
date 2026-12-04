@@ -5,14 +5,9 @@ from django.conf import settings
 from django.http import HttpRequest
 from wireup import injectable
 
-from ...errors import SecurityAuthenticationError
-from ...services.actors import (
-    Actor,
-    ActorKind,
-    AuthenticationMethod,
-    BearerIdentityProvider,
-)
-from ...services.actors.errors import InvalidBearerTokenError
+from ...security.errors import SecurityAuthenticationError
+from ...security.services.actors import Actor, ActorKind, AuthenticationMethod, BearerIdentityProvider
+from ...security.services.actors.errors import InvalidBearerTokenError
 
 
 @injectable

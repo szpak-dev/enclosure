@@ -4,8 +4,8 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-from ..errors import ProjectsError
 from .correspondence import LanguageScope, NominalCorrespondence
+from .errors import ArchitectureContractError
 
 
 class CorrespondenceConfiguration(BaseModel):
@@ -24,17 +24,17 @@ class CorrespondenceConfiguration(BaseModel):
     def validate_configuration(self) -> Self:
         scopes = {scope.key: scope for scope in self.scopes}
         if len(scopes) != len(self.scopes):
-            raise ProjectsError("Language scope keys must be unique.")
+            raise ArchitectureContractError("Language scope keys must be unique.")
         ids = {binding.id for binding in self.nominal_bindings}
         references = {(binding.source, binding.profile) for binding in self.nominal_bindings}
         if len(ids) != len(self.nominal_bindings) or len(references) != len(self.nominal_bindings):
-            raise ProjectsError("Nominal binding IDs and scoped source references must be unique.")
+            raise ArchitectureContractError("Nominal binding IDs and scoped source references must be unique.")
         for binding in self.nominal_bindings:
             if binding.source.scope_key not in scopes:
-                raise ProjectsError("Nominal binding references an unknown scope.")
+                raise ArchitectureContractError("Nominal binding references an unknown scope.")
             scope = scopes[binding.source.scope_key]
             if binding.profile != scope.profile or not binding.source.path.is_within(scope.root):
-                raise ProjectsError("Nominal binding must use its owning scope and pinned profile.")
+                raise ArchitectureContractError("Nominal binding must use its owning scope and pinned profile.")
         payload: JsonValue = {
             "model_revision": self.model_revision,
             "vocabulary_revision": self.vocabulary_revision,
@@ -47,5 +47,5 @@ class CorrespondenceConfiguration(BaseModel):
             json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
         ).hexdigest()
         if self.digest != expected:
-            raise ProjectsError("Correspondence configuration digest does not match its content.")
+            raise ArchitectureContractError("Correspondence configuration digest does not match its content.")
         return self

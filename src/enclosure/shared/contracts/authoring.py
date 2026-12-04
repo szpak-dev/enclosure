@@ -2,8 +2,8 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ...errors import DiagramsError
-from .model import ModelIdentity, TypeDeclaration, TypeDeclarationKind, UniversalContractModel
+from .errors import UniversalContractError
+from .universal import ModelIdentity, TypeDeclaration, TypeDeclarationKind, UniversalContractModel
 
 
 class DeclarationModelBinding(BaseModel):
@@ -23,17 +23,17 @@ class DiagramAuthoringContext(BaseModel):
     def validate_bindings(self) -> Self:
         pairs = {(binding.diagram_id, binding.class_element_id) for binding in self.bindings}
         if len(pairs) != len(self.bindings):
-            raise DiagramsError("Duplicate diagram/class binding.")
+            raise UniversalContractError("Duplicate diagram/class binding.")
         for binding in self.bindings:
             if self.model.resolve(binding.identity).kind != TypeDeclarationKind.NOMINAL:
-                raise DiagramsError("Class depictions must bind to nominal declarations.")
+                raise UniversalContractError("Class depictions must bind to nominal declarations.")
         return self
 
     def identity(self, diagram_id: str, class_element_id: str) -> ModelIdentity:
         for binding in self.bindings:
             if binding.diagram_id == diagram_id and binding.class_element_id == class_element_id:
                 return binding.identity
-        raise DiagramsError(f"Missing model binding for diagram {diagram_id!r}, class {class_element_id!r}.")
+        raise UniversalContractError(f"Missing model binding for diagram {diagram_id!r}, class {class_element_id!r}.")
 
 
 class PublishUniversalModel(BaseModel):

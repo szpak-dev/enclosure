@@ -6,7 +6,7 @@ from uuid import uuid4
 import structlog
 from wireup import injectable
 
-from ...contracts.health import ProjectHealthReport
+from ....shared.contracts.health import ProjectHealthReport
 from ...errors import ProjectHealthCanceled, ProjectHealthTimedOut, ProjectsError
 from ..architecture_conformance.evidence.repository import ArchitectureEvidenceRepository
 from ..architecture_manifests.service import ArchitectureManifestService
@@ -67,7 +67,7 @@ class ProjectHealthService:
                 project_id=project.id,
                 workspace_id=workspace.id,
                 architecture_root=workspace.architecture_root,
-                language=project.language_id,
+                report_language=project.language_id,
                 boundaries_yaml=configuration.boundaries_yaml,
                 shape_yaml=configuration.shape_yaml,
             )

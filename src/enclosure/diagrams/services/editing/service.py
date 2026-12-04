@@ -4,7 +4,7 @@ from django.db import transaction
 from django.db.models import QuerySet
 from wireup import injectable
 
-from ...contracts.structure.model import StructuralDiagramKind
+from ....shared.contracts.universal import StructuralDiagramKind
 from ...errors import DiagramsError
 from ...models import Diagram, DiagramOrdering
 from ..contracts.authoring.service import DiagramAuthoringService
@@ -34,26 +34,20 @@ class DiagramEditingService:
     def create_batch(
         self, diagram_set_id: str, title: str, kind: str, commands: tuple[DiagramCommand, ...]
     ) -> DiagramBatchReceipt:
+        if kind == StructuralDiagramKind.CLASS_DIAGRAM:
+            raise DiagramsError(
+                "Create an empty ClassDiagram, bind its declarations to the authoring model, "
+                "then apply the command batch to that diagram."
+            )
         self.diagram_sets.get(diagram_set_id)
         diagram_id = self.repository.allocate_diagram_id()
         diagram = self.mermaiden.create(kind)
-        if kind == StructuralDiagramKind.CLASS_DIAGRAM:
-            context = self.authoring.models.get_context(diagram_set_id)
-            self.mermaiden.apply_batch(diagram, commands)
-            self.authoring.validate(diagram_id, diagram, context)
-            state = self.mermaiden.capture(diagram)
-            with transaction.atomic():
-                self.authoring.assert_current(diagram_set_id, context.revision)
-                created = self.repository.create_diagram(
-                    diagram_id, diagram_set_id, title, kind, state.snapshot, state.source
-                )
-        else:
-            self.mermaiden.apply_batch(diagram, commands)
-            state = self.mermaiden.capture(diagram)
-            with transaction.atomic():
-                created = self.repository.create_diagram(
-                    diagram_id, diagram_set_id, title, kind, state.snapshot, state.source
-                )
+        self.mermaiden.apply_batch(diagram, commands)
+        state = self.mermaiden.capture(diagram)
+        with transaction.atomic():
+            created = self.repository.create_diagram(
+                diagram_id, diagram_set_id, title, kind, state.snapshot, state.source
+            )
         return DiagramBatchReceipt(diagram_id=str(created.id), revision=created.revision, applied_count=len(commands))
 
     def get(self, id: str) -> Diagram:

@@ -2,7 +2,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .model import ModelIdentity
+from .universal import ModelIdentity
 
 
 class PrimitiveKind(StrEnum):

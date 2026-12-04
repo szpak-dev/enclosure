@@ -47,7 +47,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "modwire_hex.django.middleware.RequestScopeMiddleware",
-    "enclosure.security.adapters.http.middleware.SecurityOutcomeMiddleware",
+    "enclosure.shared.http.middleware.SecurityOutcomeMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",

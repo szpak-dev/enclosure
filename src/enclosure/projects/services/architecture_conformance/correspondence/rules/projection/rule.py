@@ -6,14 +6,13 @@ from modwire.application import (
     SourceTypeNode,
 )
 
-from .......diagrams.contracts import ModelIdentity, RelativeSourcePath, TypeReference
-from ......contracts.correspondence import (
+from .......shared.contracts.correspondence import (
     CorrespondenceContext,
     SourceNameSelectorKind,
     SourceTypeSelector,
     UnverifiedReason,
 )
-from ......contracts.evidence import (
+from .......shared.contracts.evidence import (
     CorrespondenceProvenance,
     EstablishedFact,
     EvidenceReference,
@@ -31,6 +30,8 @@ from ......contracts.evidence import (
     UniversalFact,
     UnresolvedFact,
 )
+from .......shared.contracts.path import RelativeSourcePath
+from .......shared.contracts.universal import ModelIdentity, TypeReference
 from .model import RuleProjected, RuleProjectionResult
 from .resolver import TypeProjectionResolver
 

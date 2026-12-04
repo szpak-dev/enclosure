@@ -5,8 +5,8 @@ from typing import TypedDict
 from modwire.application import QueryableCodeMap, SourceObservation
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from ...contracts.comparison import ArchitectureComparison
-from ...contracts.evidence import SourceEvidenceRecord
+from ....shared.contracts.comparison import ArchitectureComparison
+from ....shared.contracts.evidence import SourceEvidenceRecord
 
 
 class ArchitectureReportMetadata(TypedDict):
@@ -151,7 +151,7 @@ class ArchitectureSource(ReportValue):
     project_id: str
     workspace_id: str
     architecture_root: str
-    language: str
+    report_language: str
     boundaries_yaml: str
     shape_yaml: str
 

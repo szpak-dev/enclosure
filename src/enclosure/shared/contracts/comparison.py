@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import BaseModel, ConfigDict, Field, RootModel, field_serializer
 
 from .assertions import ArchitectureAssertionReference
 from .correspondence import UnverifiedReason
@@ -136,6 +136,12 @@ class AssertionScopeSummary(BaseModel):
     excluded_characteristics: frozenset[ExcludedCharacteristic] = Field(
         description="Characteristics outside universal structural conformance."
     )
+
+    @field_serializer("excluded_characteristics")
+    def serialize_excluded_characteristics(
+        self, values: frozenset[ExcludedCharacteristic]
+    ) -> tuple[ExcludedCharacteristic, ...]:
+        return tuple(sorted(values))
 
 
 class ArchitectureComparisonConclusion(StrEnum):

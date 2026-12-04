@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ....contracts.comparison import ArchitectureComparisonConclusion
-from ....contracts.reporting import ArchitectureHealthGateDecision
+from .....shared.contracts.comparison import ArchitectureComparisonConclusion
+from .....shared.contracts.reporting import ArchitectureHealthGateDecision
 
 
 @injectable

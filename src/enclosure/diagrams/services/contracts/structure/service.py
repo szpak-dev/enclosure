@@ -3,9 +3,9 @@ from dataclasses import dataclass
 from pydantic import JsonValue
 from wireup import injectable
 
-from ....contracts.structure.authoring import DiagramAuthoringContext
-from ....contracts.structure.model import StructuralDiagramKind
-from ....contracts.structure.requirements import ClassStructureContract, TreeStructureContract
+from .....shared.contracts.authoring import DiagramAuthoringContext
+from .....shared.contracts.structure import ClassStructureContract, TreeStructureContract
+from .....shared.contracts.universal import StructuralDiagramKind
 from ....errors import DiagramsError
 from ...mermaiden.service import MermaidenService
 from .compiler import UniversalContractCompiler

@@ -3,15 +3,16 @@ from dataclasses import dataclass
 
 from django.core import exceptions
 from django.db import IntegrityError, transaction
-from pydantic import TypeAdapter, ValidationError
+from pydantic import JsonValue, TypeAdapter, ValidationError
 from wireup import injectable
 
-from ... import models
-from ...contracts.architecture import (
+from ....shared.contracts.architecture import (
     ArchitectureContractCandidate,
     ArchitectureContractPublication,
     ArchitectureContractUnitContract,
+    ArchitecturePublicationVersion,
 )
+from ... import models
 from ...errors import ProjectsError
 
 
@@ -27,8 +28,11 @@ class ArchitectureContractRepository:
                     version=models.ArchitectureContractPublication.objects.filter(project=project).count() + 1,
                     authority=candidate.authority,
                     revision=candidate.revision,
-                    schema_version=3,
-                    structural_units=[unit.model_dump(mode="json") for unit in candidate.units],
+                    schema_version=ArchitecturePublicationVersion.UNIVERSAL_V1,
+                    structural_units=[
+                        TypeAdapter(dict[str, JsonValue]).validate_json(unit.model_dump_json())
+                        for unit in candidate.units
+                    ],
                 )
                 return self.get(candidate.project_id, str(publication.id))
         except IntegrityError as error:
@@ -39,7 +43,7 @@ class ArchitectureContractRepository:
             publication = models.ArchitectureContractPublication.objects.get(pk=publication_id, project_id=project_id)
         except (models.ArchitectureContractPublication.DoesNotExist, exceptions.ValidationError) as error:
             raise ProjectsError("Architecture contract publication does not exist for this project.") from error
-        if publication.schema_version != 3:
+        if publication.schema_version != ArchitecturePublicationVersion.UNIVERSAL_V1:
             raise ProjectsError(
                 "This historical publication requires explicit migration to universal structural contracts. "
                 "Explicit class placements must be authored and accepted before republishing "

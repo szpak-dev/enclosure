@@ -3,8 +3,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from ...diagrams.contracts import ModelIdentity, OperationContract, RelativeSourcePath, TypeRequirement
 from .architecture import ArchitectureContractCoverage
+from .path import RelativeSourcePath
+from .structure import OperationContract, TypeRequirement
+from .universal import ModelIdentity
 
 
 class ArchitectureAssertionKind(StrEnum):

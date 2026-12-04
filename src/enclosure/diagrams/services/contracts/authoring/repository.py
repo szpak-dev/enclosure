@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from django.db import IntegrityError, connection, transaction
 from wireup import injectable
 
-from ....contracts.structure.authoring import DiagramAuthoringContext
-from ....contracts.structure.model import UniversalContractModel
+from .....shared.contracts.authoring import DiagramAuthoringContext
+from .....shared.contracts.universal import UniversalContractModel
 from ....errors import DiagramsError
 from ....models import DiagramSet, DiagramSetAuthoringContext, UniversalModelRevision
 

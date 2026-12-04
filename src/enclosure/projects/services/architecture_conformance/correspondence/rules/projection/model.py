@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from ......contracts.evidence import EstablishedFact, UnresolvedFact
+from .......shared.contracts.evidence import EstablishedFact, UnresolvedFact
 
 
 class RuleProjectionKind(StrEnum):

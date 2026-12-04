@@ -5,9 +5,9 @@ from typing import Annotated, Literal
 from modwire.application import CacheOutcome
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from ....contracts.comparison import ArchitectureComparison
-from ....contracts.evidence import SourceEvidenceRecord
-from ....contracts.manifest import ArchitectureContractManifest
+from .....shared.contracts.comparison import ArchitectureComparison
+from .....shared.contracts.evidence import SourceEvidenceRecord
+from .....shared.contracts.manifest import ArchitectureContractManifest
 from ...reports.model import ArchitectureSource
 
 

@@ -5,12 +5,12 @@ from django.db import transaction
 from pydantic import JsonValue
 from wireup import injectable
 
+from ...shared.contracts.architecture import ArchitectureContractPublication
+from ...shared.contracts.evidence import ArchitectureEvidencePage
+from ...shared.contracts.health import HealthFindingKind, HealthFindingPage, ProjectHealthReport
+from ...shared.contracts.manifest import ArchitectureContractManifest
+from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
 from ..api import schemas
-from ..contracts.architecture import ArchitectureContractPublication
-from ..contracts.evidence import ArchitectureEvidencePage
-from ..contracts.health import HealthFindingKind, HealthFindingPage, ProjectHealthReport
-from ..contracts.manifest import ArchitectureContractManifest
-from ..contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
 from ..errors import ProjectsError
 from .adapters.scaffoldings import ScaffoldingsAdapter
 from .architecture_conformance.application import ArchitectureConformanceApplicationService
@@ -415,7 +415,7 @@ class ProjectsService:
                 project_id=project_id,
                 workspace_id=workspace_id,
                 architecture_root=workspace.architecture_root,
-                language=project.language_id,
+                report_language=project.language_id,
                 boundaries_yaml=configuration.boundaries_yaml,
                 shape_yaml=configuration.shape_yaml,
             )

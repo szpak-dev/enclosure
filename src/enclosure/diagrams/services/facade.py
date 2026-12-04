@@ -4,6 +4,15 @@ from django.db.models import QuerySet
 from pydantic import JsonValue
 from wireup import injectable
 
+from ...shared.contracts.authoring import (
+    BindAuthoringModel,
+    DeclarationModelBinding,
+    DiagramAuthoringContext,
+    PublishUniversalModel,
+)
+from ...shared.contracts.snapshot import DiagramContractSnapshot
+from ...shared.contracts.structure import ClassStructureContract, TreeStructureContract
+from ...shared.contracts.universal import UniversalContractModel
 from ..api.schemas import (
     ApplyDiagramCommand,
     ApplyDiagramCommandBatch,
@@ -14,15 +23,6 @@ from ..api.schemas import (
     UpdateDiagram,
     UpdateDiagramSet,
 )
-from ..contracts.snapshot import DiagramContractSnapshot
-from ..contracts.structure.authoring import (
-    BindAuthoringModel,
-    DeclarationModelBinding,
-    DiagramAuthoringContext,
-    PublishUniversalModel,
-)
-from ..contracts.structure.model import UniversalContractModel
-from ..contracts.structure.requirements import ClassStructureContract, TreeStructureContract
 from ..models import Diagram, DiagramOrderField, DiagramOrdering, DiagramSet, SortDirection
 from .catalog import DiagramCatalogService, DiagramKindContentPage
 from .content import DiagramContentDocument, DiagramContentPage, DiagramContentService

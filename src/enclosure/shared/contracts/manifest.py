@@ -1,12 +1,14 @@
+from functools import cached_property
+
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...diagrams.contracts import DiagramAuthoringContext, OmittedDiagramFacet, RelativeSourcePath
 from .architecture import (
     ArchitectureClassPlacement,
     ArchitectureContractCoverage,
     ArchitectureContractExclusionContract,
 )
 from .assertions import ArchitectureAssertionDocument, ArchitectureAssertionKind, ArchitectureAssertionReference
+from .authoring import DiagramAuthoringContext
 from .configuration import CorrespondenceConfiguration
 from .evidence import (
     DeclarationCoordinate,
@@ -19,6 +21,8 @@ from .evidence import (
     StructuralCoordinate,
 )
 from .identity import DigestAlgorithm, StructuralDocumentVersion
+from .path import RelativeSourcePath
+from .selection import OmittedDiagramFacet
 
 
 class ArchitectureDiagramRevision(BaseModel):
@@ -55,6 +59,10 @@ class ArchitectureContractManifestUnit(BaseModel):
     )
 
     def coordinates(self) -> dict[ArchitectureAssertionReference, StructuralCoordinate]:
+        return self.coordinates_by_assertion
+
+    @cached_property
+    def coordinates_by_assertion(self) -> dict[ArchitectureAssertionReference, StructuralCoordinate]:
         coordinates: dict[ArchitectureAssertionReference, StructuralCoordinate] = {}
         files = {
             (item.diagram_id, item.element_id): item.path

@@ -1,9 +1,9 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from .....diagrams.contracts import ModelIdentity
-from ....contracts.assertions import ArchitectureAssertionReference
-from ....contracts.comparison import ArchitectureFindingDocument
-from ....contracts.evidence import EstablishedFact, FilesystemEntry, StructuralCoordinate
+from .....shared.contracts.assertions import ArchitectureAssertionReference
+from .....shared.contracts.comparison import ArchitectureFindingDocument
+from .....shared.contracts.evidence import EstablishedFact, FilesystemEntry, StructuralCoordinate
+from .....shared.contracts.universal import ModelIdentity
 
 
 class ArchitectureFileBinding(BaseModel):
@@ -21,7 +21,9 @@ class ArchitectureClassBinding(BaseModel):
     )
     identity: ModelIdentity = Field(description="Universal nominal identity assigned to this view.")
     coordinate: StructuralCoordinate = Field(description="Exact source path and lexical owners of the bound class.")
-    facts: tuple[EstablishedFact, ...] = Field(description="Projected facts belonging to the bound source occurrence.")
+    facts: tuple[EstablishedFact, ...] = Field(
+        description="Established declaration-name facts for the bound occurrence."
+    )
 
 
 class ArchitectureBindingResolution(BaseModel):

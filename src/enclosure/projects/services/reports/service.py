@@ -7,7 +7,7 @@ from typing import ClassVar, cast
 from pydantic import JsonValue
 from wireup import injectable
 
-from ...contracts.health import (
+from ....shared.contracts.health import (
     FlowHealthFinding,
     GuidanceHealthFinding,
     HealthEvidenceKind,

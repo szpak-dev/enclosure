@@ -2,10 +2,14 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ....contracts.comparison import ArchitectureComparison
-from ....contracts.evidence import ArchitectureEvidencePage
-from ....contracts.health import HealthOutcome, HealthReport, HealthReportSummary, ProjectHealthReport
-from ....contracts.reporting import ArchitectureFindingPage, ArchitectureHealthGateDecision, ArchitectureReceiptPage
+from .....shared.contracts.comparison import ArchitectureComparison
+from .....shared.contracts.evidence import ArchitectureEvidencePage
+from .....shared.contracts.health import HealthOutcome, HealthReport, HealthReportSummary, ProjectHealthReport
+from .....shared.contracts.reporting import (
+    ArchitectureFindingPage,
+    ArchitectureHealthGateDecision,
+    ArchitectureReceiptPage,
+)
 from ....errors import ProjectsError
 from ...architecture_conformance.evidence.repository import ArchitectureEvidenceRepository
 from .gate import ArchitectureHealthGate

@@ -1,20 +1,21 @@
 from dataclasses import dataclass
 
-from .......diagrams.contracts import ResultRequirementKind, TypeReference
-from ......contracts.assertions import ArchitectureAssertionKind
-from ......contracts.correspondence import (
+from .......shared.contracts.assertions import ArchitectureAssertionKind
+from .......shared.contracts.correspondence import (
     CorrespondenceContext,
     NoResultSourceRepresentation,
     RuleRevision,
     SourceRepresentation,
 )
-from ......contracts.evidence import DeclarationCoordinate, FactFacet, MemberCoordinate
-from ......contracts.realization import (
+from .......shared.contracts.evidence import DeclarationCoordinate, FactFacet, MemberCoordinate
+from .......shared.contracts.realization import (
     AdmissibleRealizations,
     RealizationRequirementReference,
     RealizationResult,
     UniversalRequirements,
 )
+from .......shared.contracts.structure import ResultRequirementKind
+from .......shared.contracts.universal import TypeReference
 from .resolver import TypeRealizationResolver
 from .rule import RealizationRule
 

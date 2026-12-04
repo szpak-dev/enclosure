@@ -2,13 +2,21 @@ from enum import StrEnum
 from functools import cached_property
 from typing import Annotated, Literal, Self
 
-from modwire.application import DeclarationIdentity, QueryableCodeMap, SourceObservation, SourceScopeKind
+from modwire.application import (
+    CapabilityStatus,
+    DeclarationIdentity,
+    FactCapability,
+    QueryableCodeMap,
+    SourceObservation,
+    SourceScopeKind,
+)
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
 
-from ...diagrams.contracts import RelativeSourcePath, TypeReference
 from .architecture import ArchitectureContractExclusionContract
 from .correspondence import LanguageScope, ProfileRevision, RuleRevision, UnverifiedReason
 from .identity import ConformanceInputRevision, SourceCaptureRevision
+from .path import RelativeSourcePath
+from .universal import TypeReference
 
 
 class FactFacet(StrEnum):
@@ -152,6 +160,14 @@ class ScopedCodeMapObservation(BaseModel):
     observation: SourceObservation = Field(description="Observation carried by ScopedCodeMapObservation.")
     code_map: QueryableCodeMap = Field(description="Code map carried by ScopedCodeMapObservation.")
     revision: SourceCaptureRevision = Field(description="Revision carried by ScopedCodeMapObservation.")
+
+    @cached_property
+    def available_capabilities(self) -> frozenset[FactCapability]:
+        return frozenset(
+            item.capability
+            for item in self.code_map.code_map.producer.capabilities
+            if item.status in (CapabilityStatus.SUPPORTED, CapabilityStatus.PARTIAL)
+        )
 
     @cached_property
     def declaration_owners(self) -> dict[DeclarationIdentity, tuple[str, ...]]:
@@ -346,6 +362,43 @@ class ProjectionResult(BaseModel):
     established: tuple[EstablishedFact, ...] = Field(description="Established carried by ProjectionResult.")
     unresolved: tuple[UnresolvedFact, ...] = Field(description="Unresolved carried by ProjectionResult.")
     inventories: tuple[InventoryEvidence, ...] = Field(description="Inventories carried by ProjectionResult.")
+
+    @cached_property
+    def established_by_coordinate(self) -> dict[StructuralCoordinate, tuple[EstablishedFact, ...]]:
+        grouped: dict[StructuralCoordinate, list[EstablishedFact]] = {}
+        for item in self.established:
+            coordinate = item.fact.coordinate
+            if coordinate not in grouped:
+                grouped[coordinate] = []
+            grouped[coordinate].append(item)
+        return {coordinate: tuple(items) for coordinate, items in grouped.items()}
+
+    @cached_property
+    def unresolved_by_coordinate(self) -> dict[StructuralCoordinate, tuple[UnresolvedFact, ...]]:
+        grouped: dict[StructuralCoordinate, list[UnresolvedFact]] = {}
+        for item in self.unresolved:
+            if item.coordinate not in grouped:
+                grouped[item.coordinate] = []
+            grouped[item.coordinate].append(item)
+        return {coordinate: tuple(items) for coordinate, items in grouped.items()}
+
+    @cached_property
+    def inventories_by_coordinate(self) -> dict[StructuralCoordinate, tuple[InventoryEvidence, ...]]:
+        grouped: dict[StructuralCoordinate, list[InventoryEvidence]] = {}
+        for item in self.inventories:
+            if item.coordinate not in grouped:
+                grouped[item.coordinate] = []
+            grouped[item.coordinate].append(item)
+        return {coordinate: tuple(items) for coordinate, items in grouped.items()}
+
+    def facts_at(self, coordinate: StructuralCoordinate) -> tuple[EstablishedFact, ...]:
+        return self.established_by_coordinate[coordinate] if coordinate in self.established_by_coordinate else ()
+
+    def unresolved_at(self, coordinate: StructuralCoordinate) -> tuple[UnresolvedFact, ...]:
+        return self.unresolved_by_coordinate[coordinate] if coordinate in self.unresolved_by_coordinate else ()
+
+    def inventories_at(self, coordinate: StructuralCoordinate) -> tuple[InventoryEvidence, ...]:
+        return self.inventories_by_coordinate[coordinate] if coordinate in self.inventories_by_coordinate else ()
 
     def provenance(
         self,

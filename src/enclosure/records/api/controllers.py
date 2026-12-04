@@ -13,7 +13,7 @@ from sirenity import (
     siren_pagination,
 )
 
-from ...security.adapters.http import ReadSecurityPermission, SecurityPermission
+from ...shared.http.permissions import ReadSecurityPermission, SecurityPermission
 from ..services.facade import RecordsService
 from . import schemas
 

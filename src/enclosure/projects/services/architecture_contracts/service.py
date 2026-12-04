@@ -2,19 +2,20 @@ import json
 from dataclasses import dataclass
 from hashlib import sha256
 
+from pydantic import JsonValue, TypeAdapter
 from wireup import injectable
 
-from ....diagrams.contracts import DiagramContractSnapshot, RelativeSourcePath
-from ...contracts.architecture import (
-    ArchitectureClassPlacement,
+from ....shared.contracts.architecture import (
     ArchitectureContractCandidate,
     ArchitectureContractDiagramContract,
-    ArchitectureContractDiagramKind,
-    ArchitectureContractExclusionContract,
     ArchitectureContractPublication,
     ArchitectureContractUnitContract,
     ArchitectureContractUnitInput,
+    ArchitecturePublicationVersion,
 )
+from ....shared.contracts.path import RelativeSourcePath
+from ....shared.contracts.snapshot import DiagramContractSnapshot
+from ....shared.contracts.universal import StructuralDiagramKind
 from ...errors import ProjectsError
 from ..adapters.diagrams import DiagramStructureAdapter
 from ..architecture_manifests.compiler import ArchitectureContractCompiler
@@ -53,11 +54,11 @@ class ArchitectureContractsService:
             if unit.correspondence.model_revision != unit.authoring.model.revision:
                 raise ProjectsError("Correspondence and authoring must pin the same universal model.")
             tree_members = tuple(
-                member for member in unit.diagrams if member.kind == ArchitectureContractDiagramKind.TREE_VIEW
+                member for member in unit.diagrams if member.kind == StructuralDiagramKind.TREE_VIEW
             )
             if not tree_members:
                 raise ProjectsError(f"Architecture contract unit {unit.key!r} requires at least one TreeView.")
-            if not any(member.kind == ArchitectureContractDiagramKind.CLASS_DIAGRAM for member in unit.diagrams):
+            if not any(member.kind == StructuralDiagramKind.CLASS_DIAGRAM for member in unit.diagrams):
                 raise ProjectsError(f"Architecture contract unit {unit.key!r} requires a ClassDiagram.")
 
             exclusion_paths: set[RelativeSourcePath] = set()
@@ -108,21 +109,8 @@ class ArchitectureContractsService:
                         )
                         for member, resolved in zip(unit.diagrams, resolved_diagrams, strict=True)
                     ),
-                    placements=tuple(
-                        ArchitectureClassPlacement(
-                            class_diagram_id=placement.class_diagram_id,
-                            class_element_id=placement.class_element_id,
-                            tree_diagram_id=placement.tree_diagram_id,
-                            file_element_id=placement.file_element_id,
-                            scope_key=placement.scope_key,
-                            source_owner=placement.source_owner,
-                        )
-                        for placement in unit.placements
-                    ),
-                    exclusions=tuple(
-                        ArchitectureContractExclusionContract(path=exclusion.path, reason=exclusion.reason)
-                        for exclusion in unit.exclusions
-                    ),
+                    placements=unit.placements,
+                    exclusions=unit.exclusions,
                 )
             )
 
@@ -131,8 +119,11 @@ class ArchitectureContractsService:
             {
                 "project_id": project_id,
                 "authority": authority,
-                "units": [unit.model_dump(mode="json") for unit in resolved_units],
-                "schema_version": 3,
+                "units": [
+                    TypeAdapter(dict[str, JsonValue]).validate_json(unit.model_dump_json())
+                    for unit in resolved_units
+                ],
+                "schema_version": ArchitecturePublicationVersion.UNIVERSAL_V1,
             },
             ensure_ascii=False,
             separators=(",", ":"),

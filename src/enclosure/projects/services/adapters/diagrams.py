@@ -3,15 +3,12 @@ from dataclasses import dataclass
 from django.core.exceptions import ObjectDoesNotExist
 from wireup import injectable
 
-from ....diagrams.contracts import (
-    ClassStructureContract,
-    DiagramAuthoringContext,
-    DiagramContractSnapshot,
-    TreeStructureContract,
-)
 from ....diagrams.errors import DiagramsError
 from ....diagrams.services.facade import DiagramsService
-from ...contracts.architecture import ArchitectureContractDiagramContract
+from ....shared.contracts.architecture import ArchitectureContractDiagramContract
+from ....shared.contracts.authoring import DiagramAuthoringContext
+from ....shared.contracts.snapshot import DiagramContractSnapshot
+from ....shared.contracts.structure import ClassStructureContract, TreeStructureContract
 from ...errors import ProjectsError
 
 

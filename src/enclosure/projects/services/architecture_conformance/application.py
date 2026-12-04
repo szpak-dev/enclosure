@@ -2,11 +2,11 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ...contracts.architecture import ArchitectureContractPublication, ArchitectureContractUnitInput
-from ...contracts.evidence import ArchitectureEvidencePage
-from ...contracts.health import ProjectHealthReport
-from ...contracts.manifest import ArchitectureContractManifest
-from ...contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
+from ....shared.contracts.architecture import ArchitectureContractPublication, ArchitectureContractUnitInput
+from ....shared.contracts.evidence import ArchitectureEvidencePage
+from ....shared.contracts.health import ProjectHealthReport
+from ....shared.contracts.manifest import ArchitectureContractManifest
+from ....shared.contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
 from ...errors import ProjectsError
 from ..architecture_contracts.service import ArchitectureContractsService
 from ..architecture_manifests.service import ArchitectureManifestService

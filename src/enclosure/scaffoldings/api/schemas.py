@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import Field, JsonValue
 
-from enclosure.shared.schemas import StrictSchema
+from ...shared.schemas import StrictSchema
 
 
 class ScaffoldingVariableInput(StrictSchema):
