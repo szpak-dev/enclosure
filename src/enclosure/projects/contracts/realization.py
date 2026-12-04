@@ -3,15 +3,10 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from ......diagrams.contracts.structure.model import TypeReference, UniversalContractModel
-from ......diagrams.contracts.structure.requirements import ResultRequirementKind, TypeRequirementKind
-from ....architecture_manifests.assertions.model import (
-    ArchitectureAssertionDocument,
-    ArchitectureAssertionKind,
-    ArchitectureAssertionReference,
-)
-from ...evidence.model import DeclarationCoordinate, FactFacet, MemberCoordinate, ParameterCoordinate
-from ..model import ProfileRevision, RuleRevision, SourceRepresentation, UnverifiedReason
+from ...diagrams.contracts import ResultRequirementKind, TypeReference, TypeRequirementKind, UniversalContractModel
+from .assertions import ArchitectureAssertionDocument, ArchitectureAssertionKind, ArchitectureAssertionReference
+from .correspondence import ProfileRevision, RuleRevision, SourceRepresentation, UnverifiedReason
+from .evidence import DeclarationCoordinate, FactFacet, MemberCoordinate, ParameterCoordinate
 
 
 class RealizationRequirementReference(BaseModel):
@@ -226,7 +221,7 @@ class RealizationResult(
             for candidate in candidates:
                 groups.setdefault(candidate.requirement, []).append(candidate)
         if reasons:
-            return self.model_validate(
+            return type(self)(
                 UnsupportedRealization(
                     requirements_digest=digest,
                     provenance=provenance,
@@ -245,14 +240,14 @@ class RealizationResult(
             (),
         )
         if any(len(choice.candidates) > 1 for choice in choices):
-            return self.model_validate(
+            return type(self)(
                 RequiredRealizationChoice(
                     requirements_digest=digest,
                     provenance=provenance,
                     choices=choices,
                 )
             )
-        return self.model_validate(
+        return type(self)(
             AdmissibleRealizations(
                 requirements_digest=digest,
                 provenance=provenance,

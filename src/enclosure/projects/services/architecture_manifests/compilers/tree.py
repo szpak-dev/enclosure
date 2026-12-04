@@ -2,10 +2,10 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from .....diagrams.contracts.structure.requirements import TreeStructureContract
+from .....diagrams.contracts import TreeStructureContract
+from ....contracts.architecture import ArchitectureContractDiagramContract, ArchitectureContractUnitContract
+from ....contracts.assertions import FileAssertion
 from ....errors import ProjectsError
-from ...architecture_contracts.model import ArchitectureContractDiagramContract, ArchitectureContractUnitContract
-from ..assertions.model import FileAssertion
 
 
 @injectable

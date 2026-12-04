@@ -2,8 +2,10 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from .....diagrams.contracts.structure.requirements import (
+from .....diagrams.contracts import (
     ClassStructureContract,
+    DiagramFacet,
+    DiagramMemberKind,
     OperationContract,
     ParameterContract,
     PropertyContract,
@@ -12,16 +14,15 @@ from .....diagrams.contracts.structure.requirements import (
     TypeNotAsserted,
     TypeRequirement,
 )
-from .....diagrams.contracts.structure.selection import DiagramFacet, DiagramMemberKind
-from ....errors import ProjectsError
-from ...architecture_contracts.model import ArchitectureContractDiagramContract, ArchitectureContractUnitContract
-from ..assertions.model import (
+from ....contracts.architecture import ArchitectureContractDiagramContract, ArchitectureContractUnitContract
+from ....contracts.assertions import (
     ArchitectureAssertionDocument,
     ClassAssertion,
     ClassAssertionReference,
     MethodAssertion,
     PropertyAssertion,
 )
+from ....errors import ProjectsError
 
 
 @injectable

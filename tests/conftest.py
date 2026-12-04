@@ -1,5 +1,5 @@
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 import pytest
 from django.conf import settings
@@ -25,7 +25,7 @@ def isolate_project_health_cache(tmp_path_factory: pytest.TempPathFactory):
 
 
 @pytest.fixture(scope="session", autouse=True)
-def isolate_modwire_cache(tmp_path_factory: pytest.TempPathFactory):
+def isolate_modwire_cache(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     cache_directory = tmp_path_factory.getbasetemp() / "modwire-cache"
     previous_environment = os.environ.get("MODWIRE_CACHE_DIRECTORY")
     previous_setting = settings.MODWIRE_CACHE_DIRECTORY

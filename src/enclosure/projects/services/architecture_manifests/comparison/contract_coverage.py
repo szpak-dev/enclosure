@@ -2,8 +2,18 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ...architecture_conformance.correspondence.model import UnverifiedReason
-from ...architecture_conformance.evidence.model import (
+from ....contracts.architecture import ArchitectureContractCoverage
+from ....contracts.assertions import ArchitectureAssertionKind, ArchitectureAssertionReference
+from ....contracts.comparison import (
+    ArchitectureFindingDocument,
+    ArchitectureUnexpectedFinding,
+    ArchitectureUnverifiedFinding,
+    AssertionReceipt,
+    AssertionStatus,
+    StructuralEvaluation,
+)
+from ....contracts.correspondence import UnverifiedReason
+from ....contracts.evidence import (
     CorrespondenceProvenance,
     EstablishedFact,
     EvidenceReference,
@@ -15,17 +25,7 @@ from ...architecture_conformance.evidence.model import (
     ProjectionResult,
     StructuralCoordinate,
 )
-from ...architecture_contracts.model import ArchitectureContractCoverage
-from ..assertions.model import ArchitectureAssertionKind, ArchitectureAssertionReference
-from ..model import ArchitectureContractManifest, ArchitectureContractManifestUnit
-from .model import (
-    ArchitectureFindingDocument,
-    ArchitectureUnexpectedFinding,
-    ArchitectureUnverifiedFinding,
-    AssertionReceipt,
-    AssertionStatus,
-    StructuralEvaluation,
-)
+from ....contracts.manifest import ArchitectureContractManifest, ArchitectureContractManifestUnit
 
 
 @injectable

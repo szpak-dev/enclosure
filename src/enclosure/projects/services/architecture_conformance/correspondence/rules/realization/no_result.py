@@ -1,11 +1,15 @@
 from dataclasses import dataclass
 
-from .......diagrams.contracts.structure.model import TypeReference
-from .......diagrams.contracts.structure.requirements import ResultRequirementKind
-from .....architecture_manifests.assertions.model import ArchitectureAssertionKind
-from ....evidence.model import DeclarationCoordinate, FactFacet, MemberCoordinate
-from ...model import CorrespondenceContext, NoResultSourceRepresentation, RuleRevision, SourceRepresentation
-from ...requirements.model import (
+from .......diagrams.contracts import ResultRequirementKind, TypeReference
+from ......contracts.assertions import ArchitectureAssertionKind
+from ......contracts.correspondence import (
+    CorrespondenceContext,
+    NoResultSourceRepresentation,
+    RuleRevision,
+    SourceRepresentation,
+)
+from ......contracts.evidence import DeclarationCoordinate, FactFacet, MemberCoordinate
+from ......contracts.realization import (
     AdmissibleRealizations,
     RealizationRequirementReference,
     RealizationResult,

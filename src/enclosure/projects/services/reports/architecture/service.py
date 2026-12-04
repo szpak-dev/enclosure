@@ -2,19 +2,20 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
+from ....contracts.comparison import ArchitectureComparison
+from ....contracts.evidence import ArchitectureEvidencePage
+from ....contracts.health import HealthOutcome, HealthReport, HealthReportSummary, ProjectHealthReport
+from ....contracts.reporting import ArchitectureFindingPage, ArchitectureHealthGateDecision, ArchitectureReceiptPage
 from ....errors import ProjectsError
-from ...architecture_manifests.comparison.model import (
-    ArchitectureComparison,
-)
-from ..model import HealthOutcome, HealthReport, HealthReportSummary, ProjectHealthReport
+from ...architecture_conformance.evidence.repository import ArchitectureEvidenceRepository
 from .gate import ArchitectureHealthGate
-from .model import ArchitectureFindingPage, ArchitectureHealthGateDecision
 
 
 @injectable
 @dataclass(frozen=True)
 class ArchitectureHealthReportService:
     gate: ArchitectureHealthGate
+    evidence: ArchitectureEvidenceRepository
 
     def compose(self, report: HealthReport, comparison: ArchitectureComparison) -> ProjectHealthReport:
         passes = self.gate.decide(comparison.conclusion) == ArchitectureHealthGateDecision.CONFORMS_PASS
@@ -61,4 +62,40 @@ class ArchitectureHealthReportService:
             items=items,
             has_more=next_offset < len(findings),
             next_offset=next_offset,
+        )
+
+    def read_receipts(
+        self, report: ProjectHealthReport, expected_revision: str, offset: int, limit: int
+    ) -> ArchitectureReceiptPage:
+        if report.revision != expected_revision:
+            raise ProjectsError("Project health changed; check it again before requesting architecture receipts.")
+        receipts = report.comparison.receipts
+        if offset < 0 or offset > len(receipts) or limit < 1:
+            raise ProjectsError("Receipt offset and limit must identify a valid bounded page.")
+        items = receipts[offset : offset + limit]
+        next_offset = offset + len(items)
+        return ArchitectureReceiptPage(
+            revision=report.revision,
+            offset=offset,
+            limit=limit,
+            total=len(receipts),
+            items=items,
+            has_more=next_offset < len(receipts),
+            next_offset=next_offset,
+        )
+
+    def read_evidence(
+        self, report: ProjectHealthReport, expected_revision: str, offset: int, limit: int
+    ) -> ArchitectureEvidencePage:
+        if report.revision != expected_revision:
+            raise ProjectsError("Project health changed; check it again before requesting architecture evidence.")
+        page = self.evidence.read(report.comparison.inputs.digest, offset, limit)
+        return ArchitectureEvidencePage(
+            revision=report.revision,
+            offset=page.offset,
+            limit=page.limit,
+            total=page.total,
+            items=page.items,
+            has_more=page.has_more,
+            next_offset=page.next_offset,
         )

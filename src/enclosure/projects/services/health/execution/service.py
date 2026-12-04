@@ -4,11 +4,10 @@ from typing import ClassVar
 import structlog
 from wireup import injectable
 
-from enclosure.diagnostics.services import CacheDiagnosticsContext
-from enclosure.shared.execution import RequestCancellationContext
-
+from .....diagnostics.services import CacheDiagnosticsContext
+from .....shared.execution import RequestCancellationContext
+from ....contracts.manifest import ArchitectureContractManifest
 from ....errors import ProjectHealthCanceled, ProjectHealthExecutionFailed, ProjectHealthTimedOut, ProjectsError
-from ...architecture_manifests.model import ArchitectureContractManifest
 from ...reports.model import ArchitectureHealthResult, ArchitectureSource
 from .gateway import HealthWorkerGateway
 from .model import HealthExecutionRequest, HealthRunOutcome
@@ -49,6 +48,7 @@ class HealthExecutionService:
                 healthy=result.healthy,
                 reports=result.reports,
                 comparison=result.comparison,
+                evidence=result.evidence,
             )
         if result.outcome == HealthRunOutcome.CANCELED:
             raise ProjectHealthCanceled(result.detail)

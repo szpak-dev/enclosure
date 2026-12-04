@@ -7,8 +7,12 @@ from pydantic import TypeAdapter, ValidationError
 from wireup import injectable
 
 from ... import models
+from ...contracts.architecture import (
+    ArchitectureContractCandidate,
+    ArchitectureContractPublication,
+    ArchitectureContractUnitContract,
+)
 from ...errors import ProjectsError
-from .model import ArchitectureContractCandidate, ArchitectureContractPublication, ArchitectureContractUnitContract
 
 
 @injectable

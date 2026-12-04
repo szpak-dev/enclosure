@@ -6,12 +6,14 @@ from uuid import uuid4
 import structlog
 from wireup import injectable
 
+from ...contracts.health import ProjectHealthReport
 from ...errors import ProjectHealthCanceled, ProjectHealthTimedOut, ProjectsError
+from ..architecture_conformance.evidence.repository import ArchitectureEvidenceRepository
 from ..architecture_manifests.service import ArchitectureManifestService
 from ..contracts.model import ConfiguredOperatingContractBinding
 from ..registry.model import ArchitectureConfiguration, Project
 from ..reports.architecture.service import ArchitectureHealthReportService
-from ..reports.model import ArchitectureSource, HealthReportSet, ProjectHealthReport
+from ..reports.model import ArchitectureSource, HealthReportSet
 from ..reports.service import ReportsService
 from ..workspaces.model import WorkspaceBinding
 from .execution.model import HealthRunOutcome
@@ -29,6 +31,7 @@ class ProjectHealthService:
     guidance: GuidanceHealthService
     architecture_manifests: ArchitectureManifestService
     architecture_health_reports: ArchitectureHealthReportService
+    evidence: ArchitectureEvidenceRepository
 
     def check(
         self,
@@ -121,6 +124,7 @@ class ProjectHealthService:
                     project_id=project.id,
                     workspace_id=workspace.id,
                 )
+            self.evidence.publish(architecture.comparison.inputs, architecture.evidence)
             outcome = HealthRunOutcome.COMPLETED
             return self.architecture_health_reports.compose(report, architecture.comparison)
         except ProjectHealthCanceled:

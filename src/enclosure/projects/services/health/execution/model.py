@@ -5,8 +5,9 @@ from typing import Annotated, Literal
 from modwire.application import CacheOutcome
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from ...architecture_manifests.comparison.model import ArchitectureComparison
-from ...architecture_manifests.model import ArchitectureContractManifest
+from ....contracts.comparison import ArchitectureComparison
+from ....contracts.evidence import SourceEvidenceRecord
+from ....contracts.manifest import ArchitectureContractManifest
 from ...reports.model import ArchitectureSource
 
 
@@ -84,6 +85,7 @@ class CompletedHealthExecutionResult(HealthExecutionResult):
     healthy: bool
     reports: tuple[dict[str, JsonValue], ...]
     comparison: ArchitectureComparison
+    evidence: tuple[SourceEvidenceRecord, ...]
 
 
 class IncompleteHealthExecutionResult(HealthExecutionResult):

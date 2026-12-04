@@ -1,14 +1,14 @@
 from enum import StrEnum
+from functools import cached_property
 from typing import Annotated, Literal, Self
 
-from modwire.application import DeclarationIdentity, QueryableCodeMap, SourceObservation
+from modwire.application import DeclarationIdentity, QueryableCodeMap, SourceObservation, SourceScopeKind
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
 
-from .....diagrams.contracts.structure.model import TypeReference
-from .....diagrams.contracts.structure.path import RelativeSourcePath
-from ...architecture_contracts.model import ArchitectureContractExclusionContract
-from ..correspondence.model import LanguageScope, ProfileRevision, RuleRevision, UnverifiedReason
-from .identity.model import ConformanceInputRevision, SourceCaptureRevision
+from ...diagrams.contracts import RelativeSourcePath, TypeReference
+from .architecture import ArchitectureContractExclusionContract
+from .correspondence import LanguageScope, ProfileRevision, RuleRevision, UnverifiedReason
+from .identity import ConformanceInputRevision, SourceCaptureRevision
 
 
 class FactFacet(StrEnum):
@@ -153,6 +153,41 @@ class ScopedCodeMapObservation(BaseModel):
     code_map: QueryableCodeMap = Field(description="Code map carried by ScopedCodeMapObservation.")
     revision: SourceCaptureRevision = Field(description="Revision carried by ScopedCodeMapObservation.")
 
+    @cached_property
+    def declaration_owners(self) -> dict[DeclarationIdentity, tuple[str, ...]]:
+        resolved: dict[DeclarationIdentity, tuple[str, ...]] = {}
+        for file in self.code_map.code_map.extraction.files.values():
+            owners = {
+                item.declaration_id: (item.name, item.placement.lexical_scope)
+                for item in (
+                    *file.declarations,
+                    *file.canonical_callables(),
+                    *file.values,
+                    *(prop for owner in file.declarations for prop in owner.properties),
+                )
+            }
+            owners.update(
+                {
+                    item.declaration_id: (item.declaration_id.qualified_name, item.placement.lexical_scope)
+                    for item in (
+                        *file.namespaces,
+                        *file.callable_aliases,
+                        *(signature for owner in file.declarations for signature in owner.signatures),
+                    )
+                }
+            )
+            for declaration in file.declarations:
+                names = [declaration.name]
+                scope = declaration.placement.lexical_scope
+                while scope.kind != SourceScopeKind.FILE:
+                    if scope.kind == SourceScopeKind.BLOCK:
+                        scope = scope.container
+                        continue
+                    name, scope = owners[scope.declaration_id]
+                    names.insert(0, name)
+                resolved[declaration.declaration_id] = tuple(names)
+        return resolved
+
 
 class TypeFact(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -256,10 +291,15 @@ class SourceEvidence(BaseModel):
     captures: tuple[ScopedCodeMapObservation, ...] = Field(description="Captures carried by SourceEvidence.")
 
 
+class EvidencePayloadSchema(StrEnum):
+    FILESYSTEM_ENTRY_V1 = "filesystem-entry-v1"
+    MODWIRE_SOURCE_FACT_V14 = "modwire-source-fact-v14"
+
+
 class SourceEvidenceRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     reference: EvidenceReference = Field(description="Reference carried by SourceEvidenceRecord.")
-    producer_schema: str = Field(description="Producer schema carried by SourceEvidenceRecord.")
+    producer_schema: EvidencePayloadSchema = Field(description="Producer schema carried by SourceEvidenceRecord.")
     payload: dict[str, JsonValue] = Field(description="Payload carried by SourceEvidenceRecord.")
 
 

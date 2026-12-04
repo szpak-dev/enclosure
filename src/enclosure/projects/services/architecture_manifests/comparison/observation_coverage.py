@@ -2,16 +2,11 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ...architecture_conformance.evidence.model import (
-    CorrespondenceProvenance,
-    EvidenceReference,
-    ObservationIdentity,
-    ProjectionResult,
-)
-from ..assertions.model import ArchitectureAssertionKind
+from ....contracts.assertions import ArchitectureAssertionKind
+from ....contracts.comparison import ArchitectureFindingKind, AssertionReceipt, AssertionStatus, StructuralEvaluation
+from ....contracts.evidence import CorrespondenceProvenance, EvidenceReference, ObservationIdentity, ProjectionResult
+from ....contracts.manifest import ArchitectureContractManifest
 from ..bindings.model import ArchitectureBindingResolution
-from ..model import ArchitectureContractManifest
-from .model import ArchitectureFindingKind, AssertionReceipt, AssertionStatus, StructuralEvaluation
 
 
 @injectable

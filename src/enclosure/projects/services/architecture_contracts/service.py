@@ -4,12 +4,8 @@ from hashlib import sha256
 
 from wireup import injectable
 
-from ....diagrams.contracts.structure.path import RelativeSourcePath
-from ....diagrams.services.contracts.model import DiagramContractSnapshot
-from ...errors import ProjectsError
-from ..adapters.diagrams import DiagramStructureAdapter
-from ..architecture_manifests.compiler import ArchitectureContractCompiler
-from .model import (
+from ....diagrams.contracts import DiagramContractSnapshot, RelativeSourcePath
+from ...contracts.architecture import (
     ArchitectureClassPlacement,
     ArchitectureContractCandidate,
     ArchitectureContractDiagramContract,
@@ -19,6 +15,9 @@ from .model import (
     ArchitectureContractUnitContract,
     ArchitectureContractUnitInput,
 )
+from ...errors import ProjectsError
+from ..adapters.diagrams import DiagramStructureAdapter
+from ..architecture_manifests.compiler import ArchitectureContractCompiler
 from .repository import ArchitectureContractRepository
 
 

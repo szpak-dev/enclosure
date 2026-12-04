@@ -311,3 +311,9 @@ class ArchitectureContractExclusion(ShortUUIDModel):
                 name="projects_arch_contract_exclusion_position_unique",
             ),
         ]
+
+
+class ArchitectureEvidenceDocument(models.Model):
+    revision = models.CharField(max_length=64, primary_key=True)
+    inputs = models.TextField()
+    records = models.TextField()

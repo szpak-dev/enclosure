@@ -2,10 +2,10 @@ import hashlib
 import json
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-from ....errors import ProjectsError
-from .model import LanguageScope, NominalCorrespondence
+from ..errors import ProjectsError
+from .correspondence import LanguageScope, NominalCorrespondence
 
 
 class CorrespondenceConfiguration(BaseModel):
@@ -35,11 +35,14 @@ class CorrespondenceConfiguration(BaseModel):
             scope = scopes[binding.source.scope_key]
             if binding.profile != scope.profile or not binding.source.path.is_within(scope.root):
                 raise ProjectsError("Nominal binding must use its owning scope and pinned profile.")
-        payload = self.model_dump(mode="json", exclude={"digest"})
-        payload["scopes"] = [scope.model_dump(mode="json") for scope in sorted(self.scopes, key=lambda item: item.key)]
-        payload["nominal_bindings"] = [
-            item.model_dump(mode="json") for item in sorted(self.nominal_bindings, key=lambda item: item.id)
-        ]
+        payload: JsonValue = {
+            "model_revision": self.model_revision,
+            "vocabulary_revision": self.vocabulary_revision,
+            "scopes": [scope.model_dump_json() for scope in sorted(self.scopes, key=lambda item: item.key)],
+            "nominal_bindings": [
+                item.model_dump_json() for item in sorted(self.nominal_bindings, key=lambda item: item.id)
+            ],
+        }
         expected = hashlib.sha256(
             json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
         ).hexdigest()

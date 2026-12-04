@@ -2,20 +2,9 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from .....diagrams.contracts.structure.requirements import TypeRequirement, TypeRequirementKind
-from ...architecture_conformance.correspondence.model import UnverifiedReason
-from ...architecture_conformance.evidence.model import (
-    CorrespondenceProvenance,
-    EvidenceReference,
-    FactFacet,
-    FactValue,
-    InventoryCompleteness,
-    ProjectionResult,
-    StructuralCoordinate,
-    TypeFact,
-)
-from ..assertions.model import ArchitectureAssertionReference
-from .model import (
+from .....diagrams.contracts import TypeRequirement, TypeRequirementKind
+from ....contracts.assertions import ArchitectureAssertionReference
+from ....contracts.comparison import (
     ArchitectureDifferenceDocument,
     ArchitectureFindingDocument,
     ArchitectureMismatchFinding,
@@ -25,6 +14,17 @@ from .model import (
     AssertionReceipt,
     AssertionStatus,
     StructuralEvaluation,
+)
+from ....contracts.correspondence import UnverifiedReason
+from ....contracts.evidence import (
+    CorrespondenceProvenance,
+    EvidenceReference,
+    FactFacet,
+    FactValue,
+    InventoryCompleteness,
+    ProjectionResult,
+    StructuralCoordinate,
+    TypeFact,
 )
 
 

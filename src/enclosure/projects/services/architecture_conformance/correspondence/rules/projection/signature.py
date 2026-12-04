@@ -2,8 +2,9 @@ from dataclasses import dataclass
 
 from modwire.application import SourceParameterBindingKind, SourceParameterKind, SourceTypeKind, SourceTypeNode
 
-from .......diagrams.contracts.structure.path import RelativeSourcePath
-from ....evidence.model import (
+from .......diagrams.contracts import RelativeSourcePath
+from ......contracts.correspondence import CorrespondenceContext, SourceBuiltinName, UnverifiedReason
+from ......contracts.evidence import (
     EstablishedFact,
     EvidenceReference,
     FactFacet,
@@ -21,7 +22,6 @@ from ....evidence.model import (
     UniversalFact,
     UnresolvedFact,
 )
-from ...model import CorrespondenceContext, SourceBuiltinName, UnverifiedReason
 from .model import RuleNotApplicable, RuleProjected, RuleProjectionResult
 from .resolver import TypeProjectionResolver
 from .rule import ProjectionRule
@@ -42,7 +42,7 @@ class SignatureProjectionRule(ProjectionRule):
             for file in capture.code_map.code_map.extraction.files.values():
                 path = capture.scope.root.join(RelativeSourcePath(file.file_id))
                 for declaration in file.declarations:
-                    owners = self.owners(declaration, file)
+                    owners = capture.declaration_owners[declaration.declaration_id]
                     for prop in declaration.properties:
                         coordinate = StructuralCoordinate(
                             scope=ObservationScope(LanguageObservationScope(scope_key=context.scope.key)),

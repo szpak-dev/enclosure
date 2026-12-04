@@ -32,7 +32,7 @@ class UniversalModelService:
 
     def publish(self, input: PublishUniversalModel) -> UniversalContractModel:
         ordered = tuple(sorted(input.types, key=lambda item: (item.identity.namespace, item.identity.key)))
-        payload: JsonValue = json.loads(PublishUniversalModel(types=ordered).model_dump_json())
+        payload: JsonValue = PublishUniversalModel(types=ordered).model_dump_json()
         revision = self.digest(payload)
         try:
             model = UniversalContractModel(revision=revision, types=ordered)
@@ -73,7 +73,7 @@ class UniversalModelService:
                 elif maximum.kind != ArityLimitKind.FINITE or maximum.value != count:
                     raise DiagramsError(f"Invalid core arity for {name}.")
         except ValidationError as error:
-            raise DiagramsError(str(error)) from error
+            raise DiagramsError("The declared universal structure is invalid.") from error
         with transaction.atomic():
             return self.repository.publish(model)
 
@@ -88,7 +88,6 @@ class UniversalModelService:
     def bind(self, diagram_set_id: str, input: BindAuthoringModel) -> DiagramAuthoringContext:
         model = self.get_model(input.model_revision)
         with transaction.atomic():
-            self.lock_context(diagram_set_id)
             context = self.context(diagram_set_id, model, input.bindings)
             return self.repository.bind(diagram_set_id, input.expected_context_revision, context)
 
@@ -114,13 +113,13 @@ class UniversalModelService:
         if ids != owned:
             raise DiagramsError("Declaration bindings must belong to ClassDiagrams in this diagram set.")
         payload: JsonValue = {
-            "model": json.loads(model.model_dump_json()),
-            "bindings": [json.loads(binding.model_dump_json()) for binding in ordered],
+            "model": model.model_dump_json(),
+            "bindings": [binding.model_dump_json() for binding in ordered],
         }
         try:
             return DiagramAuthoringContext(revision=self.digest(payload), model=model, bindings=ordered)
         except ValidationError as error:
-            raise DiagramsError(str(error)) from error
+            raise DiagramsError("The declared universal structure is invalid.") from error
 
     def digest(self, payload: JsonValue) -> str:
         return hashlib.sha256(

@@ -1,9 +1,9 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from .....diagrams.contracts.structure.model import ModelIdentity
-from ...architecture_conformance.evidence.model import EstablishedFact, FilesystemEntry, StructuralCoordinate
-from ..assertions.model import ArchitectureAssertionReference
-from ..comparison.model import ArchitectureFindingDocument
+from .....diagrams.contracts import ModelIdentity
+from ....contracts.assertions import ArchitectureAssertionReference
+from ....contracts.comparison import ArchitectureFindingDocument
+from ....contracts.evidence import EstablishedFact, FilesystemEntry, StructuralCoordinate
 
 
 class ArchitectureFileBinding(BaseModel):

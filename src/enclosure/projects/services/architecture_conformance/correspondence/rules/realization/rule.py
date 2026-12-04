@@ -4,13 +4,9 @@ from hashlib import sha256
 
 from pydantic import JsonValue
 
-from .......diagrams.contracts.structure.model import TypeReference
-from ...model import (
-    CorrespondenceContext,
-    RuleRevision,
-    SourceRepresentation,
-)
-from ...requirements.model import (
+from .......diagrams.contracts import TypeReference
+from ......contracts.correspondence import CorrespondenceContext, RuleRevision, SourceRepresentation
+from ......contracts.realization import (
     AdmissibleRealizations,
     RealizationCandidate,
     RealizationProvenance,

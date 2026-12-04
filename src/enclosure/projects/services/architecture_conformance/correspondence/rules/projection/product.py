@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 from modwire.application import SourceTypeNode
 
-from ....evidence.model import EvidenceReference, SourceEvidence
-from ...model import CorrespondenceContext
+from ......contracts.correspondence import CorrespondenceContext
+from ......contracts.evidence import EvidenceReference, SourceEvidence
 from .generic import GenericTypeProjectionRule
 from .model import RuleNotApplicable, RuleProjectionResult
 from .resolver import TypeProjectionResolver

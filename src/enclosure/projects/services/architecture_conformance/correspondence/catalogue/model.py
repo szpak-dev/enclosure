@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from modwire.application import FactCapability
 
-from ..model import (
+from .....contracts.correspondence import (
     LanguageScope,
     MappingFidelity,
     ProfileApplicability,

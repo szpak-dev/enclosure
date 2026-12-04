@@ -2,10 +2,11 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
+from ...contracts.identity import DigestAlgorithm, StructuralDocumentVersion
+from ...contracts.manifest import ArchitectureContractManifest, ArchitectureManifestContent
 from ..architecture_contracts.service import ArchitectureContractsService
 from .compiler import ArchitectureContractCompiler
 from .identity import ArchitectureManifestIdentity
-from .model import ArchitectureContractManifest
 
 
 @injectable
@@ -17,17 +18,25 @@ class ArchitectureManifestService:
 
     def compile(self, project_id: str, publication_id: str) -> ArchitectureContractManifest:
         publication = self.contracts.get(project_id, publication_id)
-        manifest = ArchitectureContractManifest(
-            schema_version=5,
+        content = ArchitectureManifestContent(
+            schema_version=StructuralDocumentVersion.UNIVERSAL_V1,
             project_id=publication.project_id,
             publication_id=publication.id,
             publication_version=publication.version,
             publication_revision=publication.revision,
             units=self.compiler.compile(publication.units),
-            digest_algorithm="sha256",
-            digest="",
+            digest_algorithm=DigestAlgorithm.SHA256,
         )
-        return manifest.model_copy(update={"digest": self.identity.digest(manifest)})
+        return ArchitectureContractManifest(
+            schema_version=content.schema_version,
+            project_id=content.project_id,
+            publication_id=content.publication_id,
+            publication_version=content.publication_version,
+            publication_revision=content.publication_revision,
+            units=content.units,
+            digest_algorithm=content.digest_algorithm,
+            digest=self.identity.digest(content),
+        )
 
     def compile_current(self, project_id: str) -> ArchitectureContractManifest:
         return self.compile(project_id, self.contracts.current(project_id).id)

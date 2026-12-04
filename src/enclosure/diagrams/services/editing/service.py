@@ -5,7 +5,6 @@ from django.db.models import QuerySet
 from wireup import injectable
 
 from ...contracts.structure.model import StructuralDiagramKind
-
 from ...errors import DiagramsError
 from ...models import Diagram, DiagramOrdering
 from ..contracts.authoring.service import DiagramAuthoringService

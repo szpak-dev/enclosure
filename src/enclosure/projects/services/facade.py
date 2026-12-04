@@ -6,14 +6,14 @@ from pydantic import JsonValue
 from wireup import injectable
 
 from ..api import schemas
+from ..contracts.architecture import ArchitectureContractPublication
+from ..contracts.evidence import ArchitectureEvidencePage
+from ..contracts.health import HealthFindingKind, HealthFindingPage, ProjectHealthReport
+from ..contracts.manifest import ArchitectureContractManifest
+from ..contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
 from ..errors import ProjectsError
 from .adapters.scaffoldings import ScaffoldingsAdapter
 from .architecture_conformance.application import ArchitectureConformanceApplicationService
-from .architecture_contracts.model import (
-    ArchitectureContractPublication,
-    ArchitectureContractUnitInput,
-)
-from .architecture_manifests.model import ArchitectureContractManifest
 from .context.model import WorkspaceContext
 from .context.service import WorkspaceContextService
 from .contracts.model import (
@@ -43,17 +43,7 @@ from .registry.model import (
 )
 from .registry.service import RegistryService
 from .reports.adapters.architecture import ArchitectureAdapter
-from .reports.architecture.model import ArchitectureFindingPage
-from .reports.model import (
-    ArchitectureSource,
-    HealthFindingKind,
-    HealthFindingPage,
-    InsightContentPage,
-    InsightPage,
-    InsightReportSet,
-    InsightsReport,
-    ProjectHealthReport,
-)
+from .reports.model import ArchitectureSource, InsightContentPage, InsightPage, InsightReportSet, InsightsReport
 from .reports.service import ReportsService
 from .routing.model import GuidanceScope, GuidanceScopePage
 from .routing.service import WorkspaceRoutingService
@@ -149,7 +139,7 @@ class ProjectsService:
     ) -> ArchitectureContractPublication:
         return self.architecture_conformance.publish_project_architecture_contract(
             project_id,
-            tuple(ArchitectureContractUnitInput.model_validate_json(unit.model_dump_json()) for unit in input.units),
+            input.units,
         )
 
     def get_project_architecture_contract(
@@ -484,3 +474,17 @@ class ProjectsService:
         if len(normalized) > 255:
             raise ProjectsError("Project title must not exceed 255 characters.")
         return normalized
+
+    def read_architecture_health_receipts(
+        self, project_id: str, workspace_id: str, expected_revision: str, offset: int, limit: int
+    ) -> ArchitectureReceiptPage:
+        return self.architecture_conformance.read_architecture_health_receipts(
+            project_id, workspace_id, expected_revision, offset, limit
+        )
+
+    def read_architecture_health_evidence(
+        self, project_id: str, workspace_id: str, expected_revision: str, offset: int, limit: int
+    ) -> ArchitectureEvidencePage:
+        return self.architecture_conformance.read_architecture_health_evidence(
+            project_id, workspace_id, expected_revision, offset, limit
+        )

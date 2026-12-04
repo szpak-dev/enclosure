@@ -2,12 +2,20 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ...reports.model import ArchitectureCodeMapObservation
+from ....contracts.comparison import (
+    ArchitectureComparison,
+    ArchitectureComparisonConclusion,
+    ArchitectureComparisonContent,
+    ArchitectureFindingKind,
+    AssertionScopeSummary,
+    ExcludedCharacteristic,
+)
+from ....contracts.evidence import FilesystemObservation, ProjectionResult
+from ....contracts.identity import DigestAlgorithm, StructuralDocumentVersion
+from ....contracts.manifest import ArchitectureContractManifest
 from ..bindings.resolver import ArchitectureBindingResolver
-from ..model import ArchitectureContractManifest
 from .contract_coverage import ArchitectureContractCoverageEvaluator
 from .identity import ArchitectureComparisonIdentity
-from .model import ArchitectureComparison, ArchitectureComparisonConclusion, ArchitectureFindingKind
 from .observation_coverage import ArchitectureObservationCoverageEvaluator
 from .signatures import ArchitectureSignatureComparator
 
@@ -22,30 +30,27 @@ class ArchitectureContractComparator:
     identity: ArchitectureComparisonIdentity
 
     def compare(
-        self, manifest: ArchitectureContractManifest, observation: ArchitectureCodeMapObservation
+        self, manifest: ArchitectureContractManifest, filesystem: FilesystemObservation, projection: ProjectionResult
     ) -> ArchitectureComparison:
-        bindings = self.bindings.resolve(manifest, observation)
+        bindings = self.bindings.resolve(manifest, filesystem, projection)
+        evaluations = (
+            self.signatures.compare(manifest, bindings, projection),
+            self.observation_coverage.evaluate(manifest, bindings, projection),
+            self.contract_coverage.compare(manifest, filesystem, projection),
+        )
         findings = tuple(
             sorted(
-                (
-                    *bindings.findings,
-                    *self.signatures.compare(manifest, bindings),
-                    *self.observation_coverage.evaluate(manifest, bindings, observation),
-                    *self.contract_coverage.compare(manifest, observation),
-                ),
+                (*bindings.findings, *(finding for result in evaluations for finding in result.findings)),
                 key=lambda finding: finding.model_dump_json(),
             )
         )
-        unverified_count = sum(
-            finding.root.kind
-            in (
-                ArchitectureFindingKind.UNVERIFIED,
-                ArchitectureFindingKind.UNSUPPORTED_TYPE,
-                ArchitectureFindingKind.UNVERIFIED_INVENTORY,
-                ArchitectureFindingKind.UNSUPPORTED_PARAMETER,
+        receipts = tuple(
+            sorted(
+                (receipt for result in evaluations for receipt in result.receipts),
+                key=lambda receipt: receipt.model_dump_json(),
             )
-            for finding in findings
         )
+        unverified_count = sum(finding.root.kind == ArchitectureFindingKind.UNVERIFIED for finding in findings)
         failed_count = len(findings) - unverified_count
         conclusion = (
             ArchitectureComparisonConclusion.DOES_NOT_CONFORM
@@ -54,15 +59,29 @@ class ArchitectureContractComparator:
             if unverified_count
             else ArchitectureComparisonConclusion.CONFORMS
         )
-        comparison = ArchitectureComparison(
-            schema_version=5,
-            contract_digest=manifest.digest,
-            source_digest=observation.source_digest,
+        content = ArchitectureComparisonContent(
+            schema_version=StructuralDocumentVersion.UNIVERSAL_V1,
+            inputs=projection.inputs,
             conclusion=conclusion,
+            receipts=receipts,
             findings=findings,
-            digest_algorithm="sha256",
-            digest="",
+            scope=AssertionScopeSummary(
+                omitted_assertions=self.signatures.omitted(manifest),
+                excluded_characteristics=frozenset(ExcludedCharacteristic),
+            ),
+            digest_algorithm=DigestAlgorithm.SHA256,
             failed_count=failed_count,
             unverified_count=unverified_count,
         )
-        return comparison.model_copy(update={"digest": self.identity.digest(comparison)})
+        return ArchitectureComparison(
+            schema_version=content.schema_version,
+            inputs=content.inputs,
+            conclusion=content.conclusion,
+            receipts=content.receipts,
+            findings=content.findings,
+            scope=content.scope,
+            digest_algorithm=content.digest_algorithm,
+            failed_count=content.failed_count,
+            unverified_count=content.unverified_count,
+            digest=self.identity.digest(content),
+        )

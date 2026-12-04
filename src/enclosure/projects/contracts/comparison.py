@@ -3,16 +3,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from ...architecture_conformance.correspondence.model import UnverifiedReason
-from ...architecture_conformance.evidence.identity.model import ConformanceInputRevision
-from ...architecture_conformance.evidence.model import (
-    CorrespondenceProvenance,
-    EvidenceReference,
-    FactValue,
-    InventoryEvidence,
-    StructuralCoordinate,
-)
-from ..assertions.model import ArchitectureAssertionReference
+from .assertions import ArchitectureAssertionReference
+from .correspondence import UnverifiedReason
+from .evidence import CorrespondenceProvenance, EvidenceReference, FactValue, InventoryEvidence, StructuralCoordinate
+from .identity import ConformanceInputRevision, DigestAlgorithm, StructuralDocumentVersion
 
 
 class ArchitectureStructuralDifference(BaseModel):
@@ -150,9 +144,9 @@ class ArchitectureComparisonConclusion(StrEnum):
     UNVERIFIED = "unverified"
 
 
-class ArchitectureComparison(BaseModel):
+class ArchitectureComparisonContent(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    schema_version: int = Field(description="Version of the universal comparison document.")
+    schema_version: StructuralDocumentVersion = Field(description="Version of the universal comparison document.")
     inputs: ConformanceInputRevision = Field(description="Complete immutable input identity for this evaluation.")
     conclusion: ArchitectureComparisonConclusion = Field(
         description="Overall structural result; contradictions take precedence over unknowns."
@@ -166,7 +160,10 @@ class ArchitectureComparison(BaseModel):
     scope: AssertionScopeSummary = Field(
         description="Explicit omissions and characteristics excluded from the verdict."
     )
-    digest_algorithm: str = Field(description="Digest algorithm identifying the canonical document.")
-    digest: str = Field(description="Digest of the canonical comparison excluding this digest field.")
+    digest_algorithm: DigestAlgorithm = Field(description="Digest algorithm identifying the canonical document.")
     failed_count: int = Field(description="Number of findings establishing contradictions.")
     unverified_count: int = Field(description="Number of findings preventing verification.")
+
+
+class ArchitectureComparison(ArchitectureComparisonContent):
+    digest: str = Field(min_length=1, description="Digest of the canonical comparison content.")

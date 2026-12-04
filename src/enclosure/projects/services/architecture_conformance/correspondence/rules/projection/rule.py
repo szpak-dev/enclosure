@@ -1,17 +1,19 @@
 from abc import ABC, abstractmethod
 
 from modwire.application import (
-    SourceDeclaration,
-    SourceFile,
     SourceParameterKind,
-    SourceScopeKind,
     SourceTypeKind,
     SourceTypeNode,
 )
 
-from .......diagrams.contracts.structure.model import ModelIdentity, TypeReference
-from .......diagrams.contracts.structure.path import RelativeSourcePath
-from ....evidence.model import (
+from .......diagrams.contracts import ModelIdentity, RelativeSourcePath, TypeReference
+from ......contracts.correspondence import (
+    CorrespondenceContext,
+    SourceNameSelectorKind,
+    SourceTypeSelector,
+    UnverifiedReason,
+)
+from ......contracts.evidence import (
     CorrespondenceProvenance,
     EstablishedFact,
     EvidenceReference,
@@ -29,7 +31,6 @@ from ....evidence.model import (
     UniversalFact,
     UnresolvedFact,
 )
-from ...model import CorrespondenceContext, SourceNameSelectorKind, SourceTypeSelector, UnverifiedReason
 from .model import RuleProjected, RuleProjectionResult
 from .resolver import TypeProjectionResolver
 
@@ -137,36 +138,6 @@ class ProjectionRule(ABC):
             )
         )
 
-    def owners(self, declaration: SourceDeclaration, file: SourceFile) -> tuple[str, ...]:
-        names = [declaration.name]
-        scope = declaration.placement.lexical_scope
-        owners = {
-            item.declaration_id: (item.name, item.placement.lexical_scope)
-            for item in (
-                *file.declarations,
-                *file.canonical_callables(),
-                *file.values,
-                *(prop for owner in file.declarations for prop in owner.properties),
-            )
-        }
-        owners.update(
-            {
-                item.declaration_id: (item.declaration_id.qualified_name, item.placement.lexical_scope)
-                for item in (
-                    *file.namespaces,
-                    *file.callable_aliases,
-                    *(signature for owner in file.declarations for signature in owner.signatures),
-                )
-            }
-        )
-        while scope.kind != SourceScopeKind.FILE:
-            if scope.kind == SourceScopeKind.BLOCK:
-                scope = scope.container
-                continue
-            name, scope = owners[scope.declaration_id]
-            names.insert(0, name)
-        return tuple(names)
-
     def type_sites(
         self, evidence: SourceEvidence, context: CorrespondenceContext
     ) -> tuple[tuple[SourceTypeNode, EvidenceReference], ...]:
@@ -177,7 +148,7 @@ class ProjectionRule(ABC):
             for file in capture.code_map.code_map.extraction.files.values():
                 path = capture.scope.root.join(RelativeSourcePath(file.file_id))
                 for declaration in file.declarations:
-                    owners = self.owners(declaration, file)
+                    owners = capture.declaration_owners[declaration.declaration_id]
                     for prop in declaration.properties:
                         coordinate = StructuralCoordinate(
                             scope=ObservationScope(LanguageObservationScope(scope_key=context.scope.key)),

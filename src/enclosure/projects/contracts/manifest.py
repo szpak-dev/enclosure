@@ -1,10 +1,14 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from ....diagrams.contracts.structure.authoring import DiagramAuthoringContext
-from ....diagrams.contracts.structure.path import RelativeSourcePath
-from ....diagrams.contracts.structure.selection import OmittedDiagramFacet
-from ..architecture_conformance.correspondence.configuration import CorrespondenceConfiguration
-from ..architecture_conformance.evidence.model import (
+from ...diagrams.contracts import DiagramAuthoringContext, OmittedDiagramFacet, RelativeSourcePath
+from .architecture import (
+    ArchitectureClassPlacement,
+    ArchitectureContractCoverage,
+    ArchitectureContractExclusionContract,
+)
+from .assertions import ArchitectureAssertionDocument, ArchitectureAssertionKind, ArchitectureAssertionReference
+from .configuration import CorrespondenceConfiguration
+from .evidence import (
     DeclarationCoordinate,
     FactFacet,
     FilesystemScope,
@@ -14,12 +18,7 @@ from ..architecture_conformance.evidence.model import (
     ObservationScope,
     StructuralCoordinate,
 )
-from ..architecture_contracts.model import (
-    ArchitectureClassPlacement,
-    ArchitectureContractCoverage,
-    ArchitectureContractExclusionContract,
-)
-from .assertions.model import ArchitectureAssertionDocument, ArchitectureAssertionKind, ArchitectureAssertionReference
+from .identity import DigestAlgorithm, StructuralDocumentVersion
 
 
 class ArchitectureDiagramRevision(BaseModel):
@@ -103,10 +102,12 @@ class ArchitectureContractManifestUnit(BaseModel):
         return coordinates
 
 
-class ArchitectureContractManifest(BaseModel):
+class ArchitectureManifestContent(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    schema_version: int = Field(description="Version of the typed manifest or comparison serialization contract.")
+    schema_version: StructuralDocumentVersion = Field(
+        description="Version of the typed manifest or comparison serialization contract."
+    )
     project_id: str = Field(description="Project that owns the accepted architecture publication.")
     publication_id: str = Field(description="Immutable architecture publication from which the manifest was compiled.")
     publication_version: int = Field(description="Monotonically increasing architecture publication version.")
@@ -114,5 +115,10 @@ class ArchitectureContractManifest(BaseModel):
     units: tuple[ArchitectureContractManifestUnit, ...] = Field(
         description="Compiled contract units with exact placements and structural assertions."
     )
-    digest_algorithm: str = Field(description="Algorithm used to compute the canonical content digest.")
-    digest: str = Field(description="Digest of the canonical typed document, excluding the digest field itself.")
+    digest_algorithm: DigestAlgorithm = Field(description="Algorithm used to compute the canonical content digest.")
+
+
+class ArchitectureContractManifest(ArchitectureManifestContent):
+    digest: str = Field(
+        min_length=1, description="Digest of the canonical typed document, excluding the digest field itself."
+    )

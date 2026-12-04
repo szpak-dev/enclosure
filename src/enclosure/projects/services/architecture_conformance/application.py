@@ -2,17 +2,18 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
+from ...contracts.architecture import ArchitectureContractPublication, ArchitectureContractUnitInput
+from ...contracts.evidence import ArchitectureEvidencePage
+from ...contracts.health import ProjectHealthReport
+from ...contracts.manifest import ArchitectureContractManifest
+from ...contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
 from ...errors import ProjectsError
-from ..architecture_contracts.model import ArchitectureContractPublication, ArchitectureContractUnitInput
 from ..architecture_contracts.service import ArchitectureContractsService
-from ..architecture_manifests.model import ArchitectureContractManifest
 from ..architecture_manifests.service import ArchitectureManifestService
 from ..contracts.service import OperatingContractsService
 from ..health.service import ProjectHealthService
 from ..registry.service import RegistryService
-from ..reports.architecture.model import ArchitectureFindingPage
 from ..reports.architecture.service import ArchitectureHealthReportService
-from ..reports.model import ProjectHealthReport
 from ..workspaces.service import WorkspaceService
 
 
@@ -66,5 +67,19 @@ class ArchitectureConformanceApplicationService:
         self, project_id: str, workspace_id: str, expected_revision: str, offset: int, limit: int
     ) -> ArchitectureFindingPage:
         return self.architecture_health_reports.read_findings(
+            self.check_health(project_id, workspace_id), expected_revision, offset, limit
+        )
+
+    def read_architecture_health_receipts(
+        self, project_id: str, workspace_id: str, expected_revision: str, offset: int, limit: int
+    ) -> ArchitectureReceiptPage:
+        return self.architecture_health_reports.read_receipts(
+            self.check_health(project_id, workspace_id), expected_revision, offset, limit
+        )
+
+    def read_architecture_health_evidence(
+        self, project_id: str, workspace_id: str, expected_revision: str, offset: int, limit: int
+    ) -> ArchitectureEvidencePage:
+        return self.architecture_health_reports.read_evidence(
             self.check_health(project_id, workspace_id), expected_revision, offset, limit
         )

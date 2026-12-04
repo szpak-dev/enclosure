@@ -1,8 +1,8 @@
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...correspondence.model import ProfileRevision
+from .correspondence import ProfileRevision
 
 
 class ConformanceEngineRevision(StrEnum):
@@ -29,3 +29,11 @@ class ConformanceInputRevision(BaseModel):
     captures: tuple[SourceCaptureRevision, ...] = Field(description="Captures carried by ConformanceInputRevision.")
     engine_revision: str = Field(description="Engine revision carried by ConformanceInputRevision.")
     digest: str = Field(description="Digest carried by ConformanceInputRevision.")
+
+
+class StructuralDocumentVersion(IntEnum):
+    UNIVERSAL_V1 = 6
+
+
+class DigestAlgorithm(StrEnum):
+    SHA256 = "sha256"

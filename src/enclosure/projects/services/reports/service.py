@@ -7,6 +7,18 @@ from typing import ClassVar, cast
 from pydantic import JsonValue
 from wireup import injectable
 
+from ...contracts.health import (
+    FlowHealthFinding,
+    GuidanceHealthFinding,
+    HealthEvidenceKind,
+    HealthFindingDocument,
+    HealthFindingKind,
+    HealthFindingPage,
+    HealthOutcome,
+    HealthReport,
+    HealthReportSummary,
+    ShapeHealthFinding,
+)
 from ...errors import ProjectsError
 from .adapters.architecture import ArchitectureAdapter
 from .model import (
@@ -14,16 +26,8 @@ from .model import (
     ArchitectureSource,
     ClusterInput,
     FlowFindingInput,
-    FlowHealthFinding,
     GuidanceFindingInput,
-    GuidanceHealthFinding,
-    HealthFindingDocument,
-    HealthFindingKind,
-    HealthFindingPage,
-    HealthOutcome,
-    HealthReport,
     HealthReportSet,
-    HealthReportSummary,
     HotspotInput,
     InsightContentPage,
     InsightFinding,
@@ -33,7 +37,6 @@ from .model import (
     InsightReportSet,
     InsightsReport,
     ShapeFindingInput,
-    ShapeHealthFinding,
 )
 from .paging import InsightPagingService
 
@@ -198,7 +201,7 @@ class ReportsService:
         location = f"{symbol_kind} {symbol_name}" if symbol_name else symbol_kind
         target = f"{source_file}::{symbol_kind}:{symbol_name}" if symbol_name else source_file
         return ShapeHealthFinding(
-            kind="shape",
+            kind=HealthEvidenceKind.SHAPE,
             rule=rule,
             target=target,
             message=f"{location} reports {actual!r}; configured limit is {limit!r} in realm {realm!r}.",
@@ -220,7 +223,7 @@ class ReportsService:
             f"{path[violation_index - 1]} → {path[violation_index]}" if violation_index > 0 else path[violation_index]
         )
         return FlowHealthFinding(
-            kind="flow",
+            kind=HealthEvidenceKind.FLOW,
             rule=rule,
             target=target,
             message=finding["message"],
@@ -236,7 +239,7 @@ class ReportsService:
         target = finding["source_id"]
         rule = finding["rule"]
         return GuidanceHealthFinding(
-            kind="guidance",
+            kind=HealthEvidenceKind.GUIDANCE,
             rule=rule,
             target=target,
             message=finding["message"],

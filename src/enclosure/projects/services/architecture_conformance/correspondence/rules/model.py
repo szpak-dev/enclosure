@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
-from ..model import UnverifiedReason
+from .....contracts.correspondence import UnverifiedReason
 from .projection.rule import ProjectionRule
 from .realization.rule import RealizationRule
 

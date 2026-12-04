@@ -2,8 +2,9 @@ from dataclasses import dataclass
 
 from modwire.application import SourceTypeNode
 
-from .......diagrams.contracts.structure.path import RelativeSourcePath
-from ....evidence.model import (
+from .......diagrams.contracts import RelativeSourcePath
+from ......contracts.correspondence import CorrespondenceContext
+from ......contracts.evidence import (
     DeclarationCoordinate,
     EstablishedFact,
     EvidenceReference,
@@ -18,7 +19,6 @@ from ....evidence.model import (
     StructuralCoordinate,
     UniversalFact,
 )
-from ...model import CorrespondenceContext
 from .model import RuleNotApplicable, RuleProjected, RuleProjectionResult
 from .resolver import TypeProjectionResolver
 from .rule import ProjectionRule
@@ -39,7 +39,7 @@ class DeclarationProjectionRule(ProjectionRule):
                     coordinate = StructuralCoordinate(
                         scope=ObservationScope(LanguageObservationScope(scope_key=context.scope.key)),
                         path=path,
-                        owners=self.owners(declaration, file),
+                        owners=capture.declaration_owners[declaration.declaration_id],
                         member=MemberCoordinate(DeclarationCoordinate()),
                         facet=FactFacet.DECLARATION_NAME,
                     )

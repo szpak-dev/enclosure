@@ -2,9 +2,9 @@ from dataclasses import dataclass
 
 from modwire.application import SourceTypeNode
 
-from .......diagrams.contracts.structure.model import ModelIdentity
-from ....evidence.model import EvidenceReference, SourceEvidence
-from ...model import CorrespondenceContext, SourceTypeSelector, UnverifiedReason
+from .......diagrams.contracts import ModelIdentity
+from ......contracts.correspondence import CorrespondenceContext, SourceTypeSelector, UnverifiedReason
+from ......contracts.evidence import EvidenceReference, SourceEvidence
 from .model import RuleNotApplicable, RuleProjectionResult
 from .resolver import TypeProjectionResolver
 from .rule import ProjectionRule

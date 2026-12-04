@@ -4,15 +4,11 @@ from hashlib import sha256
 
 from wireup import injectable
 
-from .....diagrams.contracts.structure.model import TypeReference
-from .....diagrams.contracts.structure.requirements import ResultRequirementKind
-from ....errors import UnsupportedCorrespondenceProfile
-from ...architecture_manifests.assertions.model import ArchitectureAssertionKind
-from ..evidence.model import DeclarationCoordinate, FactFacet, MemberCoordinate
-from .catalogue.model import CorrespondenceRule
-from .catalogue.service import CorrespondenceCatalogue
-from .model import CorrespondenceContext, UnverifiedReason
-from .requirements.model import (
+from .....diagrams.contracts import ResultRequirementKind, TypeReference
+from ....contracts.assertions import ArchitectureAssertionKind
+from ....contracts.correspondence import CorrespondenceContext, UnverifiedReason
+from ....contracts.evidence import DeclarationCoordinate, FactFacet, MemberCoordinate
+from ....contracts.realization import (
     AdmissibleRealizations,
     RealizationKind,
     RealizationProvenance,
@@ -21,6 +17,9 @@ from .requirements.model import (
     UniversalRequirements,
     UnsupportedRealization,
 )
+from ....errors import UnsupportedCorrespondenceProfile
+from .catalogue.model import CorrespondenceRule
+from .catalogue.service import CorrespondenceCatalogue
 from .rules.model import DirectionalSupportKind
 from .rules.realization.resolver import TypeRealizationResolver
 

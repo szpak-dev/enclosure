@@ -14,12 +14,7 @@ from ..api.schemas import (
     UpdateDiagram,
     UpdateDiagramSet,
 )
-from ..models import Diagram, DiagramOrderField, DiagramOrdering, DiagramSet, SortDirection
-from .catalog import DiagramCatalogService, DiagramKindContentPage
-from .content import DiagramContentDocument, DiagramContentPage, DiagramContentService
-from .contracts.model import DiagramContractSnapshot
-from .contracts.service import DiagramContractService
-from ..contracts.structure.requirements import ClassStructureContract, TreeStructureContract
+from ..contracts.snapshot import DiagramContractSnapshot
 from ..contracts.structure.authoring import (
     BindAuthoringModel,
     DeclarationModelBinding,
@@ -27,7 +22,12 @@ from ..contracts.structure.authoring import (
     PublishUniversalModel,
 )
 from ..contracts.structure.model import UniversalContractModel
+from ..contracts.structure.requirements import ClassStructureContract, TreeStructureContract
+from ..models import Diagram, DiagramOrderField, DiagramOrdering, DiagramSet, SortDirection
+from .catalog import DiagramCatalogService, DiagramKindContentPage
+from .content import DiagramContentDocument, DiagramContentPage, DiagramContentService
 from .contracts.authoring.model_service import UniversalModelService
+from .contracts.service import DiagramContractService
 from .contracts.structure.service import DiagramStructureService
 from .diagram_sets.model import DiagramSetPage
 from .diagram_sets.service import DiagramSetService

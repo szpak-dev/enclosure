@@ -5,10 +5,10 @@ from hashlib import sha256
 from pydantic import JsonValue
 from wireup import injectable
 
+from ...contracts.snapshot import DiagramContractSnapshot
 from ...errors import DiagramsError
 from ..editing.service import DiagramEditingService
 from ..mermaiden.service import MermaidenService
-from .model import DiagramContractSnapshot
 
 
 @injectable

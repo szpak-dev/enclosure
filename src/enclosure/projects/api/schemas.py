@@ -3,7 +3,11 @@ from typing import Annotated, Literal
 from pydantic import Field, JsonValue
 
 from ...shared.schemas import StrictSchema
-from . import architecture
+from ..contracts.architecture import ArchitectureContractPublication, ArchitectureContractUnitInput
+from ..contracts.evidence import ArchitectureEvidencePage
+from ..contracts.health import HealthFindingPage, ProjectHealthReport
+from ..contracts.manifest import ArchitectureContractManifest
+from ..contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
 
 ProjectId = Annotated[str, Field(description="Project identifier.")]
 WorkspaceId = Annotated[str, Field(description="Workspace-binding identifier.")]
@@ -172,93 +176,11 @@ class UpdateProject(StrictSchema):
     scaffolding_id: str = Field(description="Identifier of the scaffolding used to generate project source code.")
 
 
-class ArchitectureContractDiagramInput(StrictSchema):
-    diagram_id: str = Field(description="Diagram identifier selected for the contract unit.", min_length=1)
-    expected_revision: int = Field(description="Exact diagram revision accepted for publication.", ge=1)
-    kind: Literal["treeView-beta", "classDiagram"] = Field(
-        description="Structural kind required for the selected diagram."
-    )
-
-
-class ArchitectureContractExclusionInput(StrictSchema):
-    path: str = Field(description="Normalized relative path excluded from contract coverage.", min_length=1)
-    reason: str = Field(description="Mandatory rationale for the explicit exclusion.", min_length=1)
-
-
-class ArchitectureContractUnitInput(StrictSchema):
-    key: str = Field(description="Stable contract-unit key within the publication.", min_length=1)
-    diagram_set_id: str = Field(description="Diagram set containing every member diagram.", min_length=1)
-    source_root: str = Field(description="Normalized project-relative source root governed by the unit.", min_length=1)
-    coverage: Literal["closed", "declared"] = Field(description="Coverage policy applied by later comparison.")
-    diagrams: list[ArchitectureContractDiagramInput] = Field(
-        description="Ordered exact diagram revisions with explicit structural kinds.",
-        min_length=1,
-    )
-    placements: list[architecture.ArchitectureClassPlacementInput] = Field(
-        description="Exact accepted class-to-file placements."
-    )
-    exclusions: list[ArchitectureContractExclusionInput] = Field(
-        default_factory=list,
-        description="Ordered normalized coverage exclusions with mandatory rationale.",
-    )
-
-
 class PublishArchitectureContract(StrictSchema):
-    units: list[ArchitectureContractUnitInput] = Field(
+    units: tuple[ArchitectureContractUnitInput, ...] = Field(
         description="Ordered contract units forming the immutable project architecture publication.",
         min_length=1,
     )
-
-
-class ArchitectureContractDiagram(StrictSchema):
-    diagram_id: str = Field(description="Source diagram identifier retained as provenance.")
-    diagram_revision: int = Field(description="Exact accepted source diagram revision.", ge=1)
-    kind: Literal["treeView-beta", "classDiagram"] = Field(
-        description="Structural kind of the accepted diagram snapshot."
-    )
-    snapshot_version: int = Field(description="Public Mermaiden snapshot contract version.", ge=1)
-    registry_fingerprint: str = Field(description="Public Mermaiden registry fingerprint.")
-    snapshot_digest: str = Field(description="SHA-256 digest of the canonical accepted snapshot.")
-    snapshot: dict[str, JsonValue] = Field(description="Immutable derived canonical snapshot evidence.")
-
-
-class ArchitectureContractExclusion(StrictSchema):
-    path: str = Field(description="Normalized relative excluded path.")
-    reason: str = Field(description="Accepted rationale for the exclusion.")
-
-
-class ArchitectureContractUnit(StrictSchema):
-    key: str = Field(description="Stable contract-unit key within the publication.")
-    diagram_set_id: str = Field(description="Source diagram-set identity retained as provenance.")
-    source_root: str = Field(description="Normalized project-relative governed source root.")
-    coverage: Literal["closed", "declared"] = Field(description="Accepted coverage policy.")
-    diagrams: list[ArchitectureContractDiagram] = Field(description="Immutable accepted diagram evidence.")
-    placements: list[architecture.ArchitectureClassPlacement] = Field(
-        description="Immutable explicit class-to-file placements."
-    )
-    exclusions: list[ArchitectureContractExclusion] = Field(description="Explicit accepted coverage exclusions.")
-
-
-class ArchitectureContractPublication(StrictSchema):
-    id: str = Field(description="Immutable architecture-contract publication identifier.")
-    project_id: ProjectId
-    version: int = Field(description="Project-local monotonically increasing publication version.", ge=1)
-    authority: str = Field(description="Stable project architecture-contract authority.")
-    revision: str = Field(description="SHA-256 revision of the complete canonical publication.")
-    units: list[ArchitectureContractUnit] = Field(description="Ordered immutable project contract units.")
-
-
-class ArchitectureManifestResponse(StrictSchema):
-    schema_version: int = Field(description="Architecture-manifest schema version.", ge=1)
-    project_id: ProjectId
-    publication_id: str = Field(description="Accepted architecture-contract publication identifier.")
-    publication_version: int = Field(description="Accepted project-local publication version.", ge=1)
-    publication_revision: str = Field(description="Revision of the accepted architecture-contract publication.")
-    units: tuple[architecture.ArchitectureContractManifestUnit, ...] = Field(
-        description="Typed structural contract units and assertions."
-    )
-    digest_algorithm: Literal["sha256"] = Field(description="Algorithm covering the canonical manifest.")
-    digest: str = Field(description="Digest of the canonical expected-code contract.")
 
 
 class CreateOperatingContract(StrictSchema):
@@ -464,75 +386,6 @@ class ArchitectureConfigurationContent(StrictSchema):
     next_offset: int = Field(description="Character offset for the next read.", ge=0)
 
 
-class HealthFinding(StrictSchema):
-    rule: str = Field(description="Rule that produced the finding.")
-    target: str = Field(description="Precise finding location used in report summaries.")
-    message: str = Field(description="Actionable explanation of the finding.")
-    next_action: str = Field(description="Deterministic remediation instruction.")
-
-
-class ShapeHealthFinding(HealthFinding):
-    kind: Literal["shape"] = Field(description="Shape-evidence discriminator.")
-    source_file: str = Field(description="Exact source file containing the violation.")
-    realm: str = Field(description="Configured shape realm that selected the source file.")
-    symbol_kind: str = Field(description="Kind of source symbol evaluated by the rule.")
-    symbol_name: str = Field(description="Exact symbol name, empty only for a file-level finding.")
-    actual: int | str | bool = Field(description="Observed rule value.")
-    limit: int | str | bool = Field(description="Configured rule value.")
-
-
-class FlowHealthFinding(HealthFinding):
-    kind: Literal["flow"] = Field(description="Dependency-flow evidence discriminator.")
-    violation_type: str = Field(description="Analyzer-defined flow violation type.")
-    path: tuple[str, ...] = Field(description="Ordered dependency path containing the violation.")
-    violation_index: int = Field(description="Index of the violating path destination or item.", ge=0)
-    source_module: str = Field(description="Configured source-module identity when applicable.")
-    target_module: str = Field(description="Configured target-module identity when applicable.")
-
-
-class GuidanceHealthFinding(HealthFinding):
-    kind: Literal["guidance"] = Field(description="Guidance-evidence discriminator.")
-    related_ids: tuple[str, ...] = Field(description="Stable guidance identifiers related to the finding.")
-    remediation: str = Field(description="Remediation category supplied by the owning guidance rule.")
-
-
-class HealthReportSummary(StrictSchema):
-    id: str = Field(description="Stable health-report identifier.")
-    title: str = Field(description="Human-readable health-report title.")
-    failure_count: int = Field(description="Number of gating failures.", ge=0)
-    advisory_count: int = Field(description="Number of advisory findings.", ge=0)
-
-
-class HealthReport(StrictSchema):
-    revision: str = Field(description="SHA-256 revision of the complete canonical health report.")
-    outcome: Literal["healthy", "advisory", "gating-failure"] = Field(description="Overall health outcome.")
-    healthy: bool = Field(description="Whether all gating architecture and guidance rules pass.")
-    comparison: architecture.ArchitectureComparison = Field(
-        description="Typed structural comparison for this completed health run."
-    )
-    reports: tuple[HealthReportSummary, ...] = Field(description="Compact architecture and guidance report summaries.")
-    failure_count: int = Field(description="Total gating failures.", ge=0)
-    advisory_count: int = Field(description="Total advisory findings.", ge=0)
-    failure_kind: Literal["failure"] = Field(description="Typed selector for gating findings.")
-    advisory_kind: Literal["advisory"] = Field(description="Typed selector for advisory findings.")
-    targets: tuple[str, ...] = Field(description="Distinct precise locations affected by findings.")
-    next_actions: tuple[str, ...] = Field(description="Distinct deterministic remediation instructions.")
-    failures: tuple[
-        Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding,
-            Field(discriminator="kind"),
-        ],
-        ...,
-    ] = Field(description="Typed gating findings.")
-    advisories: tuple[
-        Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding,
-            Field(discriminator="kind"),
-        ],
-        ...,
-    ] = Field(description="Typed advisory findings.")
-
-
 class ReadHealthFindings(StrictSchema):
     kind: Literal["failure", "advisory"] = Field(description="Finding collection to read.")
     expected_revision: str = Field(description="Health revision on which the read is based.")
@@ -546,23 +399,6 @@ class ReadArchitectureHealthFindings(StrictSchema):
     limit: int = Field(
         default=50, ge=1, le=200, description="Maximum structural findings returned in this bounded page."
     )
-
-
-class HealthFindingPage(StrictSchema):
-    revision: str = Field(description="SHA-256 revision of the complete canonical health report.")
-    kind: Literal["failure", "advisory"] = Field(description="Finding collection read by this page.")
-    offset: int = Field(description="Finding offset at which this page starts.", ge=0)
-    limit: int = Field(description="Maximum findings selected for this page.", ge=1)
-    total: int = Field(description="Total findings in the selected collection.", ge=0)
-    items: tuple[
-        Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding,
-            Field(discriminator="kind"),
-        ],
-        ...,
-    ] = Field(description="Typed health findings in this bounded page.")
-    has_more: bool = Field(description="Whether another health-finding page remains.")
-    next_offset: int = Field(description="Finding offset for the next read.", ge=0)
 
 
 class InsightSection(StrictSchema):
@@ -627,3 +463,15 @@ class InsightContentPage(StrictSchema):
     has_more: bool = Field(description="Whether another insight-content page remains.")
     next_section_offset: int = Field(description="Section offset for the next read.", ge=0)
     next_item_offset: int = Field(description="Item offset for the next read.", ge=0)
+
+
+__all__ = [
+    "ArchitectureContractPublication",
+    "ArchitectureContractUnitInput",
+    "ArchitectureContractManifest",
+    "ArchitectureFindingPage",
+    "ArchitectureReceiptPage",
+    "ArchitectureEvidencePage",
+    "HealthFindingPage",
+    "ProjectHealthReport",
+]

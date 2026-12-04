@@ -119,7 +119,7 @@ class UniversalContractCompiler:
                 for item in sorted(classes, key=lambda item: item.id)
             )
         except ValidationError as error:
-            raise DiagramsError(str(error)) from error
+            raise DiagramsError("The declared universal structure is invalid.") from error
         return ClassStructureContract(model=context.model, views=views)
 
     def type_reference(self, value: ClassType, model: UniversalContractModel) -> TypeReference:

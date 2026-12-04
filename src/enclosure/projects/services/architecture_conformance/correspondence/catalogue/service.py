@@ -7,10 +7,8 @@ from modwire.application import FactCapability, SourceTypeKind
 from pydantic import JsonValue
 from wireup import injectable
 
-from ......diagrams.contracts.structure.model import ModelIdentity, UniversalNamespace
-from ......diagrams.contracts.structure.vocabulary import ConstructorKind, PrimitiveKind
-from .....errors import UnsupportedCorrespondenceProfile
-from ..model import (
+from ......diagrams.contracts import ConstructorKind, ModelIdentity, PrimitiveKind, UniversalNamespace
+from .....contracts.correspondence import (
     ArraySourceRepresentation,
     CorrespondenceLanguage,
     CorrespondenceRuleFamily,
@@ -40,6 +38,7 @@ from ..model import (
     VersionConstraint,
     VersionIndependent,
 )
+from .....errors import UnsupportedCorrespondenceProfile
 from ..rules.model import (
     ProjectionSupport,
     RealizationSupport,

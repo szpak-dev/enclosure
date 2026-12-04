@@ -16,9 +16,9 @@ from wireup import injectable
 from yaml import YAMLError
 
 from .....diagnostics.services import CacheDiagnosticsContext
-from .....diagrams.contracts.structure.path import RelativeSourcePath
+from .....diagrams.contracts import RelativeSourcePath
+from ....contracts.correspondence import LanguageScope
 from ....errors import ProjectsError
-from ...architecture_conformance.correspondence.model import LanguageScope
 from ..model import (
     ArchitectureCodeMapObservation,
     ArchitectureReportObservation,

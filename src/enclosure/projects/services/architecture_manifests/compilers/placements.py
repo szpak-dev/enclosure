@@ -2,9 +2,9 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
+from ....contracts.architecture import ArchitectureClassPlacement, ArchitectureContractUnitContract
+from ....contracts.assertions import ClassAssertion, FileAssertion
 from ....errors import ProjectsError
-from ...architecture_contracts.model import ArchitectureClassPlacement, ArchitectureContractUnitContract
-from ..assertions.model import ClassAssertion, FileAssertion
 
 
 @injectable

@@ -2,19 +2,19 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ..adapters.diagrams import DiagramStructureAdapter
-from ..architecture_contracts.model import ArchitectureContractDiagramKind, ArchitectureContractUnitContract
-from .assertions.model import (
+from ...contracts.architecture import ArchitectureContractDiagramKind, ArchitectureContractUnitContract
+from ...contracts.assertions import (
     ArchitectureAssertionDocument,
     ArchitectureAssertionKind,
     ClassAssertion,
     CoverageAssertion,
     FileAssertion,
 )
+from ...contracts.manifest import ArchitectureContractManifestUnit, ArchitectureDiagramRevision
+from ..adapters.diagrams import DiagramStructureAdapter
 from .compilers.classes import ClassSignatureCompiler
 from .compilers.placements import ArchitectureClassPlacementCompiler
 from .compilers.tree import TreeStructureCompiler
-from .model import ArchitectureContractManifestUnit, ArchitectureDiagramRevision
 
 
 @injectable

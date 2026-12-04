@@ -3,9 +3,15 @@ from dataclasses import dataclass
 from modwire.application import CapabilityStatus, FactCapability, InventoryStatus, SourceTypeKind, SourceTypeNode
 from wireup import injectable
 
-from ......diagrams.contracts.structure.path import RelativeSourcePath
-from .....errors import ProjectsError, UnsupportedCorrespondenceProfile
-from ...evidence.model import (
+from ......diagrams.contracts import RelativeSourcePath
+from .....contracts.correspondence import (
+    CorrespondenceContext,
+    CorrespondenceRuleFamily,
+    RuleRevision,
+    SourceNameReference,
+    UnverifiedReason,
+)
+from .....contracts.evidence import (
     CorrespondenceProvenance,
     DeclarationCoordinate,
     EstablishedFact,
@@ -22,19 +28,10 @@ from ...evidence.model import (
     StructuralCoordinate,
     UnresolvedFact,
 )
+from .....errors import ProjectsError, UnsupportedCorrespondenceProfile
 from ..catalogue.service import CorrespondenceCatalogue
-from ..model import (
-    CorrespondenceContext,
-    ExactSourceNames,
-    RuleRevision,
-    SourceNameReference,
-    SourceNameSelector,
-    SourceTypeSelector,
-    UnverifiedReason,
-)
 from ..rules.model import DirectionalSupportKind
 from ..rules.projection.declaration import DeclarationProjectionRule
-from ..rules.projection.generic import GenericTypeProjectionRule
 from ..rules.projection.model import RuleProjected, RuleProjectionKind, RuleProjectionResult
 from ..rules.projection.resolver import TypeProjectionResolver
 from ..rules.projection.signature import SignatureProjectionRule
@@ -115,7 +112,20 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
             for item in captures[0].code_map.code_map.producer.capabilities
             if item.status == CapabilityStatus.SUPPORTED
         }
-        for rule in profile.rules:
+        rules = list(profile.rules)
+        if node.form.kind == SourceTypeKind.NAMED:
+            source = SourceNameReference(
+                scope_key=context.scope.key,
+                path=reference.coordinate.path,
+                owners=reference.coordinate.owners,
+                name=node.form.name,
+            )
+            rules.extend(
+                self.catalogue.nominal(binding, len(context.model.resolve(binding.universal_identity).parameters))
+                for binding in context.nominal_bindings
+                if binding.profile == context.profile and binding.source == source
+            )
+        for rule in rules:
             support = rule.projection.root
             if support.kind != DirectionalSupportKind.SUPPORTED:
                 continue
@@ -144,40 +154,6 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
                     )
                     for item in result.unresolved
                 )
-        if node.form.kind == SourceTypeKind.NAMED:
-            source = SourceNameReference(
-                scope_key=context.scope.key,
-                path=reference.coordinate.path,
-                owners=reference.coordinate.owners,
-                name=node.form.name,
-            )
-            for binding in context.nominal_bindings:
-                if binding.profile != context.profile or binding.source != source:
-                    continue
-                selector = SourceTypeSelector(
-                    kind=SourceTypeKind.NAMED,
-                    names=SourceNameSelector(ExactSourceNames(names=frozenset((node.form.name,)))),
-                )
-                result = (
-                    GenericTypeProjectionRule(selector, binding.universal_identity)
-                    .project_type(node, reference, evidence, context, self)
-                    .root
-                )
-                if result.kind == RuleProjectionKind.PROJECTED:
-                    established.extend(
-                        EstablishedFact(
-                            fact=item.fact,
-                            provenance=CorrespondenceProvenance(
-                                inputs=item.provenance.inputs,
-                                profiles=item.provenance.profiles,
-                                rules=item.provenance.rules,
-                                nominal_binding_ids=tuple(sorted({*item.provenance.nominal_binding_ids, binding.id})),
-                                source_evidence=item.provenance.source_evidence,
-                            ),
-                        )
-                        for item in result.established
-                    )
-                    unresolved.extend(result.unresolved)
         if unresolved:
             if established:
                 return self.unresolved(
@@ -221,7 +197,18 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
             inputs=provenance.inputs,
             profiles=provenance.profiles,
             rules=tuple(sorted({*provenance.rules, rule}, key=lambda item: item.model_dump_json())),
-            nominal_binding_ids=provenance.nominal_binding_ids,
+            nominal_binding_ids=tuple(
+                sorted(
+                    {
+                        *provenance.nominal_binding_ids,
+                        *(
+                            (rule.reference.root.binding_id,)
+                            if rule.reference.root.family == CorrespondenceRuleFamily.NOMINAL
+                            else ()
+                        ),
+                    }
+                )
+            ),
             source_evidence=provenance.source_evidence,
         )
 
@@ -358,7 +345,7 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
                     )
                 )
                 for declaration in file.declarations:
-                    owners = adapter.owners(declaration, file)
+                    owners = capture.declaration_owners[declaration.declaration_id]
                     for facet, complete in (
                         (FactFacet.PROPERTY_NAME, declaration.inventory.properties.status == InventoryStatus.COMPLETE),
                         (

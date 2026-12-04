@@ -1,11 +1,12 @@
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Literal, TypedDict
+from typing import TypedDict
 
 from modwire.application import QueryableCodeMap, SourceObservation
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
+from pydantic import BaseModel, ConfigDict, JsonValue
 
-from ..architecture_manifests.comparison.model import ArchitectureComparison
+from ...contracts.comparison import ArchitectureComparison
+from ...contracts.evidence import SourceEvidenceRecord
 
 
 class ArchitectureReportMetadata(TypedDict):
@@ -124,60 +125,20 @@ class ReportValue(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class HealthOutcome(StrEnum):
-    HEALTHY = "healthy"
-    ADVISORY = "advisory"
-    GATING_FAILURE = "gating-failure"
 
 
-class HealthFindingKind(StrEnum):
-    FAILURE = "failure"
-    ADVISORY = "advisory"
 
 
-class HealthFinding(ReportValue):
-    rule: str
-    target: str
-    message: str
-    next_action: str
 
 
-class ShapeHealthFinding(HealthFinding):
-    kind: Literal["shape"]
-    source_file: str
-    realm: str
-    symbol_kind: str
-    symbol_name: str
-    actual: int | str | bool
-    limit: int | str | bool
 
 
-class FlowHealthFinding(HealthFinding):
-    kind: Literal["flow"]
-    violation_type: str
-    path: tuple[str, ...]
-    violation_index: int
-    source_module: str
-    target_module: str
 
 
-class GuidanceHealthFinding(HealthFinding):
-    kind: Literal["guidance"]
-    related_ids: tuple[str, ...]
-    remediation: str
 
 
-class HealthFindingDocument(
-    RootModel[Annotated[ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding, Field(discriminator="kind")]]
-):
-    root: ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding = Field(discriminator="kind")
 
 
-class HealthReportSummary(ReportValue):
-    id: str
-    title: str
-    failure_count: int
-    advisory_count: int
 
 
 class HealthReportSet(ReportValue):
@@ -212,40 +173,17 @@ class ArchitectureReportObservation(ReportValue):
     source_digest: str
 
 
-class HealthReport(ReportValue):
-    revision: str
-    outcome: HealthOutcome
-    healthy: bool
-    reports: tuple[HealthReportSummary, ...]
-    failure_count: int
-    advisory_count: int
-    failure_kind: HealthFindingKind
-    advisory_kind: HealthFindingKind
-    targets: tuple[str, ...]
-    next_actions: tuple[str, ...]
-    failures: tuple[HealthFindingDocument, ...]
-    advisories: tuple[HealthFindingDocument, ...]
 
 
-class ProjectHealthReport(HealthReport):
-    comparison: ArchitectureComparison
 
 
 class ArchitectureHealthResult(ReportValue):
     healthy: bool
     reports: tuple[dict[str, JsonValue], ...]
     comparison: ArchitectureComparison
+    evidence: tuple[SourceEvidenceRecord, ...]
 
 
-class HealthFindingPage(ReportValue):
-    revision: str
-    kind: HealthFindingKind
-    offset: int
-    limit: int
-    total: int
-    items: tuple[HealthFindingDocument, ...]
-    has_more: bool
-    next_offset: int
 
 
 class InsightFindingKind(StrEnum):

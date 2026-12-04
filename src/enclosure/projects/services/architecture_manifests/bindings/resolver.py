@@ -2,8 +2,10 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ...architecture_conformance.correspondence.model import UnverifiedReason
-from ...architecture_conformance.evidence.model import (
+from ....contracts.assertions import ArchitectureAssertionKind
+from ....contracts.comparison import ArchitectureFindingDocument, AssertionStatus
+from ....contracts.correspondence import UnverifiedReason
+from ....contracts.evidence import (
     ContentDigestKind,
     FactValue,
     FilesystemEntryKind,
@@ -11,10 +13,8 @@ from ...architecture_conformance.evidence.model import (
     NameFact,
     ProjectionResult,
 )
-from ..assertions.model import ArchitectureAssertionKind
-from ..comparison.model import ArchitectureFindingDocument, AssertionStatus
+from ....contracts.manifest import ArchitectureContractManifest
 from ..comparison.types import ArchitectureTypeComparator
-from ..model import ArchitectureContractManifest
 from .model import ArchitectureBindingResolution, ArchitectureClassBinding, ArchitectureFileBinding
 
 

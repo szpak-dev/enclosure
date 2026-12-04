@@ -1,10 +1,8 @@
 from abc import ABC, abstractmethod
 
-from .......diagrams.contracts.structure.model import TypeReference
-from ...model import (
-    CorrespondenceContext,
-)
-from ...requirements.model import RealizationRequirementReference, RealizationResult
+from .......diagrams.contracts import TypeReference
+from ......contracts.correspondence import CorrespondenceContext
+from ......contracts.realization import RealizationRequirementReference, RealizationResult
 
 
 class TypeRealizationResolver(ABC):

@@ -4,8 +4,7 @@ from typing import Annotated, Literal
 from modwire.application import SourceTypeKind
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from .....diagrams.contracts.structure.model import ModelIdentity, UniversalContractModel
-from .....diagrams.contracts.structure.path import RelativeSourcePath
+from ...diagrams.contracts import ModelIdentity, RelativeSourcePath, UniversalContractModel
 
 
 class MappingFidelity(StrEnum):
