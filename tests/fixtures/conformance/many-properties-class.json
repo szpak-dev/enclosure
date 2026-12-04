@@ -1,0 +1,1430 @@
+{
+  "classes": [
+    {
+      "element_id": "example-service",
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleService"
+      }
+    }
+  ],
+  "commands": [
+    {
+      "operation": "add_class",
+      "arguments": {
+        "id": "example-service",
+        "label": "ExampleService",
+        "attributes": [
+          {
+            "name": "example_value_000",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_001",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_002",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_003",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_004",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_005",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_006",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_007",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_008",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_009",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_010",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_011",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_012",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_013",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_014",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_015",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_016",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_017",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_018",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_019",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_020",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_021",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_022",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_023",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_024",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_025",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_026",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_027",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_028",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_029",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_030",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_031",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_032",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_033",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_034",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_035",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_036",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_037",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_038",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_039",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_040",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_041",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_042",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_043",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_044",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_045",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_046",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_047",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_048",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_049",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_050",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_051",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_052",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_053",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_054",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_055",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_056",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_057",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_058",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_059",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_060",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_061",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_062",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_063",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_064",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_065",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_066",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_067",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_068",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_069",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_070",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_071",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_072",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_073",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_074",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_075",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_076",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_077",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_078",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_079",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_080",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_081",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_082",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_083",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_084",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_085",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_086",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_087",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_088",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_089",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_090",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_091",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_092",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_093",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_094",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_095",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_096",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_097",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_098",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_099",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_100",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_101",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_102",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_103",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_104",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_105",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_106",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_107",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_108",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_109",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_110",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_111",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_112",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_113",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_114",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_115",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_116",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_117",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_118",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_119",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_120",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_121",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_122",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_123",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_124",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_125",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_126",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_127",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_128",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_129",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_130",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_131",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_132",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_133",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_134",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_135",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_136",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_137",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_138",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_139",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_140",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_141",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_142",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_143",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_144",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_145",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_146",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_147",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_148",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_149",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_150",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_151",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_152",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_153",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_154",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_155",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_156",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_157",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_158",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_159",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_160",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_161",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_162",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_163",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_164",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_165",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_166",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_167",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_168",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_169",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_170",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_171",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_172",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_173",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_174",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_175",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_176",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_177",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_178",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_179",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_180",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_181",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_182",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_183",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_184",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_185",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_186",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_187",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_188",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_189",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_190",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_191",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_192",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_193",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_194",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_195",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_196",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_197",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_198",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_199",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          },
+          {
+            "name": "example_value_200",
+            "type": {
+              "name": "String",
+              "arguments": []
+            }
+          }
+        ],
+        "methods": []
+      }
+    }
+  ]
+}

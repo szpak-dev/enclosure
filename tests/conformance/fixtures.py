@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from errno import ENXIO
 from hashlib import sha256
-from http import HTTPStatus
+from http import HTTPMethod, HTTPStatus
 from pathlib import Path
 from shutil import copyfile
 from threading import Barrier
@@ -83,9 +83,34 @@ class Source(StrEnum):
     PARTIAL_PROPERTIES = "partial_properties"
     PARTIAL_PROPERTIES_KNOWN = "partial_properties_known"
     MISSING_RESULT_ANNOTATION = "missing_result_annotation"
+    NESTED_UNKNOWN = "nested_unknown"
+    NESTED_MISMATCH = "nested_mismatch"
+    NESTED_UNION = "nested_union"
+    WRONG_ARITY = "wrong_arity"
+    POSITION = "position"
+    POSITION_MISMATCH = "position_mismatch"
+    POSITION_FIRST_MISMATCH = "position_first_mismatch"
+    MIXED_OUTCOMES = "mixed_outcomes"
+    DESTRUCTURED = "destructured"
+    SET = "set"
+    MAP = "map"
+    MAP_REVERSED = "map_reversed"
+    PRODUCT = "product"
+    PRODUCT_REVERSED = "product_reversed"
+    REAL = "real"
+    BOOLEAN = "boolean"
+    BYTES = "bytes"
+    BOXED = "boxed"
+    SEQUENCE_SET = "sequence_set"
+    OWNER_DECOY = "owner_decoy"
+    AMBIGUOUS_PROPERTY = "ambiguous_property"
+    OVERLOADED = "overloaded"
+    MANY_PROPERTIES = "many_properties"
+    MANY_MISMATCHES = "many_mismatches"
 
 
 class Document(StrEnum):
+    TYPE_EXPECTATIONS = "type-expectations"
     MODEL = "model"
     LARGE_MODEL = "large-model"
     CLASS = "class"
@@ -93,11 +118,21 @@ class Document(StrEnum):
     SEQUENCE_CLASS = "sequence-class"
     VOID_CLASS = "void-class"
     TOKEN_CLASS = "token-class"
+    OTHER_TOKEN_CLASS = "other-token-class"
     TWO_PARAMETERS_CLASS = "two-parameters-class"
     PROPERTY_CLASS = "property-class"
     OPERATION_CLASS = "operation-class"
     INTEGER_CLASS = "integer-class"
     TWO_CLASSES = "two-classes"
+    POSITION_CLASS = "position-class"
+    SET_CLASS = "set-class"
+    MAP_CLASS = "map-class"
+    MAP_REAL_CLASS = "map-real-class"
+    PRODUCT_CLASS = "product-class"
+    REAL_CLASS = "real-class"
+    BOOLEAN_CLASS = "boolean-class"
+    BYTES_CLASS = "bytes-class"
+    MANY_PROPERTIES_CLASS = "many-properties-class"
 
 
 @dataclass(frozen=True)
@@ -455,13 +490,15 @@ class BlockedSource:
         pytest.fail("The health request did not reach the blocking source fixture.")
 
 
-def concurrent_posts(url: str, bodies: tuple[dict[str, JsonValue], ...]) -> tuple[HttpResponse, ...]:
+def concurrent_posts(
+    url: str, bodies: tuple[dict[str, JsonValue], ...], method: HTTPMethod = HTTPMethod.POST
+) -> tuple[HttpResponse, ...]:
     start = Barrier(len(bodies))
 
     def send(body: dict[str, JsonValue]) -> HttpResponse:
         start.wait(timeout=10)
         try:
-            return Client().post(url, data=body, content_type="application/json")
+            return Client().generic(method, url, data=json.dumps(body), content_type="application/json")
         finally:
             connections.close_all()
 

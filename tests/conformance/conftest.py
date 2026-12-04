@@ -41,6 +41,7 @@ def public_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
         "ALLOWED_HOSTS": "localhost,127.0.0.1",
         "PROJECT_HEALTH_CACHE_DIRECTORY": str(state / "health-cache"),
         "MODWIRE_CACHE_DIRECTORY": str(state / "modwire-cache"),
+        "PROJECT_HEALTH_TIMEOUT_SECONDS": "60",
     }
     migrated = subprocess.run(
         [sys.executable, "manage.py", "migrate", "--noinput"],
