@@ -1,4 +1,5 @@
 from pathlib import Path
+from shutil import copyfile
 
 import pytest
 from django.test import Client
@@ -54,23 +55,27 @@ class TestHealthArchitectureAttacks:
         accept_health_architecture(client, tmp_path, resolution, coverage="closed")
         if change == "missing_file":
             (tmp_path / "src/example/models.py").unlink()
-            kind, coordinate = "missing", "src/example/models.py"
+            kind, coordinate, owners = "unverified", "src/example/models.py", []
         elif change == "extra_file":
-            (tmp_path / "src/example/extra.py").write_text("VALUE = 1\n")
-            kind, coordinate = "unexpected", "src/example/extra.py"
+            copyfile(
+                Path(__file__).parents[4] / "fixtures/source/conformance/python/missing_class/service.py",
+                tmp_path / "src/example/extra.py",
+            )
+            kind, coordinate, owners = "unexpected", "src/example/extra.py", []
         else:
             source = tmp_path / "src/example/service.py"
-            source.write_text(source.read_text() + "\nclass ExtraService:\n    pass\n")
-            kind, coordinate = "unexpected", "src/example/service.py::ExtraService"
+            copyfile(Path(__file__).parents[4] / "fixtures/source/conformance/python/same_file/service.py", source)
+            kind, coordinate, owners = "unexpected", "src/example/service.py", ["ExampleRecord"]
         response = client.get(
             f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}/health-violations"
         )
         assert response.status_code == 200, response.json()
         report = response.json()
         assert report["healthy"] is False
-        assert report["comparison"]["conclusion"] == "does_not_conform"
+        assert report["comparison"]["conclusion"] == ("unverified" if change == "missing_file" else "does_not_conform")
         assert any(
-            item["kind"] == kind and item["coordinate"] == coordinate for item in report["comparison"]["findings"]
+            item["kind"] == kind and item["coordinate"]["path"] == coordinate and item["coordinate"]["owners"] == owners
+            for item in report["comparison"]["findings"]
         )
         conformance = next(item for item in report["reports"] if item["id"] == "architecture-conformance")
         assert (
@@ -226,10 +231,14 @@ class TestHealthArchitectureHappyPaths:
         report = response.json()
         finding = next(item for item in report["comparison"]["findings"] if item["kind"] == "mismatched")
         difference = finding["differences"][0]
-        assert difference["kind"] == "type"
-        assert difference["coordinate"].endswith("execute.parameters[0].type")
-        assert difference["expected"]["name"] == "str"
-        assert difference["observed"]["form"]["name"] == "int"
+        assert difference["coordinate"]["facet"] == "parameter_type"
+        assert difference["coordinate"]["member"] == {
+            "kind": "ParameterCoordinate",
+            "operation": "execute",
+            "position": 0,
+        }
+        assert difference["expected"]["reference"]["declaration"]["key"] == "String"
+        assert difference["observed"]["reference"]["declaration"]["key"] == "Integer"
         base = f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}"
         exact = client.get(
             base + "/architecture-health-findings",
@@ -253,7 +262,7 @@ class TestHealthArchitectureHappyPaths:
             assert rejected.status_code == 422, rejected.json()
 
     @pytest.mark.parametrize("coverage", ["declared", "closed"])
-    def test_aligned_project_is_healthy_with_a_complete_comparison(
+    def test_aligned_project_reports_closed_inventory_limitations_explicitly(
         self,
         client: Client,
         dependencies: dict[str, str],
@@ -270,16 +279,24 @@ class TestHealthArchitectureHappyPaths:
         (tmp_path / "src/example/empty").mkdir()
         generated = tmp_path / "src/example/generated"
         generated.mkdir()
-        (generated / "extra.py").write_text("class GeneratedService:\n    pass\n")
+        copyfile(
+            Path(__file__).parents[4] / "fixtures/source/conformance/python/missing_class/service.py",
+            generated / "extra.py",
+        )
         base = f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}"
         response = client.get(base + "/health-violations")
         assert response.status_code == 200, response.json()
         report = response.json()
-        assert report["healthy"] is True, report
-        assert report["outcome"] == "healthy"
-        assert report["comparison"]["conclusion"] == "conforms"
-        assert report["comparison"]["findings"] == []
-        assert all(item["failure_count"] == 0 for item in report["reports"])
+        assert report["comparison"]["failed_count"] == 0
+        if coverage == "declared":
+            assert report["healthy"] is True, report
+            assert report["comparison"]["conclusion"] == "conforms"
+            assert report["comparison"]["findings"] == []
+        else:
+            assert report["healthy"] is False, report
+            assert report["comparison"]["conclusion"] == "unverified"
+            assert report["comparison"]["findings"]
+            assert all(item["reason"] == "incomplete_inventory" for item in report["comparison"]["findings"])
         assert len(report["comparison"]["digest"]) == len(report["revision"]) == 64
         exact = client.get(
             base + "/architecture-health-findings",
@@ -294,8 +311,8 @@ class TestHealthArchitectureHappyPaths:
             "revision": report["revision"],
             "offset": 0,
             "limit": 10,
-            "total": 0,
-            "items": [],
+            "total": len(report["comparison"]["findings"]),
+            "items": report["comparison"]["findings"],
             "has_more": False,
-            "next_offset": 0,
+            "next_offset": len(report["comparison"]["findings"]),
         }

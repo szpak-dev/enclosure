@@ -24,6 +24,10 @@ that operation.
 | `GET` | `/api/diagram-sets/{diagram_set_id}` | `get_diagram_set` | Get a diagram set |
 | `PUT` | `/api/diagram-sets/{diagram_set_id}` | `update_diagram_set` | Replace diagram-set metadata |
 | `DELETE` | `/api/diagram-sets/{diagram_set_id}` | `delete_diagram_set` | Delete a diagram set |
+| `GET` | `/api/diagram-sets/{diagram_set_id}/authoring-model` | `get_authoring_context` | Get a diagram set's authoring context |
+| `POST` | `/api/diagram-sets/{diagram_set_id}/authoring-model` | `initialize_authoring_model` | Initialize a diagram set's authoring model |
+| `PUT` | `/api/diagram-sets/{diagram_set_id}/authoring-model` | `bind_authoring_model` | Replace a diagram set's authoring bindings |
+| `GET` | `/api/diagram-sets/{diagram_set_id}/authoring-model/content` | `read_authoring_context_content` | Read authoring context content |
 | `POST` | `/api/diagram-sets/{diagram_set_id}/diagram-batches` | `create_diagram_batch` | Create a diagram from a command batch |
 | `GET` | `/api/diagram-sets/{diagram_set_id}/diagrams` | `find_diagram_set_diagrams` | List diagrams in a diagram set |
 | `POST` | `/api/diagram-sets/{diagram_set_id}/diagrams` | `create_diagram` | Create a diagram |
@@ -84,7 +88,9 @@ that operation.
 | `PUT` | `/api/projects/{project_id}/workspaces/{workspace_id}` | `replace_workspace` | Replace a workspace binding |
 | `DELETE` | `/api/projects/{project_id}/workspaces/{workspace_id}` | `delete_workspace` | Delete a workspace binding |
 | `PUT` | `/api/projects/{project_id}/workspaces/{workspace_id}/agent-instructions` | `install_workspace_agent_instructions` | Install workspace agent instructions |
+| `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-evidence` | `read_architecture_health_evidence` | Read architecture health evidence |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-findings` | `read_architecture_health_findings` | Read architecture health findings |
+| `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-receipts` | `read_architecture_health_receipts` | Read architecture health receipts |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/health-findings` | `read_project_health_findings` | Read project health findings |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/health-violations` | `check_project_health` | Check project health |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/insights` | `read_project_insights` | Read project insights |
@@ -159,91 +165,125 @@ that operation.
 | --- | --- | --- | --- |
 | `GET` | `/api/security/audit-events` | `find_audit_events` | List security audit events |
 
+## Universal models
+
+| Method | Path | Operation ID | Summary |
+| --- | --- | --- | --- |
+| `POST` | `/api/diagrams/universal-models` | `publish_universal_model` | Publish a universal type model |
+| `GET` | `/api/diagrams/universal-models/{revision}` | `read_universal_model_content` | Read universal model content |
+
 ## Schemas
 
 The OpenAPI components define these named transport schemas:
 
+- `AnySourceName`
 - `ApplyDiagramCommand`
 - `ApplyDiagramCommandBatch`
 - `ApprovalRequest`
 - `ArchitectureAssertionDocument`
+- `ArchitectureAssertionReference`
 - `ArchitectureClassPlacement`
-- `ArchitectureClassPlacementInput`
 - `ArchitectureComparison`
 - `ArchitectureComparisonConclusion`
 - `ArchitectureConfigurationContent`
 - `ArchitectureConfigurationPage`
 - `ArchitectureContractCoverage`
-- `ArchitectureContractDiagram`
+- `ArchitectureContractDiagramContract`
 - `ArchitectureContractDiagramInput`
-- `ArchitectureContractExclusion`
 - `ArchitectureContractExclusionContract`
-- `ArchitectureContractExclusionInput`
+- `ArchitectureContractManifest`
 - `ArchitectureContractManifestUnit`
 - `ArchitectureContractPublication`
-- `ArchitectureContractUnit`
+- `ArchitectureContractUnitContract`
 - `ArchitectureContractUnitInput`
 - `ArchitectureDiagramRevision`
 - `ArchitectureDifferenceDocument`
-- `ArchitectureDuplicateFinding`
+- `ArchitectureEvidencePage`
 - `ArchitectureFindingDocument`
 - `ArchitectureFindingPage`
-- `ArchitectureInventoryUnverifiedFinding`
-- `ArchitectureManifestResponse`
 - `ArchitectureMismatchFinding`
 - `ArchitectureMissingFinding`
-- `ArchitectureMissingTypeFinding`
-- `ArchitectureParameterDifference`
-- `ArchitectureTypeDifference`
-- `ArchitectureTypeReference`
+- `ArchitectureReceiptPage`
+- `ArchitectureStructuralDifference`
 - `ArchitectureUnexpectedFinding`
-- `ArchitectureUnsupportedParameterFinding`
-- `ArchitectureUnsupportedTypeFinding`
 - `ArchitectureUnverifiedFinding`
+- `ArityLimit`
+- `AssertedType`
+- `AssertionReceipt`
+- `AssertionScopeSummary`
+- `AssertionStatus`
 - `AuditEvent`
 - `AuditEventPage`
-- `CapabilityCoverage`
-- `CapabilityStatus`
+- `AuthoringContentPage`
+- `BindAuthoringModel`
 - `Category`
 - `CategoryPage`
 - `CategoryReference`
 - `CategorySchemaRevision`
 - `ClassAssertion`
+- `ClassAssertionReference`
 - `ConfiguredOperatingContractBinding`
+- `ConformanceInputRevision`
 - `ContextBudget`
 - `ContextCoverage`
 - `ContextOmission`
 - `ContextReceipt`
+- `CorrespondenceConfiguration`
+- `CorrespondenceLanguage`
+- `CorrespondenceProvenance`
+- `CoverageAssertion`
+- `CoverageAssertionReference`
 - `CreateCategory`
 - `CreateDiagram`
 - `CreateDiagramBatch`
 - `CreateDiagramSet`
 - `CreateOperatingContract`
+- `DeclarationCoordinate`
+- `DeclarationFamily`
+- `DeclarationIdentity`
+- `DeclarationModelBinding`
 - `DeleteWorkspaceBinding`
 - `DetectedStack`
 - `Diagram`
+- `DiagramAuthoringContext`
 - `DiagramCommand`
 - `DiagramCommandBatchReceipt`
 - `DiagramCommandSchema`
 - `DiagramContent`
+- `DiagramFacet`
+- `DiagramFacetCoordinate`
 - `DiagramKind`
 - `DiagramKindContent`
 - `DiagramKindDescription`
+- `DiagramMemberReference`
+- `DiagramOperationReference`
 - `DiagramPage`
+- `DiagramParameterReference`
 - `DiagramPng`
+- `DiagramPropertyReference`
 - `DiagramSet`
 - `DiagramSetPage`
 - `DiagramSetSummary`
 - `DiagramSummary`
+- `DigestAlgorithm`
 - `DiscoverProject`
 - `DiscoveredProject`
 - `DownloadDiagramPng`
-- `FactCapability`
+- `EvidencePayloadSchema`
+- `EvidenceReference`
+- `ExactSourceNames`
+- `ExcludedCharacteristic`
+- `ExistenceFact`
+- `FactFacet`
+- `FactValue`
 - `FileAssertion`
+- `FileAssertionReference`
+- `FilesystemScope`
 - `FindAuditEvents`
 - `FindDiagramPage`
 - `FindPage`
 - `FindProjectByRoot`
+- `FiniteArity`
 - `FlowHealthFinding`
 - `GenerateProjectSource`
 - `GeneratedProjectSource`
@@ -254,37 +294,60 @@ The OpenAPI components define these named transport schemas:
 - `GuidanceRelationshipPage`
 - `GuidanceScope`
 - `GuidanceScopePage`
+- `HealthFindingDocument`
+- `HealthFindingKind`
 - `HealthFindingPage`
-- `HealthReport`
+- `HealthOutcome`
 - `HealthReportSummary`
+- `InitializeAuthoringModel`
 - `InsightContentPage`
 - `InsightFinding`
 - `InsightPage`
 - `InsightSection`
 - `InsightsReport`
-- `InventoryCoverage`
-- `InventoryLimitation`
-- `InventoryLimitationKind`
-- `InventoryScopeLocation`
-- `InventorySourceLocation`
-- `InventoryStatus`
+- `InventoryCompleteness`
+- `InventoryEvidence`
 - `JsonValue`
+- `KnownSourceVersion`
 - `Language`
+- `LanguageObservationScope`
+- `LanguageScope`
+- `MemberCoordinate`
 - `MethodAssertion`
+- `MethodAssertionReference`
+- `ModelIdentity`
+- `NameFact`
+- `NamedMemberCoordinate`
+- `NoResultValue`
+- `NominalCorrespondence`
+- `NominalRuleReference`
+- `ObservationIdentity`
+- `ObservationScope`
+- `OmittedDiagramFacet`
 - `OperatingContract`
 - `OperatingContractReference`
+- `OperatingContractReferenceKind`
 - `OperatingContractRevision`
+- `OperationContract`
 - `ParameterContract`
+- `ParameterCoordinate`
+- `ParametersFact`
+- `ProfileRevision`
 - `Project`
 - `ProjectArchitectureConfiguration`
 - `ProjectArchitectureConfigurationReference`
+- `ProjectHealthReport`
 - `ProjectPage`
 - `ProjectReference`
 - `PropertyAssertion`
+- `PropertyAssertionReference`
 - `PublishArchitectureContract`
 - `PublishOperatingContractRevision`
+- `PublishUniversalModel`
 - `ReadArchitectureConfigurationContent`
 - `ReadArchitectureHealthFindings`
+- `ReadAuthoringContent`
+- `ReadAuthoringContextContent`
 - `ReadDiagramContent`
 - `ReadDiagramKindContent`
 - `ReadHealthFindings`
@@ -306,6 +369,7 @@ The OpenAPI components define these named transport schemas:
 - `RecordResourceContent`
 - `RecordSummary`
 - `RegisterProject`
+- `RelativeSourcePath`
 - `RenderScaffolding`
 - `RenderedFileContent`
 - `RenderedFileManifest`
@@ -316,6 +380,12 @@ The OpenAPI components define these named transport schemas:
 - `Resource`
 - `ResourceManifest`
 - `ResourceManifestPage`
+- `ResultFact`
+- `ResultNotAsserted`
+- `ResultRequirement`
+- `ResultValue`
+- `RuleReference`
+- `RuleRevision`
 - `Scaffolding`
 - `ScaffoldingInput`
 - `ScaffoldingPage`
@@ -329,39 +399,42 @@ The OpenAPI components define these named transport schemas:
 - `SearchRecords`
 - `SearchScaffoldings`
 - `ShapeHealthFinding`
-- `SourceAnonymousParameterBinding`
-- `SourceAuthoredParameterDefault`
-- `SourceCallableTypeForm`
-- `SourceCallableTypeParameterMode`
-- `SourceCompositeTypeForm`
-- `SourceNamedParameterBinding`
-- `SourceNamedTypeForm`
-- `SourceNoParameterDefault`
-- `SourceObservedTypeSyntax`
-- `SourceParameter`
-- `SourceParameterMetadata`
-- `SourcePatternParameterBinding`
-- `SourceTypeLimitation`
-- `SourceTypeLimitationKind`
-- `SourceTypeNode`
-- `SourceTypeObservation`
-- `SourceTypeStateForm`
-- `SourceUnavailableTypeSyntax`
-- `SourceUnsupportedParameter`
-- `SourceUnsupportedParameterMetadata`
-- `SourceWholePayloadSlotLocation`
-- `SourceWildcardBoundKind`
-- `SourceWildcardTypeForm`
+- `SourceCaptureRevision`
+- `SourceEvidenceRecord`
+- `SourceNameReference`
+- `SourceNameSelector`
+- `SourceScanPolicy`
+- `SourceTypeKind`
+- `SourceTypeSelector`
+- `SourceVersion`
+- `StructuralCoordinate`
+- `StructuralDiagramKind`
+- `StructuralDocumentVersion`
+- `StructuralRuleReference`
 - `Tag`
 - `TagPage`
 - `TemplateManifest`
 - `TemplateManifestPage`
+- `TypeArity`
+- `TypeDeclaration`
+- `TypeDeclarationKind`
+- `TypeFact`
+- `TypeNotAsserted`
+- `TypeReference`
+- `TypeRequirement`
+- `TypeRuleReference`
+- `UnboundedArity`
 - `UnconfiguredOperatingContractBinding`
+- `UniversalContractModel`
+- `UnknownSourceVersion`
+- `UnnamedSourceForm`
+- `UnverifiedReason`
 - `UpdateCategory`
 - `UpdateCategoryContentSchema`
 - `UpdateDiagram`
 - `UpdateDiagramSet`
 - `UpdateProject`
+- `VocabularyRevision`
 - `WorkspaceAuthority`
 - `WorkspaceBinding`
 - `WorkspaceContext`

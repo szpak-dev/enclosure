@@ -9,7 +9,7 @@ from shortuuid import ShortUUID
 from wireup import injectable
 
 from ...core.models import DjangoRepository
-from ..errors import DiagramsError
+from ..errors import DiagramRevisionConflict
 from ..models import Diagram, DiagramOrderField, DiagramOrdering, DiagramSet, SortDirection
 
 
@@ -106,10 +106,7 @@ class DiagramsRepository(DjangoRepository[Diagram]):
     def rename_diagram(self, id: str, expected_revision: int, title: str) -> Diagram:
         diagram = self.model.objects.select_for_update().get(pk=id)
         if diagram.revision != expected_revision:
-            raise DiagramsError(
-                f"Diagram {id!r} revision conflict: expected {expected_revision}, "
-                f"current revision is {diagram.revision}."
-            )
+            raise DiagramRevisionConflict(id, expected_revision, diagram.revision)
         diagram.title = title
         diagram.revision += 1
         diagram.save()
@@ -125,10 +122,7 @@ class DiagramsRepository(DjangoRepository[Diagram]):
     ) -> Diagram:
         diagram = self.model.objects.select_for_update().get(pk=id)
         if diagram.revision != expected_revision:
-            raise DiagramsError(
-                f"Diagram {id!r} revision conflict: expected {expected_revision}, "
-                f"current revision is {diagram.revision}."
-            )
+            raise DiagramRevisionConflict(id, expected_revision, diagram.revision)
         diagram.snapshot = snapshot
         diagram.source = source
         diagram.revision += 1

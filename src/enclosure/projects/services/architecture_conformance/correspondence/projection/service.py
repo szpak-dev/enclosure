@@ -12,6 +12,7 @@ from .interface import SourceProjector
 @dataclass(frozen=True)
 class ArchitectureProjectionService:
     projector: SourceProjector
+
     def project(self, unit: ArchitectureContractManifestUnit, evidence: SourceEvidence) -> ProjectionResult:
         results: list[ProjectionResult] = []
         for scope in unit.correspondence.scopes:

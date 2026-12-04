@@ -2,7 +2,6 @@ from .architecture import (
     ArchitectureContractFixture,
     accept_health_architecture,
     architecture_project_source,
-    create_architecture_contract_fixture,
 )
 from .configuration import (
     BOUNDARIES_YAML,
@@ -27,7 +26,6 @@ __all__ = [
     "UNHEALTHY_SHAPE_YAML",
     "accept_health_architecture",
     "architecture_project_source",
-    "create_architecture_contract_fixture",
     "discover",
     "distinguish_project_source",
     "python_project",

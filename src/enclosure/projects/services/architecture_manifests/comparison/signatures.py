@@ -84,9 +84,7 @@ class ArchitectureSignatureComparator:
                     requirements.append(
                         (
                             coordinate.at(FactFacet.RESULT, coordinate.member),
-                            FactValue(
-                                ResultFact(has_value=operation.result.root.kind == ResultRequirementKind.VALUE)
-                            ),
+                            FactValue(ResultFact(has_value=operation.result.root.kind == ResultRequirementKind.VALUE)),
                         )
                     )
                 if operation.result.root.kind == ResultRequirementKind.VALUE:

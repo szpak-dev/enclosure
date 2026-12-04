@@ -17,6 +17,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from enclosure.core.asgi import ApplicationFactory
 from enclosure.mcp.application import McpApplication
 
+from .architecture_fixture import accept_architecture
+
 pytestmark = pytest.mark.django_db
 
 EXAMPLE_BOUNDARIES_YAML = """boundaries:
@@ -732,7 +734,7 @@ class PublicMcpClient:
                 {"summary": "Example project guidance."},
                 shape_yaml,
             )
-            await self._accept_example_architecture(http_client, root, project_id)
+            await accept_architecture(http_client, root, project_id)
             rest_response = await http_client.get(
                 f"/api/projects/{project_id}/workspaces/{workspace_id}/health-violations"
             )
@@ -768,7 +770,7 @@ class PublicMcpClient:
                 {"summary": "Example project guidance."},
                 EXAMPLE_HEALTHY_SHAPE_YAML,
             )
-            await self._accept_example_architecture(http_client, root, project_id)
+            await accept_architecture(http_client, root, project_id)
             category = await http_client.post(
                 "/api/records/categories",
                 json={"title": "Example optional guidance category", "content_schema": {"type": "object"}},
@@ -824,7 +826,7 @@ class PublicMcpClient:
                 {"summary": "Example project guidance."},
                 shape_yaml,
             )
-            await self._accept_example_architecture(http_client, root, project_id)
+            await accept_architecture(http_client, root, project_id)
             return await session.call_tool(
                 "check_project_health",
                 {"project_id": project_id, "workspace_id": workspace_id},
@@ -842,7 +844,7 @@ class PublicMcpClient:
                 {"guidance": ["x" * 9000]},
                 EXAMPLE_HEALTHY_SHAPE_YAML,
             )
-            await self._accept_example_architecture(http_client, root, project_id)
+            await accept_architecture(http_client, root, project_id)
             rest_response = await http_client.get(
                 f"/api/projects/{project_id}/workspaces/{workspace_id}/health-violations"
             )
@@ -991,124 +993,6 @@ class PublicMcpClient:
                 json={"root": str(relocated)},
             )
             return bound, stale, replaced, resolved, rest_resolution
-
-    async def _accept_example_architecture(
-        self,
-        http_client: httpx2.AsyncClient,
-        root: Path,
-        project_id: str,
-    ) -> None:
-        source = root / "src" / "example" / "service.py"
-        source.parent.mkdir(parents=True)
-        source.write_text(
-            (Path(__file__).parents[2] / "fixtures/source/example_service.py").read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-        (source.parent / "models.py").write_text(
-            (Path(__file__).parents[2] / "fixtures/source/example_record_model.py").read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-        diagram_set = await http_client.post(
-            "/api/diagram-sets",
-            json={"title": "Example architecture", "description": "Accepted example health contract."},
-        )
-        diagram_set.raise_for_status()
-        diagram_set_id = diagram_set.json()["id"]
-
-        async def create_diagram(title: str, kind: str, commands: list[dict[str, object]]) -> dict[str, object]:
-            created = await http_client.post(
-                f"/api/diagram-sets/{diagram_set_id}/diagram-batches",
-                json={"title": title, "kind": kind, "commands": commands},
-            )
-            created.raise_for_status()
-            diagram = await http_client.get(f"/api/diagrams/{created.json()['diagram_id']}")
-            diagram.raise_for_status()
-            return cast(dict[str, object], diagram.json())
-
-        tree = await create_diagram(
-            "Example structure",
-            "treeView-beta",
-            [
-                {"operation": "add_file", "arguments": {"id": "service", "label": "service.py"}},
-                {"operation": "add_file", "arguments": {"id": "models", "label": "models.py"}},
-            ],
-        )
-        uml = await create_diagram(
-            "Example service",
-            "classDiagram",
-            [
-                {
-                    "operation": "add_class",
-                    "arguments": {
-                        "id": "service",
-                        "label": "ExampleService",
-                        "attributes": [
-                            {"name": "value", "type": {"name": "str"}, "visibility": "public", "static": False}
-                        ],
-                        "methods": [
-                            {
-                                "name": "execute",
-                                "parameters": [{"name": "request", "type": {"name": "str"}}],
-                                "return_type": {"name": "str"},
-                                "visibility": "public",
-                                "modifier": "instance",
-                            }
-                        ],
-                    },
-                },
-            ],
-        )
-        diagrams = [
-            {"diagram_id": tree["id"], "expected_revision": tree["revision"], "kind": "treeView-beta"},
-            {"diagram_id": uml["id"], "expected_revision": uml["revision"], "kind": "classDiagram"},
-        ]
-        publication = await http_client.post(
-            f"/api/projects/{project_id}/architecture-contract-publications",
-            json={
-                "units": [
-                    {
-                        "key": "application",
-                        "diagram_set_id": diagram_set_id,
-                        "source_root": "src/example",
-                        "coverage": "declared",
-                        "diagrams": diagrams,
-                        "placements": [
-                            {
-                                "class_diagram_id": uml["id"],
-                                "class_element_id": "service",
-                                "tree_diagram_id": tree["id"],
-                                "file_element_id": "service",
-                            }
-                        ],
-                        "exclusions": [],
-                    }
-                ]
-            },
-        )
-        publication.raise_for_status()
-        binding = await http_client.get(f"/api/projects/{project_id}/operating-contract-binding")
-        binding.raise_for_status()
-        binding_value = binding.json()
-        record_ids = [
-            reference["id"]
-            for reference in binding_value["effective_revision"]["references"]
-            if reference["kind"] == "guidance"
-        ]
-        accepted = await http_client.post(
-            f"/api/projects/operating-contracts/{binding_value['contract']['id']}/revisions",
-            json={
-                "record_ids": record_ids,
-                "references": [
-                    {
-                        "kind": "architecture",
-                        "id": publication.json()["id"],
-                        "authority": publication.json()["authority"],
-                        "revision": publication.json()["revision"],
-                    }
-                ],
-            },
-        )
-        accepted.raise_for_status()
 
     async def _register_example_project(
         self,
@@ -1272,7 +1156,7 @@ def test_initializes_with_the_stable_server_contract() -> None:
     assert initialization.capabilities.prompts is None
     assert initialization.capabilities.resources is None
     assert "enclosure-mcp.get_workspace_context(root, task)" in initialization.instructions
-    assert "enclosure-mcp.check_project_health" in initialization.instructions
+    assert "stop if unavailable or incomplete" in initialization.instructions
     assert "\n" not in initialization.instructions
     assert len(initialization.instructions.encode("utf-8")) <= 512
 

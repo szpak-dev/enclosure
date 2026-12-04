@@ -125,22 +125,6 @@ class ReportValue(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 class HealthReportSet(ReportValue):
     healthy: bool
     reports: tuple[dict[str, JsonValue], ...]
@@ -173,17 +157,11 @@ class ArchitectureReportObservation(ReportValue):
     source_digest: str
 
 
-
-
-
-
 class ArchitectureHealthResult(ReportValue):
     healthy: bool
     reports: tuple[dict[str, JsonValue], ...]
     comparison: ArchitectureComparison
     evidence: tuple[SourceEvidenceRecord, ...]
-
-
 
 
 class InsightFindingKind(StrEnum):

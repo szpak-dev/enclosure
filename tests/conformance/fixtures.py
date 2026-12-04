@@ -1,0 +1,469 @@
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from enum import StrEnum
+from errno import ENXIO
+from hashlib import sha256
+from http import HTTPStatus
+from pathlib import Path
+from shutil import copyfile
+from threading import Barrier
+from time import monotonic, sleep
+
+import httpx2
+import pytest
+from django.db import connections
+from django.http import HttpResponse
+from django.test import Client
+from pydantic import JsonValue
+
+
+class Language(StrEnum):
+    PYTHON = "python"
+    TYPESCRIPT = "typescript"
+    PHP = "php"
+    JAVA = "java"
+    RUBY = "ruby"
+
+
+class Conclusion(StrEnum):
+    CONFORMS = "conforms"
+    DOES_NOT_CONFORM = "does_not_conform"
+    UNVERIFIED = "unverified"
+
+
+class Finding(StrEnum):
+    MISSING = "missing"
+    MISMATCHED = "mismatched"
+    UNEXPECTED = "unexpected"
+    UNVERIFIED = "unverified"
+
+
+class Facet(StrEnum):
+    FILE = "file"
+    DECLARATION = "declaration_name"
+    PROPERTY = "property_name"
+    PROPERTY_TYPE = "property_type"
+    OPERATION = "operation_name"
+    PARAMETERS = "parameters"
+    PARAMETER_TYPE = "parameter_type"
+    RESULT = "result"
+    RESULT_TYPE = "result_type"
+
+
+class Source(StrEnum):
+    BASELINE = "baseline"
+    PROPERTY_INTEGER = "property_integer"
+    PARAMETER_INTEGER = "parameter_integer"
+    RESULT_INTEGER = "result_integer"
+    MISSING_CLASS = "missing_class"
+    MISSING_PROPERTY = "missing_property"
+    MISSING_METHOD = "missing_method"
+    RENAMED_PARAMETER = "renamed_parameter"
+    EXTRA_PARAMETER = "extra_parameter"
+    NO_PARAMETERS = "no_parameters"
+    ABSENT_ANNOTATION = "absent_annotation"
+    UNION = "union"
+    CALLABLE = "callable"
+    LITERAL = "literal"
+    NESTED = "nested"
+    NESTED_OWNER = "nested_owner"
+    SEQUENCE = "sequence"
+    VOID = "void"
+    TOKEN = "token"
+    TWO_PARAMETERS = "two_parameters"
+    REORDERED_PARAMETERS = "reordered_parameters"
+    SAME_FILE = "same_file"
+    AMBIGUOUS_CLASS = "ambiguous_class"
+    AMBIGUOUS_METHOD = "ambiguous_method"
+    EMPTY = "empty"
+    MALFORMED = "malformed"
+    SEMANTICS = "semantics"
+    PARTIAL_PROPERTIES = "partial_properties"
+    PARTIAL_PROPERTIES_KNOWN = "partial_properties_known"
+    MISSING_RESULT_ANNOTATION = "missing_result_annotation"
+
+
+class Document(StrEnum):
+    MODEL = "model"
+    LARGE_MODEL = "large-model"
+    CLASS = "class"
+    NESTED_CLASS = "nested-class"
+    SEQUENCE_CLASS = "sequence-class"
+    VOID_CLASS = "void-class"
+    TOKEN_CLASS = "token-class"
+    TWO_PARAMETERS_CLASS = "two-parameters-class"
+    PROPERTY_CLASS = "property-class"
+    OPERATION_CLASS = "operation-class"
+    INTEGER_CLASS = "integer-class"
+    TWO_CLASSES = "two-classes"
+
+
+@dataclass(frozen=True)
+class Documents:
+    directory: Path = Path(__file__).parents[1] / "fixtures" / "conformance"
+
+    def read(self, document: Document) -> dict[str, JsonValue]:
+        return json.loads((self.directory / f"{document}.json").read_text(encoding="utf-8"))
+
+    def attack(self, category: str, name: str) -> dict[str, JsonValue]:
+        return json.loads((self.directory / "attacks" / category / f"{name}.json").read_text(encoding="utf-8"))
+
+    def profile(self, language: Language) -> dict[str, JsonValue]:
+        profiles = json.loads((self.directory / "profiles.json").read_text(encoding="utf-8"))
+        return next(item for item in profiles if item["profile_id"] == language)
+
+    def source(self, language: Language, variant: Source) -> Path:
+        return next((self.directory.parent / "source" / "conformance" / language / variant).iterdir())
+
+    def install(self, root: Path, language: Language, variant: Source) -> Path:
+        source = self.source(language, variant)
+        destination = root / "src" / "example" / source.name.removesuffix(".fixture")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        copyfile(source, destination)
+        return destination
+
+
+@dataclass(frozen=True)
+class Api:
+    client: Client
+
+    def post(
+        self, url: str, body: dict[str, JsonValue], status: HTTPStatus = HTTPStatus.CREATED
+    ) -> dict[str, JsonValue]:
+        response = self.client.post(url, data=body, content_type="application/json")
+        assert response.status_code == status, response.content.decode()
+        return response.json()
+
+    def put(self, url: str, body: dict[str, JsonValue], status: HTTPStatus = HTTPStatus.OK) -> dict[str, JsonValue]:
+        response = self.client.put(url, data=body, content_type="application/json")
+        assert response.status_code == status, response.content.decode()
+        return response.json()
+
+    def get(self, url: str, status: HTTPStatus = HTTPStatus.OK) -> dict[str, JsonValue]:
+        response = self.client.get(url)
+        assert response.status_code == status, response.content.decode()
+        return response.json()
+
+
+@dataclass(frozen=True)
+class RemoteApi:
+    client: httpx2.Client
+
+    def post(
+        self, url: str, body: dict[str, JsonValue], status: HTTPStatus = HTTPStatus.CREATED
+    ) -> dict[str, JsonValue]:
+        response = self.client.post(url, json=body)
+        assert response.status_code == status, response.text
+        return response.json()
+
+    def put(self, url: str, body: dict[str, JsonValue], status: HTTPStatus = HTTPStatus.OK) -> dict[str, JsonValue]:
+        response = self.client.put(url, json=body)
+        assert response.status_code == status, response.text
+        return response.json()
+
+    def get(self, url: str, status: HTTPStatus = HTTPStatus.OK) -> dict[str, JsonValue]:
+        response = self.client.get(url)
+        assert response.status_code == status, response.text
+        return response.json()
+
+
+@dataclass(frozen=True)
+class Authoring:
+    api: Api | RemoteApi
+    documents: Documents
+    diagram_set_id: str
+    model: dict[str, JsonValue]
+
+    def context(self) -> dict[str, JsonValue]:
+        return self.api.get(f"/api/diagram-sets/{self.diagram_set_id}/authoring-model")
+
+    def empty(self, kind: str = "classDiagram") -> dict[str, JsonValue]:
+        return self.api.post(
+            f"/api/diagram-sets/{self.diagram_set_id}/diagrams", {"title": "Example diagram", "kind": kind}
+        )
+
+    def diagram(self, diagram_id: str) -> dict[str, JsonValue]:
+        return self.api.get(f"/api/diagrams/{diagram_id}")
+
+    def bind(self, bindings: list[JsonValue]) -> dict[str, JsonValue]:
+        return self.api.put(
+            f"/api/diagram-sets/{self.diagram_set_id}/authoring-model",
+            {
+                "expected_context_revision": self.context()["revision"],
+                "model_revision": self.model["revision"],
+                "bindings": bindings,
+            },
+        )
+
+    def apply(
+        self, diagram: dict[str, JsonValue], commands: list[JsonValue], status: HTTPStatus = HTTPStatus.OK
+    ) -> dict[str, JsonValue]:
+        return self.api.post(
+            f"/api/diagrams/{diagram['id']}/command-batches",
+            {
+                "expected_revision": diagram["revision"],
+                "commands": commands,
+            },
+            status,
+        )
+
+    def classes(self, document: Document = Document.CLASS) -> dict[str, JsonValue]:
+        seed = self.documents.read(document)
+        diagram = self.empty()
+        bindings = [
+            {"diagram_id": diagram["id"], "class_element_id": item["element_id"], "identity": item["identity"]}
+            for item in seed["classes"]
+        ]
+        self.bind(self.context()["bindings"] + bindings)
+        self.apply(diagram, seed["commands"])
+        return self.diagram(diagram["id"])
+
+    def tree(self, filename: str) -> dict[str, JsonValue]:
+        receipt = self.api.post(
+            f"/api/diagram-sets/{self.diagram_set_id}/diagram-batches",
+            {
+                "title": "Example files",
+                "kind": "treeView-beta",
+                "commands": [{"operation": "add_file", "arguments": {"id": "example-file", "label": filename}}],
+            },
+        )
+        return self.diagram(receipt["diagram_id"])
+
+
+@dataclass(frozen=True)
+class Project:
+    api: Api | RemoteApi
+    documents: Documents
+    root: Path
+    resolution: dict[str, JsonValue]
+    authoring: Authoring
+    tree: dict[str, JsonValue]
+    classes: dict[str, JsonValue]
+    unit: dict[str, JsonValue]
+
+    def publications_url(self) -> str:
+        return f"/api/projects/{self.resolution['project']['id']}/architecture-contract-publications"
+
+    def publish(self, units: list[JsonValue]) -> dict[str, JsonValue]:
+        return self.api.post(self.publications_url(), {"units": units})
+
+    def accept(self, publication: dict[str, JsonValue]) -> None:
+        binding = self.api.get(f"/api/projects/{self.resolution['project']['id']}/operating-contract-binding")
+        self.api.post(
+            f"/api/projects/operating-contracts/{binding['contract']['id']}/revisions",
+            {
+                "record_ids": [
+                    item["id"] for item in binding["effective_revision"]["references"] if item["kind"] == "guidance"
+                ],
+                "references": [
+                    {
+                        "kind": "architecture",
+                        "id": publication["id"],
+                        "authority": publication["authority"],
+                        "revision": publication["revision"],
+                    }
+                ],
+            },
+        )
+
+    def activate(self) -> dict[str, JsonValue]:
+        publication = self.publish([self.unit])
+        self.accept(publication)
+        return publication
+
+    def health_url(self) -> str:
+        project_id = self.resolution["project"]["id"]
+        workspace_id = self.resolution["workspace"]["id"]
+        return f"/api/projects/{project_id}/workspaces/{workspace_id}/health-violations"
+
+    def report(self) -> dict[str, JsonValue]:
+        return self.api.get(self.health_url())
+
+    def manifest(self, publication: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        return self.api.get(f"{self.publications_url()}/{publication['id']}/manifest")
+
+    def source(self, variant: Source, language: Language = Language.PYTHON) -> Path:
+        return self.documents.install(self.root, language, variant)
+
+
+@dataclass(frozen=True)
+class Factory:
+    api: Api | RemoteApi
+    documents: Documents
+
+    def authoring(self, document: Document = Document.MODEL) -> Authoring:
+        model = self.api.post("/api/diagrams/universal-models", self.documents.read(document))
+        diagram_set = self.api.post(
+            "/api/diagram-sets", {"title": "Example conformance", "description": "Example structural contract."}
+        )
+        self.api.post(
+            f"/api/diagram-sets/{diagram_set['id']}/authoring-model",
+            {"model_revision": model["revision"], "bindings": []},
+        )
+        return Authoring(self.api, self.documents, diagram_set["id"], model)
+
+    def dependencies(self) -> dict[str, str]:
+        category = self.api.post(
+            "/api/records/categories", {"title": "Example guidance", "content_schema": {"type": "object"}}
+        )
+        tag = self.api.post("/api/records/tags", {"name": "example"})
+        record = self.api.post(
+            "/api/records",
+            {
+                "title": "Example guidance",
+                "content": {},
+                "category_id": category["id"],
+                "tag_ids": [tag["id"]],
+                "resources": [],
+            },
+        )
+        scaffolding = self.api.post(
+            "/api/scaffoldings",
+            {
+                "language_id": "python",
+                "name": "Example package",
+                "description": "Example package.",
+                "spec": {
+                    "language": "python",
+                    "variables": [],
+                    "templates": [{"path": "src/example/__init__.py", "content": "", "write_mode": "overwrite"}],
+                },
+            },
+        )
+        return {"record_id": record["id"], "scaffolding_id": scaffolding["id"]}
+
+    def scope(self, language: Language) -> dict[str, JsonValue]:
+        return {
+            "key": language,
+            "root": "src/example",
+            "profile": self.documents.profile(language),
+            "language": language,
+            "language_version": {"kind": "UnknownSourceVersion"},
+            "dialect": {"kind": "UnknownSourceVersion"},
+            "scan_policy": {"excluded_patterns": [".dev"], "follow_symlinks": False},
+        }
+
+    def configuration(self, revision: str, scopes: list[JsonValue], bindings: list[JsonValue]) -> dict[str, JsonValue]:
+        content = {
+            "model_revision": revision,
+            "vocabulary_revision": "v1",
+            "scopes": [
+                json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+                for item in sorted(scopes, key=lambda item: item["key"])
+            ],
+            "nominal_bindings": [
+                json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+                for item in sorted(bindings, key=lambda item: item["id"])
+            ],
+        }
+        digest = sha256(
+            json.dumps(content, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+        ).hexdigest()
+        return {
+            "model_revision": revision,
+            "vocabulary_revision": "v1",
+            "scopes": scopes,
+            "nominal_bindings": bindings,
+            "digest": digest,
+        }
+
+    def unit(
+        self,
+        authoring: Authoring,
+        tree: dict[str, JsonValue],
+        classes: dict[str, JsonValue],
+        scope: dict[str, JsonValue],
+    ) -> dict[str, JsonValue]:
+        return {
+            "key": "example",
+            "diagram_set_id": authoring.diagram_set_id,
+            "source_root": "src/example",
+            "coverage": "declared",
+            "diagrams": [
+                {"diagram_id": tree["id"], "expected_revision": tree["revision"], "kind": "treeView-beta"},
+                {"diagram_id": classes["id"], "expected_revision": classes["revision"], "kind": "classDiagram"},
+            ],
+            "placements": [
+                {
+                    "class_diagram_id": classes["id"],
+                    "class_element_id": "example-service",
+                    "tree_diagram_id": tree["id"],
+                    "file_element_id": "example-file",
+                    "scope_key": scope["key"],
+                    "source_owner": [],
+                }
+            ],
+            "exclusions": [],
+            "correspondence": self.configuration(authoring.model["revision"], [scope], []),
+            "authoring": authoring.context(),
+            "omitted_facets": [],
+        }
+
+    def project(
+        self,
+        root: Path,
+        language: Language = Language.PYTHON,
+        document: Document = Document.CLASS,
+        source: Source = Source.BASELINE,
+    ) -> Project:
+        installed = self.documents.install(root, language, source)
+        dependencies = self.dependencies()
+        resolution = self.api.post(
+            "/api/projects",
+            {
+                "discovery": {
+                    "root": str(root),
+                    "stack": {"language": language, "language_version": "", "package_manager": "example"},
+                },
+                "architecture_root": str(root),
+                "boundaries_yaml": "excluded_patterns: ['**/.dev']",
+                "shape_yaml": "shape: {realms: [{name: example, match: '*', shape: {}}]}",
+                "scaffolding_id": dependencies["scaffolding_id"],
+                "record_ids": [dependencies["record_id"]],
+            },
+        )
+        authoring = self.authoring()
+        tree = authoring.tree(installed.name)
+        classes = authoring.classes(document)
+        return Project(
+            self.api,
+            self.documents,
+            root,
+            resolution,
+            authoring,
+            tree,
+            classes,
+            self.unit(authoring, tree, classes, self.scope(language)),
+        )
+
+
+@dataclass(frozen=True)
+class BlockedSource:
+    path: Path
+
+    def wait_for_reader(self) -> int:
+        deadline = monotonic() + 10
+        while monotonic() < deadline:
+            try:
+                return os.open(self.path, os.O_WRONLY | os.O_NONBLOCK)
+            except OSError as error:
+                if error.errno != ENXIO:
+                    raise
+                sleep(0.01)
+        pytest.fail("The health request did not reach the blocking source fixture.")
+
+
+def concurrent_posts(url: str, bodies: tuple[dict[str, JsonValue], ...]) -> tuple[HttpResponse, ...]:
+    start = Barrier(len(bodies))
+
+    def send(body: dict[str, JsonValue]) -> HttpResponse:
+        start.wait(timeout=10)
+        try:
+            return Client().post(url, data=body, content_type="application/json")
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=len(bodies)) as executor:
+        return tuple(executor.map(send, bodies))

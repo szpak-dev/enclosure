@@ -160,7 +160,7 @@ class TestHealthCacheInvariants:
         )
         assert diagram_set.status_code == 201, diagram_set.json()
         fixture = ArchitectureContractFixture(client, resolution["project"]["id"], diagram_set.json()["id"])
-        publication = fixture.publish_example_architecture(value_type={"name": "int"})
+        publication = fixture.publish_example_architecture(value_type={"name": "Integer"})
         unpublished = client.get(url)
         fixture.accept_publication(publication)
         changed = client.get(url)
@@ -169,5 +169,8 @@ class TestHealthCacheInvariants:
         assert baseline.json()["healthy"] is True
         assert changed.json()["healthy"] is False
         assert changed.json()["comparison"]["conclusion"] == "does_not_conform"
-        assert changed.json()["comparison"]["contract_digest"] != baseline.json()["comparison"]["contract_digest"]
-        assert changed.json()["comparison"]["source_digest"] == baseline.json()["comparison"]["source_digest"]
+        assert (
+            changed.json()["comparison"]["inputs"]["manifest_digest"]
+            != baseline.json()["comparison"]["inputs"]["manifest_digest"]
+        )
+        assert changed.json()["comparison"]["inputs"]["captures"] == baseline.json()["comparison"]["inputs"]["captures"]

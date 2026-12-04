@@ -272,10 +272,7 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
                         for capture in evidence.captures
                         if any(ref.capture_digest == capture.revision.digest for ref in references)
                     )
-                    supported = all(
-                        capabilities.issubset(capture.available_capabilities)
-                        for capture in captures
-                    )
+                    supported = all(capabilities.issubset(capture.available_capabilities) for capture in captures)
                     if profile_available and supported:
                         established.append(EstablishedFact(fact=item.fact, provenance=provenance))
                     else:

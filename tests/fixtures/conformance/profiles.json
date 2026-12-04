@@ -1,0 +1,27 @@
+[
+  {
+    "profile_id": "python",
+    "version": "1",
+    "digest": "5664c4541c1f0b695c69ac01edde5d6388ab53b39593bf324da92b2b5aabd04a"
+  },
+  {
+    "profile_id": "typescript",
+    "version": "1",
+    "digest": "e746524b29df1ced5c3b5b080bad9ebd3c707f93dd43deca0ae6a9d3bd177814"
+  },
+  {
+    "profile_id": "php",
+    "version": "1",
+    "digest": "8f31aca7e4d73898c1ab4b5f8ca8cad06a31e7f774f1bbf4d89bcc26f1cedd29"
+  },
+  {
+    "profile_id": "java",
+    "version": "1",
+    "digest": "774395446cd1df9b350599a08fae47f7d51a516c9e7ce22e629b0a923f69e216"
+  },
+  {
+    "profile_id": "ruby",
+    "version": "1",
+    "digest": "ccd31abcf1bdcbce6740e93be57dfb0606bbcc0562d6e078026e90327af42655"
+  }
+]

@@ -1,9 +1,10 @@
+import json
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
+from shutil import copyfile
 
 from django.test import Client
-
-from .projects import discover, python_project, registration
 
 
 @dataclass(frozen=True)
@@ -12,42 +13,53 @@ class ArchitectureContractFixture:
     project_id: str
     diagram_set_id: str
 
-    def create_diagram(
-        self,
-        title: str,
-        kind: str,
-        operation: str,
-        arguments: dict[str, object],
-    ) -> dict[str, object]:
-        created = self.client.post(
-            f"/api/diagram-sets/{self.diagram_set_id}/diagram-batches",
-            data={
-                "title": title,
-                "kind": kind,
-                "commands": [{"operation": operation, "arguments": arguments}],
-            },
-            content_type="application/json",
-        )
-        assert created.status_code == 201
-        diagram = self.client.get(f"/api/diagrams/{created.json()['diagram_id']}")
-        assert diagram.status_code == 200
-        return diagram.json()
-
     def create_diagram_batch(
         self,
         title: str,
         kind: str,
         commands: list[dict[str, object]],
     ) -> dict[str, object]:
+        if kind == "classDiagram":
+            model = json.loads((Path(__file__).parents[3] / "fixtures/conformance/model.json").read_text())
+            published = self.client.post("/api/diagrams/universal-models", data=model, content_type="application/json")
+            assert published.status_code == 201, published.json()
+            created = self.client.post(
+                f"/api/diagram-sets/{self.diagram_set_id}/diagrams",
+                data={"title": title, "kind": kind},
+                content_type="application/json",
+            )
+            assert created.status_code == 201, created.json()
+            diagram = created.json()
+            initialized = self.client.post(
+                f"/api/diagram-sets/{self.diagram_set_id}/authoring-model",
+                data={
+                    "model_revision": published.json()["revision"],
+                    "bindings": [
+                        {
+                            "diagram_id": diagram["id"],
+                            "class_element_id": command["arguments"]["id"],
+                            "identity": {"namespace": "example", "key": command["arguments"]["label"]},
+                        }
+                        for command in commands
+                    ],
+                },
+                content_type="application/json",
+            )
+            assert initialized.status_code == 201, initialized.json()
+            applied = self.client.post(
+                f"/api/diagrams/{diagram['id']}/command-batches",
+                data={"expected_revision": diagram["revision"], "commands": commands},
+                content_type="application/json",
+            )
+            assert applied.status_code == 200, applied.json()
+            return self.client.get(f"/api/diagrams/{diagram['id']}").json()
         created = self.client.post(
             f"/api/diagram-sets/{self.diagram_set_id}/diagram-batches",
             data={"title": title, "kind": kind, "commands": commands},
             content_type="application/json",
         )
         assert created.status_code == 201, created.json()
-        diagram = self.client.get(f"/api/diagrams/{created.json()['diagram_id']}")
-        assert diagram.status_code == 200
-        return diagram.json()
+        return self.client.get(f"/api/diagrams/{created.json()['diagram_id']}").json()
 
     def publication_body(
         self,
@@ -55,6 +67,27 @@ class ArchitectureContractFixture:
         uml: dict[str, object],
         coverage: str = "closed",
     ) -> dict[str, object]:
+        context = self.client.get(f"/api/diagram-sets/{self.diagram_set_id}/authoring-model").json()
+        profiles = json.loads((Path(__file__).parents[3] / "fixtures/conformance/profiles.json").read_text())
+        scope = {
+            "key": "python",
+            "root": "src/example",
+            "profile": next(item for item in profiles if item["profile_id"] == "python"),
+            "language": "python",
+            "language_version": {"kind": "UnknownSourceVersion"},
+            "dialect": {"kind": "UnknownSourceVersion"},
+            "scan_policy": {"excluded_patterns": [".dev"], "follow_symlinks": False},
+        }
+        content = {
+            "model_revision": context["model"]["revision"],
+            "vocabulary_revision": "v1",
+            "scopes": [json.dumps(scope, ensure_ascii=False, separators=(",", ":"))],
+            "nominal_bindings": [],
+        }
+        digest = sha256(
+            json.dumps(content, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+        ).hexdigest()
+        configuration = {**content, "scopes": [scope], "digest": digest}
         return {
             "units": [
                 {
@@ -62,6 +95,9 @@ class ArchitectureContractFixture:
                     "diagram_set_id": self.diagram_set_id,
                     "source_root": "src/example",
                     "coverage": coverage,
+                    "authoring": context,
+                    "correspondence": configuration,
+                    "omitted_facets": [],
                     "diagrams": [
                         {"diagram_id": tree["id"], "expected_revision": tree["revision"], "kind": "treeView-beta"},
                         {"diagram_id": uml["id"], "expected_revision": uml["revision"], "kind": "classDiagram"},
@@ -72,12 +108,16 @@ class ArchitectureContractFixture:
                             "class_element_id": "service",
                             "tree_diagram_id": tree["id"],
                             "file_element_id": "service",
+                            "scope_key": "python",
+                            "source_owner": [],
                         },
                         {
                             "class_diagram_id": uml["id"],
                             "class_element_id": "record",
                             "tree_diagram_id": tree["id"],
                             "file_element_id": "models",
+                            "scope_key": "python",
+                            "source_owner": [],
                         },
                     ],
                     "exclusions": [{"path": "generated", "reason": "Generated source."}],
@@ -109,7 +149,7 @@ class ArchitectureContractFixture:
                         "attributes": [
                             {
                                 "name": "value",
-                                "type": value_type or {"name": "str"},
+                                "type": value_type or {"name": "String"},
                                 "visibility": "public",
                                 "static": False,
                             }
@@ -117,8 +157,8 @@ class ArchitectureContractFixture:
                         "methods": [
                             {
                                 "name": "execute",
-                                "parameters": [{"name": "request", "type": {"name": "str"}}],
-                                "return_type": {"name": "str"},
+                                "parameters": [{"name": "request", "type": {"name": "String"}}],
+                                "return_type": {"name": "String"},
                                 "visibility": "public",
                                 "modifier": "instance",
                             }
@@ -172,60 +212,12 @@ class ArchitectureContractFixture:
         return response.json()
 
 
-def create_architecture_contract_fixture(
-    client: Client,
-    dependencies: dict[str, str],
-    root: Path,
-) -> ArchitectureContractFixture:
-    python_project(root)
-    registered = client.post(
-        "/api/projects",
-        data=registration(discover(client, root), dependencies),
-        content_type="application/json",
-    )
-    assert registered.status_code == 201
-    diagram_set = client.post(
-        "/api/diagram-sets",
-        data={"title": "Example architecture", "description": "Accepted example contract diagrams."},
-        content_type="application/json",
-    )
-    assert diagram_set.status_code == 201
-    return ArchitectureContractFixture(client, registered.json()["project"]["id"], diagram_set.json()["id"])
-
-
-def architecture_project_source(
-    root: Path,
-    request_annotation: str = "str",
-    value_annotation: str = "str",
-    duplicate_service_name: bool = False,
-    include_execute: bool = True,
-) -> None:
-    source = root / "src" / "example" / "service.py"
-    source.parent.mkdir(parents=True, exist_ok=True)
-    execute = (
-        (Path(__file__).parents[3] / "fixtures/source/execute.py.template")
-        .read_text(encoding="utf-8")
-        .format(request_annotation=request_annotation)
-        if include_execute
-        else ""
-    )
-    source.write_text(
-        (Path(__file__).parents[3] / "fixtures/source/service.py.template")
-        .read_text(encoding="utf-8")
-        .removesuffix("\n")
-        .format(value_annotation=value_annotation, execute=execute),
-        encoding="utf-8",
-    )
-    model = root / "src" / "example" / "models.py"
-    model.write_text(
-        (Path(__file__).parents[3] / "fixtures/source/record_model.py.template").read_text(encoding="utf-8"),
-        encoding="utf-8",
-    )
-    if duplicate_service_name:
-        (root / "src" / "example" / "other.py").write_text(
-            (Path(__file__).parents[3] / "fixtures/source/service_integer_value.py").read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
+def architecture_project_source(root: Path) -> None:
+    directory = root / "src" / "example"
+    directory.mkdir(parents=True, exist_ok=True)
+    fixtures = Path(__file__).parents[3] / "fixtures" / "source"
+    copyfile(fixtures / "conformance/python/baseline/service.py", directory / "service.py")
+    copyfile(fixtures / "record_model.py.template", directory / "models.py")
 
 
 def accept_health_architecture(

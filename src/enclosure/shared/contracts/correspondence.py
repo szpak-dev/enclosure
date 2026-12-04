@@ -2,7 +2,7 @@ from enum import StrEnum
 from typing import Annotated, Literal
 
 from modwire.application import SourceTypeKind
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import BaseModel, ConfigDict, Field, RootModel, field_serializer
 
 from .path import RelativeSourcePath
 from .universal import ModelIdentity, UniversalContractModel
@@ -75,6 +75,10 @@ class ExactSourceNames(BaseModel):
         default=SourceNameSelectorKind.EXACTSOURCENAMES, description="Selects the ExactSourceNames variant."
     )
     names: frozenset[str] = Field(min_length=1, description="Names carried by ExactSourceNames.")
+
+    @field_serializer("names")
+    def serialize_names(self, names: frozenset[str]) -> tuple[str, ...]:
+        return tuple(sorted(names))
 
 
 class KnownSourceVersion(BaseModel):

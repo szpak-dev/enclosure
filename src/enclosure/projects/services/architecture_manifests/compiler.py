@@ -12,6 +12,7 @@ from ....shared.contracts.assertions import (
 )
 from ....shared.contracts.manifest import ArchitectureContractManifestUnit, ArchitectureDiagramRevision
 from ....shared.contracts.universal import StructuralDiagramKind
+from ...errors import ProjectsError
 from ..adapters.diagrams import DiagramStructureAdapter
 from .compilers.classes import ClassSignatureCompiler
 from .compilers.placements import ArchitectureClassPlacementCompiler
@@ -31,6 +32,11 @@ class ArchitectureContractCompiler:
     ) -> tuple[ArchitectureContractManifestUnit, ...]:
         compiled: list[ArchitectureContractManifestUnit] = []
         for unit in units:
+            class_diagram_ids = {
+                diagram.diagram_id for diagram in unit.diagrams if diagram.kind == StructuralDiagramKind.CLASS_DIAGRAM
+            }
+            if {item.coordinate.diagram_id for item in unit.omitted_facets} - class_diagram_ids:
+                raise ProjectsError("Omitted facet must reference a ClassDiagram in its accepted contract unit.")
             assertions: list[ArchitectureAssertionDocument] = []
             files: list[FileAssertion] = []
             classes: list[ClassAssertion] = []

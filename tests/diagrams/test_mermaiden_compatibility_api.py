@@ -87,6 +87,8 @@ def test_saved_diagrams_upgrade_through_public_migration_commands(
         )
     )
     monkeypatch.setenv("DIAGRAM_SNAPSHOT_BACKUP_DIRECTORY", str(tmp_path))
+    call_command("migrate", "diagrams", "0008", verbosity=0)
+    upgraded = False
     try:
         previous = "0006" if snapshot["version"] == 9 else "0005"
         call_command("migrate", "diagrams", previous, fake=True, verbosity=0)
@@ -102,6 +104,7 @@ def test_saved_diagrams_upgrade_through_public_migration_commands(
             return
 
         call_command("migrate", "diagrams", verbosity=0)
+        upgraded = True
 
         response = client.get("/api/diagrams/example-diagram")
         assert response.status_code == 200
@@ -142,7 +145,8 @@ def test_saved_diagrams_upgrade_through_public_migration_commands(
             assert "sequenceDiagram" in stored["source"]
             assert "Prepare plan" in stored["source"]
     finally:
-        call_command("migrate", "diagrams", fake=True, verbosity=0)
+        call_command("migrate", "diagrams", "0008", fake=True, verbosity=0)
+        call_command("migrate", "diagrams", fake=upgraded, verbosity=0)
 
 
 def create_diagram(client: Client, kind: str, title: str) -> dict[str, object]:

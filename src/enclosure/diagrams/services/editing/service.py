@@ -1,11 +1,14 @@
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 from django.db import transaction
 from django.db.models import QuerySet
+from mermaiden.diagrams import domain
 from wireup import injectable
 
 from ....shared.contracts.universal import StructuralDiagramKind
-from ...errors import DiagramsError
+from ...errors import DiagramRevisionConflict, DiagramsError
 from ...models import Diagram, DiagramOrdering
 from ..contracts.authoring.service import DiagramAuthoringService
 from ..diagram_sets.service import DiagramSetService
@@ -98,26 +101,26 @@ class DiagramEditingService:
         )
 
     def apply(self, id: str, expected_revision: int, command: DiagramCommand) -> Diagram:
-        return self.mutate(id, expected_revision, (command,))
+        return self.mutate(id, expected_revision, partial(self.mermaiden.apply, command=command))
 
     def apply_batch(self, id: str, expected_revision: int, commands: tuple[DiagramCommand, ...]) -> DiagramBatchReceipt:
-        updated = self.mutate(id, expected_revision, commands)
+        updated = self.mutate(id, expected_revision, partial(self.mermaiden.apply_batch, commands=commands))
         return DiagramBatchReceipt(diagram_id=str(updated.id), revision=updated.revision, applied_count=len(commands))
 
-    def mutate(self, id: str, expected_revision: int, commands: tuple[DiagramCommand, ...]) -> Diagram:
+    def mutate(self, id: str, expected_revision: int, execute: Callable[[domain.DiagramModel], None]) -> Diagram:
         stored = self.get(id)
         if stored.revision != expected_revision:
-            raise DiagramsError(f"Diagram {id!r} revision conflict.")
+            raise DiagramRevisionConflict(id, expected_revision, stored.revision)
         diagram = self.mermaiden.restore(stored.snapshot)
         if stored.kind == StructuralDiagramKind.CLASS_DIAGRAM:
             context = self.authoring.models.get_context(str(stored.diagram_set_id))
-            self.mermaiden.apply_batch(diagram, commands)
+            execute(diagram)
             self.authoring.validate(id, diagram, context)
             state = self.mermaiden.capture(diagram)
             with transaction.atomic():
                 self.authoring.assert_current(str(stored.diagram_set_id), context.revision)
                 return self.repository.replace_diagram_content(id, expected_revision, state.snapshot, state.source)
-        self.mermaiden.apply_batch(diagram, commands)
+        execute(diagram)
         state = self.mermaiden.capture(diagram)
         with transaction.atomic():
             return self.repository.replace_diagram_content(id, expected_revision, state.snapshot, state.source)
