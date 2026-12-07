@@ -1,6 +1,5 @@
 import json
 from http import HTTPStatus
-from pathlib import Path
 
 import pytest
 
@@ -61,8 +60,8 @@ def test_empty_finding_page_has_consistent_continuation_metadata(project: Projec
 
 
 @pytest.mark.parametrize("collection", ("findings", "receipts", "evidence"))
-def test_pages_cross_collection_limit(factory: Factory, tmp_path: Path, collection: str) -> None:
-    project = factory.project(tmp_path, document=Document.MANY_PROPERTIES_CLASS, source=Source.MANY_MISMATCHES)
+def test_pages_cross_collection_limit(large_project: Project, collection: str) -> None:
+    project = large_project
     project.activate()
     report = project.report()
     url = project.health_url().removesuffix("health-violations") + f"architecture-health-{collection}"

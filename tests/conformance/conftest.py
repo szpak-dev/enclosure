@@ -2,15 +2,13 @@ import os
 import socket
 from collections.abc import Iterator
 from pathlib import Path
-from shutil import rmtree
 from uuid import uuid4
 
 import pytest
-from django.db import transaction
 from django.test import Client
 from pytest_django.plugin import DjangoDbBlocker
 
-from .fixtures import Api, Authoring, DependencyNames, Documents, Factory, Language, Project, Source
+from .fixtures import Api, Authoring, DependencyNames, Document, Documents, Factory, Project, Source
 from .server_fixture import Database, Server
 
 
@@ -33,27 +31,48 @@ def fresh_project(factory: Factory, tmp_path: Path) -> Project:
 def project_seed(
     django_db_setup: None, django_db_blocker: DjangoDbBlocker, tmp_path_factory: pytest.TempPathFactory
 ) -> Iterator[Project]:
-    with django_db_blocker.unblock(), transaction.atomic():
-        try:
-            yield Factory(
-                Api(Client()),
-                Documents(),
-                DependencyNames(
-                    "Example shared guidance", "example-shared", "Example shared record", "Example shared package"
-                ),
-            ).project(tmp_path_factory.mktemp("example-project"))
-        finally:
-            transaction.set_rollback(True)
+    with (
+        django_db_blocker.unblock(),
+        Factory(
+            Api(Client()),
+            Documents(),
+            DependencyNames(
+                "Example shared guidance", "example-shared", "Example shared record", "Example shared package"
+            ),
+        ).seed(tmp_path_factory.mktemp("example-project")) as seed,
+    ):
+        yield seed
 
 
 @pytest.fixture
 def project(project_seed: Project, client: Client) -> Iterator[Project]:
-    instance = project_seed.bind(Api(client))
-    instance.documents.install(instance.root, Language.PYTHON, Source.BASELINE)
-    try:
+    with project_seed.isolated(Api(client)) as instance:
         yield instance
-    finally:
-        rmtree(instance.root)
+
+
+@pytest.fixture(scope="module")
+def large_project_seed(
+    django_db_setup: None, django_db_blocker: DjangoDbBlocker, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[Project]:
+    with (
+        django_db_blocker.unblock(),
+        Factory(
+            Api(Client()),
+            Documents(),
+            DependencyNames("Pagination guidance", "pagination", "Pagination record", "Pagination package"),
+        ).seed(
+            tmp_path_factory.mktemp("pagination-project"),
+            Document.MANY_PROPERTIES_CLASS,
+            Source.MANY_MISMATCHES,
+        ) as seed,
+    ):
+        yield seed
+
+
+@pytest.fixture
+def large_project(large_project_seed: Project, client: Client) -> Iterator[Project]:
+    with large_project_seed.isolated(Api(client), Source.MANY_MISMATCHES) as instance:
+        yield instance
 
 
 @pytest.fixture(scope="session")

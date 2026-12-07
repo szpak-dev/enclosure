@@ -17,7 +17,6 @@ pytestmark = [pytest.mark.django_db, pytest.mark.health]
 
 
 class TestHealthCacheAttacks:
-    @pytest.mark.health_serial
     @pytest.mark.django_db(transaction=True)
     @pytest.mark.parametrize("attack", ["corrupt_ownership", "missing_ownership", "unavailable"])
     def test_health_rejects_unusable_cache_and_recovers_after_restoration(
@@ -69,7 +68,6 @@ class TestHealthCacheAttacks:
         assert recovered.status_code == 200, recovered.json()
         assert recovered.json() == baseline.json()
 
-    @pytest.mark.health_serial
     def test_health_recomputes_after_its_cache_namespace_is_cleared(
         self,
         client: Client,

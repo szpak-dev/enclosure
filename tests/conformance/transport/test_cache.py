@@ -5,7 +5,7 @@ from django.conf import settings
 
 from ..fixtures import Project
 
-pytestmark = [pytest.mark.django_db, pytest.mark.health, pytest.mark.health_serial]
+pytestmark = [pytest.mark.django_db, pytest.mark.health]
 
 
 @pytest.mark.parametrize("attack", ("corrupt", "missing", "unavailable"))

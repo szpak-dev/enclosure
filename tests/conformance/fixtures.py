@@ -1,6 +1,8 @@
 import json
 import os
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -8,14 +10,14 @@ from errno import ENXIO
 from hashlib import sha256
 from http import HTTPMethod, HTTPStatus
 from pathlib import Path
-from shutil import copyfile
+from shutil import copyfile, rmtree
 from threading import Barrier
 from time import monotonic, sleep
 from typing import Self
 
 import httpx2
 import pytest
-from django.db import connections
+from django.db import connections, transaction
 from django.http import HttpResponse
 from django.test import Client
 from pydantic import JsonValue
@@ -299,6 +301,15 @@ class Project:
             unit=deepcopy(self.unit),
         )
 
+    @contextmanager
+    def isolated(self, api: Api, source: Source = Source.BASELINE) -> Iterator[Self]:
+        instance = self.bind(api)
+        instance.source(source)
+        try:
+            yield instance
+        finally:
+            rmtree(instance.root)
+
     def publications_url(self) -> str:
         return f"/api/projects/{self.resolution['project']['id']}/architecture-contract-publications"
 
@@ -357,6 +368,16 @@ class Factory:
     api: Api | RemoteApi
     documents: Documents
     names: DependencyNames = DependencyNames()
+
+    @contextmanager
+    def seed(
+        self, root: Path, document: Document = Document.CLASS, source: Source = Source.BASELINE
+    ) -> Iterator[Project]:
+        with transaction.atomic():
+            try:
+                yield self.project(root, document=document, source=source)
+            finally:
+                transaction.set_rollback(True)
 
     def authoring(self, document: Document = Document.MODEL) -> Authoring:
         model = self.api.post("/api/diagrams/universal-models", self.documents.read(document))
