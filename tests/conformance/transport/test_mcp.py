@@ -187,7 +187,8 @@ def test_mcp_receipts_and_evidence_match_http(public_server: str, tmp_path: Path
                     operation = f"read_architecture_health_{collection}"
                     path = project.health_url().removesuffix("health-violations") + f"architecture-health-{collection}"
                     offset = 0
-                    limit = 200
+                    limit = 12
+                    retries = 0
                     items = []
                     while True:
                         arguments = {**identity, "offset": offset, "limit": limit}
@@ -195,6 +196,7 @@ def test_mcp_receipts_and_evidence_match_http(public_server: str, tmp_path: Path
                         assert not result.is_error, result
                         page = result.structured_content["data"]
                         if result.structured_content["status"] == "incomplete":
+                            retries += 1
                             assert page == {
                                 "reason": "presentation_budget_exceeded",
                                 "offset": offset,
@@ -237,6 +239,7 @@ def test_mcp_receipts_and_evidence_match_http(public_server: str, tmp_path: Path
                             break
                         assert page["items"]
                     assert len(items) == page["total"]
+                    assert retries > 0
                     limits[collection] = limit
                     assert len({json.dumps(item, sort_keys=True) for item in items}) == len(items)
                     if collection == "receipts":

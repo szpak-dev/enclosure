@@ -110,11 +110,7 @@ TEMPLATES = [
 ]
 ASGI_APPLICATION = "enclosure.core.asgi.application"
 WSGI_APPLICATION = "enclosure.core.wsgi.application"
-database = dj_database_url.config(default=os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'db.sqlite3'}"))
-if database_host := os.getenv("DATABASE_HOST"):
-    database["HOST"] = database_host
-if database_port := os.getenv("DATABASE_PORT"):
-    database["PORT"] = database_port
+database = dj_database_url.config()
 DATABASES = {"default": database}
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"

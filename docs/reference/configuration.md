@@ -9,9 +9,7 @@ value even when development has a fallback.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated Django hosts. All-local hosts enable local-development behavior even when `DEBUG=0`. |
-| `DATABASE_URL` | local SQLite path in development | Django database URL. The Compose runtime requires an explicit PostgreSQL URL. |
-| `DATABASE_HOST` | database URL value | Optional host override. |
-| `DATABASE_PORT` | database URL value | Optional port override. |
+| `DATABASE_URL` | required | Complete PostgreSQL URL, including credentials, address, port, and database name. Use an address reachable from the execution environment: `localhost` for host development or `resumed-db` on the Compose database network. |
 | `DEBUG` | `0` | Enables Django debug mode and local-development behavior when set to `1`, regardless of `ALLOWED_HOSTS`. Never enable it on a remotely reachable runtime. |
 | `ENCLOSURE_RUNTIME_VERSION` | `0.0.0+dev` | Version reported by the API and MCP runtime. |
 | `LOG_LEVEL` | `INFO` | Root structured logging level. |
@@ -21,7 +19,7 @@ value even when development has a fallback.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `RECORDS_EMBEDDINGS_ENABLED` | `1` | Enables semantic record embeddings, search, and guidance ranking. SQLite requires `0`; optional guidance then retains project-scope order. |
+| `RECORDS_EMBEDDINGS_ENABLED` | `1` | Enables semantic record embeddings, search, and guidance ranking. When disabled, optional guidance retains project-scope order. |
 | `RECORDS_EMBEDDING_PROVIDER` | `deterministic` | Selected embedding provider. |
 
 The stored embedding dimension is 384 in the current release line.

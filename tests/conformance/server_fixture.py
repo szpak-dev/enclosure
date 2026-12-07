@@ -1,12 +1,55 @@
+import os
 import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic, sleep
+from urllib.parse import urlsplit
 
 import httpx2
+import psycopg
+from psycopg import sql
+
+
+@dataclass(frozen=True)
+class Database:
+    root: Path
+    name: str
+    url: str = field(repr=False)
+
+    def execute(self, statement: sql.Composed) -> None:
+        with psycopg.connect(self.url, autocommit=True) as connection:
+            connection.execute(statement)
+
+    def create(self) -> None:
+        self.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(self.name)))
+
+    def clone(self, template: str) -> None:
+        self.execute(
+            sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(sql.Identifier(self.name), sql.Identifier(template))
+        )
+
+    def drop(self) -> None:
+        self.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(self.name)))
+
+    def environment(self) -> dict[str, str]:
+        return {
+            **os.environ,
+            "DATABASE_URL": urlsplit(self.url)._replace(path=f"/{self.name}").geturl(),
+        }
+
+    def migrate(self) -> None:
+        migrated = subprocess.run(
+            [sys.executable, "manage.py", "migrate", "--noinput"],
+            cwd=self.root,
+            env=self.environment(),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert migrated.returncode == 0, migrated.stderr
 
 
 @dataclass(frozen=True)
@@ -14,18 +57,7 @@ class Server:
     root: Path
     state: Path
     port: int
-    environment: dict[str, str]
-
-    def migrate(self) -> None:
-        migrated = subprocess.run(
-            [sys.executable, "manage.py", "migrate", "--noinput"],
-            cwd=self.root,
-            env=self.environment,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        assert migrated.returncode == 0, migrated.stderr
+    environment: dict[str, str] = field(repr=False)
 
     @contextmanager
     def running(self) -> Iterator[str]:

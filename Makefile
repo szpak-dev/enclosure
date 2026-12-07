@@ -39,9 +39,8 @@ format:
 ci:
 	@$(MAKE) --jobs=2 ci-python-checks ci-browser-checks
 	@$(MAKE) ci-static-prepare
-	@$(MAKE) --jobs=3 ci-python-tests-parallel ci-browser-verify docs-check
+	@$(MAKE) --jobs=4 ci-python-tests-parallel ci-python-tests-health-process ci-browser-verify docs-check
 	@$(MAKE) ci-python-tests-health-serial
-	@$(MAKE) ci-python-tests-health-process
 
 docs-generated:
 	@PYTHONPATH=src $(RUN) --locked python scripts/generate_docs.py
@@ -80,9 +79,8 @@ ci-browser-checks:
 	@$(NPM) --prefix browser run format:check
 
 ci-python-tests:
-	@$(MAKE) ci-python-tests-parallel
+	@$(MAKE) --jobs=2 ci-python-tests-parallel ci-python-tests-health-process
 	@$(MAKE) ci-python-tests-health-serial
-	@$(MAKE) ci-python-tests-health-process
 
 ci-python-tests-parallel:
 	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "not health_serial and not health_process"
@@ -91,9 +89,8 @@ ci-python-tests-general:
 	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "not health and not health_serial and not health_process"
 
 ci-python-tests-health:
-	@$(MAKE) ci-python-tests-health-parallel
+	@$(MAKE) --jobs=2 ci-python-tests-health-parallel ci-python-tests-health-process
 	@$(MAKE) ci-python-tests-health-serial
-	@$(MAKE) ci-python-tests-health-process
 
 ci-python-tests-health-parallel:
 	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "health and not health_serial and not health_process"

@@ -1,7 +1,8 @@
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from errno import ENXIO
 from hashlib import sha256
@@ -10,6 +11,7 @@ from pathlib import Path
 from shutil import copyfile
 from threading import Barrier
 from time import monotonic, sleep
+from typing import Self
 
 import httpx2
 import pytest
@@ -286,6 +288,17 @@ class Project:
     classes: dict[str, JsonValue]
     unit: dict[str, JsonValue]
 
+    def bind(self, api: Api) -> Self:
+        return replace(
+            self,
+            api=api,
+            authoring=replace(self.authoring, api=api, model=deepcopy(self.authoring.model)),
+            resolution=deepcopy(self.resolution),
+            tree=deepcopy(self.tree),
+            classes=deepcopy(self.classes),
+            unit=deepcopy(self.unit),
+        )
+
     def publications_url(self) -> str:
         return f"/api/projects/{self.resolution['project']['id']}/architecture-contract-publications"
 
@@ -332,9 +345,18 @@ class Project:
 
 
 @dataclass(frozen=True)
+class DependencyNames:
+    category: str = "Example guidance"
+    tag: str = "example"
+    record: str = "Example guidance"
+    scaffolding: str = "Example package"
+
+
+@dataclass(frozen=True)
 class Factory:
     api: Api | RemoteApi
     documents: Documents
+    names: DependencyNames = DependencyNames()
 
     def authoring(self, document: Document = Document.MODEL) -> Authoring:
         model = self.api.post("/api/diagrams/universal-models", self.documents.read(document))
@@ -349,13 +371,13 @@ class Factory:
 
     def dependencies(self) -> dict[str, str]:
         category = self.api.post(
-            "/api/records/categories", {"title": "Example guidance", "content_schema": {"type": "object"}}
+            "/api/records/categories", {"title": self.names.category, "content_schema": {"type": "object"}}
         )
-        tag = self.api.post("/api/records/tags", {"name": "example"})
+        tag = self.api.post("/api/records/tags", {"name": self.names.tag})
         record = self.api.post(
             "/api/records",
             {
-                "title": "Example guidance",
+                "title": self.names.record,
                 "content": {},
                 "category_id": category["id"],
                 "tag_ids": [tag["id"]],
@@ -366,7 +388,7 @@ class Factory:
             "/api/scaffoldings",
             {
                 "language_id": "python",
-                "name": "Example package",
+                "name": self.names.scaffolding,
                 "description": "Example package.",
                 "spec": {
                     "language": "python",
