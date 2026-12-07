@@ -9,6 +9,24 @@ from ..fixtures import Factory, Project
 pytestmark = pytest.mark.django_db
 
 
+def test_warm_manifest_preserves_project_ownership(project: Project, fresh_project: Project) -> None:
+    publication = project.publish([project.unit])
+    manifest = project.manifest(publication)
+    foreign_publication = fresh_project.publish([fresh_project.unit])
+    foreign_manifest = fresh_project.manifest(foreign_publication)
+
+    project.api.get(
+        f"{fresh_project.publications_url()}/{publication['id']}/manifest",
+        HTTPStatus.UNPROCESSABLE_ENTITY,
+    )
+    project.api.get(
+        f"{project.publications_url()}/{foreign_publication['id']}/manifest",
+        HTTPStatus.UNPROCESSABLE_ENTITY,
+    )
+    assert project.manifest(publication) == manifest
+    assert fresh_project.manifest(foreign_publication) == foreign_manifest
+
+
 @pytest.mark.parametrize(
     "change",
     (

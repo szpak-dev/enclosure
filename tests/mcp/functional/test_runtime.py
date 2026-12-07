@@ -18,6 +18,7 @@ from enclosure.core.asgi import ApplicationFactory
 from enclosure.mcp.application import McpApplication
 
 from .architecture_fixture import accept_architecture
+from .diagram_fixture import LargeDiagram
 
 pytestmark = pytest.mark.django_db
 
@@ -1919,53 +1920,12 @@ def test_presents_project_and_diagram_collection_continuations(tmp_path: Path) -
 
 @pytest.mark.django_db(transaction=True)
 def test_presents_large_diagram_as_siren_summary_with_bounded_content_follow_up() -> None:
-    setup = Client()
-    diagram_set = setup.post(
-        "/api/diagram-sets",
-        data={"title": "Large diagrams", "description": "Siren projection boundary."},
-        content_type="application/json",
-    )
-    assert diagram_set.status_code == 201
-    diagram = setup.post(
-        f"/api/diagram-sets/{diagram_set.json()['id']}/diagrams",
-        data={"title": "Large flow", "kind": "flowchart"},
-        content_type="application/json",
-    )
-    assert diagram.status_code == 201
-    revision = diagram.json()["revision"]
-    for index in range(20):
-        operation = "add_start" if index == 0 else "add_end" if index == 19 else "add_node"
-        applied = setup.post(
-            f"/api/diagrams/{diagram.json()['id']}/commands",
-            data={
-                "expected_revision": revision,
-                "operation": operation,
-                "arguments": {"id": f"node-{index}", "label": "x" * 2_000},
-            },
-            content_type="application/json",
-        )
-        assert applied.status_code == 200
-        revision = applied.json()["revision"]
-    for index in range(19):
-        applied = setup.post(
-            f"/api/diagrams/{diagram.json()['id']}/commands",
-            data={
-                "expected_revision": revision,
-                "operation": "add_flow",
-                "arguments": {
-                    "id": f"flow-{index}",
-                    "source_id": f"node-{index}",
-                    "target_id": f"node-{index + 1}",
-                },
-            },
-            content_type="application/json",
-        )
-        assert applied.status_code == 200
-        revision = applied.json()["revision"]
-    source = applied.json()["source"]
+    fixture = LargeDiagram()
+    diagram = fixture.create()
+    revision = diagram["revision"]
+    source = diagram["source"]
     client = PublicMcpClient(ConfiguredApplication())
-
-    result = asyncio.run(client.call_tool("get_diagram", {"diagram_id": diagram.json()["id"]}))
+    result, content = asyncio.run(fixture.read(client.session(), diagram))
     data = result.structured_content["data"]
     follow_up_names = {follow_up["operation_id"] for follow_up in result.structured_content["follow_ups"]}
 
@@ -1979,18 +1939,6 @@ def test_presents_large_diagram_as_siren_summary_with_bounded_content_follow_up(
     assert follow_up_names == {"read_diagram_content", "download_diagram_png"}
     assert len(json.dumps(result.structured_content).encode("utf-8")) <= 8_192
 
-    content = asyncio.run(
-        PublicMcpClient(ConfiguredApplication()).call_tool(
-            "read_diagram_content",
-            {
-                "diagram_id": diagram.json()["id"],
-                "document": "source",
-                "expected_revision": revision,
-                "offset": 1024,
-                "limit": 512,
-            },
-        )
-    )
     assert content.structured_content["status"] == "ok"
     assert content.structured_content["data"]["content"] == source[1024:1536]
     assert content.structured_content["data"]["next_offset"] == 1536

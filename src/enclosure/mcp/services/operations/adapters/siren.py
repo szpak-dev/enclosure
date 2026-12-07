@@ -2,15 +2,13 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
-from django.conf import settings
 from sirenity import (
-    SirenConfiguration,
     SirenMcpInvocation,
-    siren_configuration,
     siren_mcp,
 )
 from wireup import injectable
 
+from .....shared.siren.service import SirenConfigurationService
 from ..gateway import SirenGateway
 from ..model import SirenDocument, ToolCatalogue, ToolDefinition, ToolInvocation
 from .http import HttpSirenExecutor
@@ -20,6 +18,7 @@ from .http import HttpSirenExecutor
 @dataclass(frozen=True)
 class SirenGatewayAdapter(SirenGateway):
     executor: HttpSirenExecutor
+    configurations: SirenConfigurationService
 
     def catalogue(self) -> ToolCatalogue:
         return ToolCatalogue(
@@ -77,12 +76,4 @@ class SirenGatewayAdapter(SirenGateway):
 
     @cached_property
     def _bridge(self) -> Any:
-        declaration = settings.SIRENITY
-        configuration: SirenConfiguration = siren_configuration(
-            openapi=declaration.get("MCP_OPENAPI", declaration["OPENAPI"]),
-            source_path=declaration["SOURCE_PATH"],
-            public_path=declaration["PUBLIC_PATH"],
-            policy=declaration["POLICY"],
-            profiles=tuple(declaration["PROFILES"]),
-        )
-        return siren_mcp(configuration, executor=self.executor)
+        return siren_mcp(self.configurations.mcp, executor=self.executor)

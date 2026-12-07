@@ -235,10 +235,13 @@ class Authoring:
         return self.api.get(f"/api/diagrams/{diagram_id}")
 
     def bind(self, bindings: list[JsonValue]) -> dict[str, JsonValue]:
+        return self.replace_context(self.context(), bindings)
+
+    def replace_context(self, context: dict[str, JsonValue], bindings: list[JsonValue]) -> dict[str, JsonValue]:
         return self.api.put(
             f"/api/diagram-sets/{self.diagram_set_id}/authoring-model",
             {
-                "expected_context_revision": self.context()["revision"],
+                "expected_context_revision": context["revision"],
                 "model_revision": self.model["revision"],
                 "bindings": bindings,
             },
@@ -263,7 +266,8 @@ class Authoring:
             {"diagram_id": diagram["id"], "class_element_id": item["element_id"], "identity": item["identity"]}
             for item in seed["classes"]
         ]
-        self.bind(self.context()["bindings"] + bindings)
+        context = self.context()
+        self.replace_context(context, context["bindings"] + bindings)
         self.apply(diagram, seed["commands"])
         return self.diagram(diagram["id"])
 

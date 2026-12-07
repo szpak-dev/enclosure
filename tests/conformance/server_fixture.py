@@ -87,7 +87,7 @@ class Server:
                 with httpx2.Client(timeout=1) as client:
                     while monotonic() < deadline and process.poll() is None:
                         try:
-                            ready = client.get(url + "/api/diagrams/kinds").status_code == 200
+                            ready = client.get(url + "/health/").status_code == 200
                         except httpx2.TransportError:
                             ready = False
                         if ready:
