@@ -54,6 +54,11 @@ class Facet(StrEnum):
 
 class Source(StrEnum):
     BASELINE = "baseline"
+    METHODS = "methods"
+    METHOD_PARAMETER = "method_parameter"
+    METHOD_RESULT = "method_result"
+    RENAMED_CLASS = "renamed_class"
+    RENAMED_METHOD = "renamed_method"
     PROPERTY_INTEGER = "property_integer"
     PARAMETER_INTEGER = "parameter_integer"
     RESULT_INTEGER = "result_integer"
@@ -111,7 +116,10 @@ class Source(StrEnum):
 
 class Document(StrEnum):
     TYPE_EXPECTATIONS = "type-expectations"
+    SOURCE_TYPES = "source-types"
     MODEL = "model"
+    REDUCED_MODEL = "reduced-model"
+    METHODS_CLASS = "methods-class"
     LARGE_MODEL = "large-model"
     CLASS = "class"
     NESTED_CLASS = "nested-class"
@@ -493,14 +501,27 @@ class BlockedSource:
 def concurrent_posts(
     url: str, bodies: tuple[dict[str, JsonValue], ...], method: HTTPMethod = HTTPMethod.POST
 ) -> tuple[HttpResponse, ...]:
-    start = Barrier(len(bodies))
+    return concurrent_requests(tuple(HttpWrite(url, body, method) for body in bodies))
 
-    def send(body: dict[str, JsonValue]) -> HttpResponse:
+
+@dataclass(frozen=True)
+class HttpWrite:
+    url: str
+    body: dict[str, JsonValue]
+    method: HTTPMethod = HTTPMethod.POST
+
+
+def concurrent_requests(requests: tuple[HttpWrite, ...]) -> tuple[HttpResponse, ...]:
+    start = Barrier(len(requests))
+
+    def send(request: HttpWrite) -> HttpResponse:
         start.wait(timeout=10)
         try:
-            return Client().generic(method, url, data=json.dumps(body), content_type="application/json")
+            return Client().generic(
+                request.method, request.url, data=json.dumps(request.body), content_type="application/json"
+            )
         finally:
             connections.close_all()
 
-    with ThreadPoolExecutor(max_workers=len(bodies)) as executor:
-        return tuple(executor.map(send, bodies))
+    with ThreadPoolExecutor(max_workers=len(requests)) as executor:
+        return tuple(executor.map(send, requests))

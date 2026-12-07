@@ -1,6 +1,8 @@
+from copy import deepcopy
+
 import pytest
 
-from ..fixtures import Project, concurrent_posts
+from ..fixtures import Document, HttpWrite, Project, concurrent_posts, concurrent_requests
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -45,3 +47,39 @@ def test_concurrent_duplicate_publications_commit_only_once(project: Project) ->
     assert published["version"] == 1
     assert project.api.get(f"{project.publications_url()}/{published['id']}") == published
     assert project.publish([{**project.unit, "key": "example-second"}])["version"] == 2
+
+
+def test_publication_racing_edit_archives_one_revision(project: Project) -> None:
+    original = project.classes
+    attributes = project.documents.read(Document.INTEGER_CLASS)["commands"][0]["arguments"]["attributes"]
+    published, edited = concurrent_requests(
+        (
+            HttpWrite(project.publications_url(), {"units": [project.unit]}),
+            HttpWrite(
+                f"/api/diagrams/{original['id']}/commands",
+                {
+                    "expected_revision": original["revision"],
+                    "operation": "update_element",
+                    "arguments": {"id": "example-service", "kind": "class", "changes": {"attributes": attributes}},
+                },
+            ),
+        )
+    )
+    assert edited.status_code == 200, edited.content.decode()
+    current = edited.json()
+    assert current["revision"] == original["revision"] + 1
+    assert project.authoring.diagram(original["id"]) == current
+    assert published.status_code in (201, 422), published.content.decode()
+    if published.status_code == 201:
+        archived = published.json()
+        diagram = next(item for item in archived["units"][0]["diagrams"] if item["diagram_id"] == original["id"])
+        assert diagram["diagram_revision"] == original["revision"]
+        assert diagram["snapshot"] == original["snapshot"]
+        prop = next(item for item in project.manifest(archived)["units"][0]["assertions"] if item["kind"] == "property")
+        assert prop["type"]["reference"] == {"declaration": {"namespace": "uml.core", "key": "String"}, "arguments": []}
+    updated = deepcopy(project.unit)
+    updated["diagrams"][1]["expected_revision"] = current["revision"]
+    accepted = project.publish([updated])
+    assert accepted["version"] == (2 if published.status_code == 201 else 1)
+    prop = next(item for item in project.manifest(accepted)["units"][0]["assertions"] if item["kind"] == "property")
+    assert prop["type"]["reference"] == {"declaration": {"namespace": "uml.core", "key": "Integer"}, "arguments": []}
