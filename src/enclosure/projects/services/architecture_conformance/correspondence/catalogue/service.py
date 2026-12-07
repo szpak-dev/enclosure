@@ -115,7 +115,9 @@ class CorrespondenceCatalogue:
             CorrespondenceLanguage.PYTHON: (
                 (SourceBuiltinName.LIST, ConstructorKind.SEQUENCE),
                 (SourceBuiltinName.SET, ConstructorKind.SET),
+                (SourceBuiltinName.FROZENSET, ConstructorKind.SET),
                 (SourceBuiltinName.DICT, ConstructorKind.MAP),
+                (SourceBuiltinName.MAPPING_CLASS, ConstructorKind.MAP),
             ),
             CorrespondenceLanguage.TYPESCRIPT: (
                 (SourceBuiltinName.ARRAY_CLASS, ConstructorKind.SEQUENCE),

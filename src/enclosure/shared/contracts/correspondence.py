@@ -1,4 +1,5 @@
 from enum import StrEnum
+from functools import cached_property
 from typing import Annotated, Literal
 
 from modwire.application import SourceTypeKind
@@ -200,6 +201,10 @@ class CorrespondenceContext(BaseModel):
         description="Nominal bindings carried by CorrespondenceContext."
     )
 
+    @cached_property
+    def nominal_bindings_by_source(self) -> dict[SourceNameReference, NominalCorrespondence]:
+        return {binding.source: binding for binding in self.nominal_bindings if binding.profile == self.profile}
+
 
 class VersionConstraint(RootModel[Annotated[VersionIndependent | SupportedVersions, Field(discriminator="kind")]]):
     model_config = ConfigDict(frozen=True)
@@ -255,8 +260,10 @@ class SourceBuiltinName(StrEnum):
     LIST = "list"
     LIST_CLASS = "List"
     SET = "set"
+    FROZENSET = "frozenset"
     SET_CLASS = "Set"
     DICT = "dict"
+    MAPPING_CLASS = "Mapping"
     MAP_CLASS = "Map"
     ARRAY_CLASS = "Array"
     ARRAY = "array"

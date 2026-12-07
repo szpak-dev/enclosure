@@ -16,6 +16,10 @@ class DiagramRevisionConflict(DiagramsError):
 
 
 class DiagramRenderValidationError(DiagramsError):
+    code: str
+    message: str
+    details: str
+
     def __init__(
         self,
         code: str,

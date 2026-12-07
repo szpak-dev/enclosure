@@ -12,6 +12,8 @@ pytestmark = [pytest.mark.django_db, pytest.mark.health]
     (
         (Language.PYTHON, Document.NESTED_CLASS, Source.NESTED_UNKNOWN),
         (Language.PYTHON, Document.MAP_CLASS, Source.WRONG_ARITY),
+        (Language.PYTHON, Document.MAP_CLASS, Source.MAPPING_UNKNOWN),
+        (Language.PYTHON, Document.SET_CLASS, Source.FROZENSET_UNKNOWN),
         (Language.TYPESCRIPT, Document.SEQUENCE_CLASS, Source.NESTED_UNION),
     ),
 )
@@ -30,6 +32,7 @@ def test_unresolved_child_never_verifies_parent(
     restored = {
         Document.NESTED_CLASS: Source.NESTED,
         Document.MAP_CLASS: Source.MAP,
+        Document.SET_CLASS: Source.FROZENSET,
         Document.SEQUENCE_CLASS: Source.SEQUENCE,
     }
     project.source(restored[document], language)
@@ -40,7 +43,9 @@ def test_unresolved_child_never_verifies_parent(
     "language,document,source",
     (
         (Language.PYTHON, Document.SET_CLASS, Source.SET),
+        (Language.PYTHON, Document.SET_CLASS, Source.FROZENSET),
         (Language.PYTHON, Document.MAP_CLASS, Source.MAP),
+        (Language.PYTHON, Document.MAP_CLASS, Source.MAPPING),
         (Language.PYTHON, Document.BYTES_CLASS, Source.BYTES),
         (Language.TYPESCRIPT, Document.SET_CLASS, Source.SET),
         (Language.TYPESCRIPT, Document.MAP_REAL_CLASS, Source.MAP),
@@ -75,7 +80,9 @@ def test_scalar_and_constructor_mapping(
     (
         (Language.PYTHON, Document.NESTED_CLASS, Source.NESTED, Source.NESTED_MISMATCH),
         (Language.PYTHON, Document.MAP_CLASS, Source.MAP, Source.MAP_REVERSED),
+        (Language.PYTHON, Document.MAP_CLASS, Source.MAPPING, Source.MAPPING_REVERSED),
         (Language.PYTHON, Document.SET_CLASS, Source.SET, Source.SEQUENCE_SET),
+        (Language.PYTHON, Document.SET_CLASS, Source.FROZENSET, Source.SEQUENCE_SET),
         (Language.TYPESCRIPT, Document.PRODUCT_CLASS, Source.PRODUCT, Source.PRODUCT_REVERSED),
     ),
 )

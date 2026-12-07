@@ -116,11 +116,11 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
                 owners=reference.coordinate.owners,
                 name=node.form.name,
             )
-            rules.extend(
-                self.catalogue.nominal(binding, len(context.model.resolve(binding.universal_identity).parameters))
-                for binding in context.nominal_bindings
-                if binding.profile == context.profile and binding.source == source
-            )
+            if source in context.nominal_bindings_by_source:
+                binding = context.nominal_bindings_by_source[source]
+                rules.append(
+                    self.catalogue.nominal(binding, len(context.model.resolve(binding.universal_identity).parameters))
+                )
         for rule in rules:
             support = rule.projection.root
             if support.kind != DirectionalSupportKind.SUPPORTED:

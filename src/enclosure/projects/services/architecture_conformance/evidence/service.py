@@ -190,11 +190,12 @@ class ArchitectureEvidenceService:
                     )
                 )
         serializer = TypeAdapter(FilesystemEntry | SourceDeclaration | SourceClassMethod | SourceClassProperty)
+        document = TypeAdapter(dict[str, JsonValue])
         return tuple(
             SourceEvidenceRecord(
                 reference=reference,
                 producer_schema=payloads[(reference.capture_digest, reference.observation)][0],
-                payload=TypeAdapter(dict[str, JsonValue]).validate_json(
+                payload=document.validate_json(
                     serializer.dump_json(payloads[(reference.capture_digest, reference.observation)][1])
                 ),
             )
