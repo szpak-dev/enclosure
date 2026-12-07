@@ -390,14 +390,15 @@ class ProjectsService:
         self,
         project_id: str,
         workspace_id: str,
-        kind: str,
+        kind: HealthFindingKind,
         expected_revision: str,
         offset: int,
         limit: int,
     ) -> HealthFindingPage:
-        return self.reports.read_health_findings(
-            self.check_health(project_id, workspace_id),
-            HealthFindingKind(kind),
+        return self.architecture_conformance.read_health_findings(
+            project_id,
+            workspace_id,
+            kind,
             expected_revision,
             offset,
             limit,

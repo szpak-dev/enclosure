@@ -8,6 +8,7 @@ from ..contracts.model import (
     ConfiguredOperatingContractBinding,
     UnconfiguredOperatingContractBinding,
 )
+from ..health.graph import GuidanceGraphService
 from ..health.model import GuidanceRequirement, GuidanceRule
 from ..health.validation import GuidanceHealthService
 from ..receipts.model import WorkspaceAuthority, WorkspaceContextDiagnostic
@@ -23,6 +24,7 @@ class WorkspaceContextService:
     routing: WorkspaceRoutingService
     receipts: ContextReceiptService
     guidance_health: GuidanceHealthService
+    guidance_graphs: GuidanceGraphService
     max_optional_characters: int = field(default=4096, init=False)
 
     def resolve(
@@ -161,7 +163,7 @@ class WorkspaceContextService:
         project_id: str,
         binding: ConfiguredOperatingContractBinding,
     ) -> tuple[WorkspaceContextDiagnostic, ...]:
-        report = self.guidance_health.check(project_id, binding)
+        report = self.guidance_health.check(self.guidance_graphs.build(project_id, binding))
         return tuple(
             WorkspaceContextDiagnostic(
                 code=(

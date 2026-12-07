@@ -145,7 +145,7 @@ class TestHealthArchitectureAttacks:
             data={"kind": "failure", "expected_revision": "stale", "offset": 0, "limit": 1},
         )
         assert stale.status_code == 422
-        assert stale.json() == {"detail": "Project health changed; check it again before requesting findings."}
+        assert stale.json() == {"detail": "The health result is unavailable; run a new explicit health check."}
 
 
 class TestHealthArchitectureInvariants:

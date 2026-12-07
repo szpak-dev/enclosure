@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from .....shared.contracts.comparison import ArchitectureComparison
 from .....shared.contracts.evidence import SourceEvidenceRecord
+from .....shared.contracts.health_storage import HealthSourceRevision
 from .....shared.contracts.manifest import ArchitectureContractManifest
 from ...reports.model import ArchitectureSource
 
@@ -86,6 +87,7 @@ class CompletedHealthExecutionResult(HealthExecutionResult):
     reports: tuple[dict[str, JsonValue], ...]
     comparison: ArchitectureComparison
     evidence: tuple[SourceEvidenceRecord, ...]
+    source_revision: HealthSourceRevision
 
 
 class IncompleteHealthExecutionResult(HealthExecutionResult):

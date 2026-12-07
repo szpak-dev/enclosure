@@ -1,6 +1,7 @@
 from django.db import models
 
 from ..core.models import ShortUUIDModel
+from ..shared.contracts.health_storage import HealthArtifactBudgetKey, HealthArtifactCollection
 
 
 class GuidanceRelationshipKind(models.TextChoices):
@@ -313,7 +314,38 @@ class ArchitectureContractExclusion(ShortUUIDModel):
         ]
 
 
-class ArchitectureEvidenceDocument(models.Model):
-    revision = models.CharField(max_length=64, primary_key=True)
+class HealthArtifactBudget(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=HealthArtifactBudgetKey.GLOBAL)
+
+
+class HealthArtifact(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE)
+    workspace = models.ForeignKey(WorkspaceBinding, on_delete=models.CASCADE)
+    revision = models.CharField(max_length=64)
     inputs = models.TextField()
-    records = models.TextField()
+    report = models.TextField()
+    content_digest = models.CharField(max_length=64)
+    byte_size = models.PositiveBigIntegerField()
+    published_at = models.DateTimeField(db_index=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("project", "workspace", "revision"), name="projects_health_artifact_unique"
+            ),
+        ]
+
+
+class HealthArtifactEntry(models.Model):
+    artifact = models.ForeignKey(HealthArtifact, on_delete=models.CASCADE, related_name="entries")
+    collection = models.CharField(max_length=16, choices=[(item.value, item.name) for item in HealthArtifactCollection])
+    position = models.PositiveIntegerField()
+    content = models.TextField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("artifact", "collection", "position"), name="projects_health_artifact_entry_unique"
+            ),
+        ]

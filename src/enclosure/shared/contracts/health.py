@@ -13,6 +13,8 @@ class HealthOutcome(StrEnum):
 
 
 class HealthFindingKind(StrEnum):
+    """Select gating failures or advisory findings from a health report."""
+
     FAILURE = "failure"
     ADVISORY = "advisory"
 

@@ -13,13 +13,11 @@ from ....shared.contracts.health import (
     HealthEvidenceKind,
     HealthFindingDocument,
     HealthFindingKind,
-    HealthFindingPage,
     HealthOutcome,
     HealthReport,
     HealthReportSummary,
     ShapeHealthFinding,
 )
-from ...errors import ProjectsError
 from .adapters.architecture import ArchitectureAdapter
 from .model import (
     ArchitectureReportMetadata,
@@ -93,33 +91,6 @@ class ReportsService:
             next_actions=next_actions,
             failures=tuple(HealthFindingDocument(finding) for finding in failures),
             advisories=tuple(HealthFindingDocument(finding) for finding in advisories),
-        )
-
-    def read_health_findings(
-        self,
-        report: HealthReport,
-        kind: HealthFindingKind,
-        expected_revision: str,
-        offset: int,
-        limit: int,
-    ) -> HealthFindingPage:
-        if report.revision != expected_revision:
-            raise ProjectsError("Project health changed; check it again before requesting findings.")
-        findings = report.failures if kind is HealthFindingKind.FAILURE else report.advisories
-        if offset < 0 or offset > len(findings) or limit < 0:
-            raise ProjectsError("Project health finding offset and limit must identify a valid page.")
-        effective_limit = max(1, len(findings) - offset) if limit == 0 else limit
-        items = findings[offset : offset + effective_limit]
-        next_offset = offset + len(items)
-        return HealthFindingPage(
-            revision=report.revision,
-            kind=kind,
-            offset=offset,
-            limit=effective_limit,
-            total=len(findings),
-            items=items,
-            has_more=next_offset < len(findings),
-            next_offset=next_offset,
         )
 
     def generate_insights_report(

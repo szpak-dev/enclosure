@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from ....shared.contracts.comparison import ArchitectureComparison
 from ....shared.contracts.evidence import SourceEvidenceRecord
+from ....shared.contracts.health_storage import HealthSourceRevision
 
 
 class ArchitectureReportMetadata(TypedDict):
@@ -162,6 +163,7 @@ class ArchitectureHealthResult(ReportValue):
     reports: tuple[dict[str, JsonValue], ...]
     comparison: ArchitectureComparison
     evidence: tuple[SourceEvidenceRecord, ...]
+    source_revision: HealthSourceRevision
 
 
 class InsightFindingKind(StrEnum):

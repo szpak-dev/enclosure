@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 from pydantic import Field, JsonValue
 
 from ...shared.contracts.architecture import ArchitectureContractUnitInput
+from ...shared.contracts.health import HealthFindingKind
+from ...shared.contracts.health_storage import HealthArtifactLimit
 from ...shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
 from ...shared.schemas import StrictSchema
 
@@ -385,17 +387,25 @@ class ArchitectureConfigurationContent(StrictSchema):
 
 
 class ReadHealthFindings(StrictSchema):
-    kind: Literal["failure", "advisory"] = Field(description="Finding collection to read.")
+    kind: HealthFindingKind = Field(description="Finding collection to read.")
     expected_revision: str = Field(description="Health revision on which the read is based.")
     offset: int = Field(default=0, description="Finding offset at which the page starts.", ge=0)
-    limit: int = Field(default=0, description="Maximum findings returned; zero selects the remainder.", ge=0)
+    limit: int = Field(
+        default=0,
+        description="Maximum findings returned; zero selects the default bounded page size.",
+        ge=0,
+        le=HealthArtifactLimit.PAGE_MAXIMUM,
+    )
 
 
 class ReadArchitectureHealthFindings(StrictSchema):
     expected_revision: str = Field(description="Exact health report revision on which the page request is based.")
     offset: int = Field(default=0, ge=0, description="Zero-based structural finding offset at which the page begins.")
     limit: int = Field(
-        default=50, ge=1, le=200, description="Maximum structural findings returned in this bounded page."
+        default=HealthArtifactLimit.PAGE_DEFAULT,
+        ge=1,
+        le=HealthArtifactLimit.PAGE_MAXIMUM,
+        description="Maximum structural findings returned in this bounded page.",
     )
 
 

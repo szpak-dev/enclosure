@@ -1,17 +1,26 @@
 from dataclasses import dataclass
 
+from pydantic import ValidationError
 from wireup import injectable
 
-from .....shared.contracts.comparison import ArchitectureComparison
-from .....shared.contracts.evidence import ArchitectureEvidencePage
-from .....shared.contracts.health import HealthOutcome, HealthReport, HealthReportSummary, ProjectHealthReport
+from .....shared.contracts.comparison import ArchitectureComparison, ArchitectureFindingDocument, AssertionReceipt
+from .....shared.contracts.evidence import ArchitectureEvidencePage, SourceEvidenceRecord
+from .....shared.contracts.health import (
+    HealthFindingDocument,
+    HealthFindingKind,
+    HealthFindingPage,
+    HealthOutcome,
+    HealthReport,
+    HealthReportSummary,
+    ProjectHealthReport,
+)
 from .....shared.contracts.reporting import (
     ArchitectureFindingPage,
     ArchitectureHealthGateDecision,
     ArchitectureReceiptPage,
 )
-from ....errors import ProjectsError
-from ...architecture_conformance.evidence.repository import ArchitectureEvidenceRepository
+from ....errors import HealthArtifactUnavailable
+from ...health.artifacts.model import StoredHealthPage
 from .gate import ArchitectureHealthGate
 
 
@@ -19,7 +28,6 @@ from .gate import ArchitectureHealthGate
 @dataclass(frozen=True)
 class ArchitectureHealthReportService:
     gate: ArchitectureHealthGate
-    evidence: ArchitectureEvidenceRepository
 
     def compose(self, report: HealthReport, comparison: ArchitectureComparison) -> ProjectHealthReport:
         passes = self.gate.decide(comparison.conclusion) == ArchitectureHealthGateDecision.CONFORMS_PASS
@@ -48,58 +56,63 @@ class ArchitectureHealthReportService:
             comparison=comparison,
         )
 
-    def read_findings(
-        self, report: ProjectHealthReport, expected_revision: str, offset: int, limit: int
-    ) -> ArchitectureFindingPage:
-        if report.revision != expected_revision:
-            raise ProjectsError("Project health changed; check it again before requesting architecture findings.")
-        findings = report.comparison.findings
-        if offset < 0 or offset > len(findings) or limit < 1:
-            raise ProjectsError("Architecture finding offset and limit must identify a valid bounded page.")
-        items = findings[offset : offset + limit]
-        next_offset = offset + len(items)
+    def read_findings(self, page: StoredHealthPage) -> ArchitectureFindingPage:
+        try:
+            items = tuple(ArchitectureFindingDocument.model_validate_json(item) for item in page.items)
+        except ValidationError as error:
+            raise HealthArtifactUnavailable("Stored health content cannot be read; run a new health check.") from error
         return ArchitectureFindingPage(
-            revision=report.revision,
-            offset=offset,
-            limit=limit,
-            total=len(findings),
-            items=items,
-            has_more=next_offset < len(findings),
-            next_offset=next_offset,
-        )
-
-    def read_receipts(
-        self, report: ProjectHealthReport, expected_revision: str, offset: int, limit: int
-    ) -> ArchitectureReceiptPage:
-        if report.revision != expected_revision:
-            raise ProjectsError("Project health changed; check it again before requesting architecture receipts.")
-        receipts = report.comparison.receipts
-        if offset < 0 or offset > len(receipts) or limit < 1:
-            raise ProjectsError("Receipt offset and limit must identify a valid bounded page.")
-        items = receipts[offset : offset + limit]
-        next_offset = offset + len(items)
-        return ArchitectureReceiptPage(
-            revision=report.revision,
-            offset=offset,
-            limit=limit,
-            total=len(receipts),
-            items=items,
-            has_more=next_offset < len(receipts),
-            next_offset=next_offset,
-        )
-
-    def read_evidence(
-        self, report: ProjectHealthReport, expected_revision: str, offset: int, limit: int
-    ) -> ArchitectureEvidencePage:
-        if report.revision != expected_revision:
-            raise ProjectsError("Project health changed; check it again before requesting architecture evidence.")
-        page = self.evidence.read(report.comparison.inputs.digest, offset, limit)
-        return ArchitectureEvidencePage(
-            revision=report.revision,
+            revision=page.revision,
             offset=page.offset,
             limit=page.limit,
             total=page.total,
-            items=page.items,
+            items=items,
+            has_more=page.has_more,
+            next_offset=page.next_offset,
+        )
+
+    def read_receipts(self, page: StoredHealthPage) -> ArchitectureReceiptPage:
+        try:
+            items = tuple(AssertionReceipt.model_validate_json(item) for item in page.items)
+        except ValidationError as error:
+            raise HealthArtifactUnavailable("Stored health content cannot be read; run a new health check.") from error
+        return ArchitectureReceiptPage(
+            revision=page.revision,
+            offset=page.offset,
+            limit=page.limit,
+            total=page.total,
+            items=items,
+            has_more=page.has_more,
+            next_offset=page.next_offset,
+        )
+
+    def read_evidence(self, page: StoredHealthPage) -> ArchitectureEvidencePage:
+        try:
+            items = tuple(SourceEvidenceRecord.model_validate_json(item) for item in page.items)
+        except ValidationError as error:
+            raise HealthArtifactUnavailable("Stored health content cannot be read; run a new health check.") from error
+        return ArchitectureEvidencePage(
+            revision=page.revision,
+            offset=page.offset,
+            limit=page.limit,
+            total=page.total,
+            items=items,
+            has_more=page.has_more,
+            next_offset=page.next_offset,
+        )
+
+    def read_health_findings(self, page: StoredHealthPage, kind: HealthFindingKind) -> HealthFindingPage:
+        try:
+            items = tuple(HealthFindingDocument.model_validate_json(item) for item in page.items)
+        except ValidationError as error:
+            raise HealthArtifactUnavailable("Stored health content cannot be read; run a new health check.") from error
+        return HealthFindingPage(
+            revision=page.revision,
+            kind=kind,
+            offset=page.offset,
+            limit=page.limit,
+            total=page.total,
+            items=items,
             has_more=page.has_more,
             next_offset=page.next_offset,
         )

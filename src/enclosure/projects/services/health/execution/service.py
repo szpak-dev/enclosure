@@ -49,6 +49,7 @@ class HealthExecutionService:
                 reports=result.reports,
                 comparison=result.comparison,
                 evidence=result.evidence,
+                source_revision=result.source_revision,
             )
         if result.outcome == HealthRunOutcome.CANCELED:
             raise ProjectHealthCanceled(result.detail)

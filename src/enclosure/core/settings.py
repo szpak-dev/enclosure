@@ -6,6 +6,8 @@ import structlog
 from corsheaders.defaults import default_headers, default_methods
 from dotenv import load_dotenv
 
+from ..shared.contracts.health_storage import HealthArtifactLimit
+
 load_dotenv()
 
 
@@ -77,6 +79,9 @@ PROJECT_HEALTH_CACHE_DIRECTORY = os.getenv(
     str(BASE_DIR / ".dev" / "health-cache"),
 )
 PROJECT_HEALTH_CACHE_MAX_BYTES = int(os.getenv("PROJECT_HEALTH_CACHE_MAX_BYTES", "1073741824"))
+PROJECT_HEALTH_CACHE_TTL_SECONDS = int(
+    os.getenv("PROJECT_HEALTH_CACHE_TTL_SECONDS", str(HealthArtifactLimit.RETENTION_SECONDS))
+)
 SECURITY_APPROVAL_TTL_SECONDS = int(os.getenv("SECURITY_APPROVAL_TTL_SECONDS", "900"))
 SECURITY_BEARER_MAX_AGE_SECONDS = int(os.getenv("SECURITY_BEARER_MAX_AGE_SECONDS", "3600"))
 SECURITY_LOCAL_ACTOR_ID = os.getenv("SECURITY_LOCAL_ACTOR_ID", "local-development")

@@ -8,6 +8,7 @@ from modwire.application import (
     ArchitectureConfigValidationError,
     CacheError,
     CacheOptions,
+    ExtractionError,
     ModwireApplication,
     ScanPolicy,
     SourceObservationInvalidatedError,
@@ -43,7 +44,10 @@ class ArchitectureAdapter:
             excluded_patterns=scope.scan_policy.excluded_patterns,
             follow_symlinks=scope.scan_policy.follow_symlinks,
         )
-        observation = application.observe_sources(scope.language, str(root), policy)
+        try:
+            observation = application.observe_sources(scope.language, str(root), policy)
+        except ExtractionError as error:
+            raise ProjectsError(f"Conformance source could not be observed: {error}") from error
         return ArchitectureSourceObservation(observation=observation, source_digest=observation.identity().digest)
 
     def validate_yaml_config(self, boundaries_yaml: str, shape_yaml: str) -> None:
@@ -60,11 +64,14 @@ class ArchitectureAdapter:
     def observe_source(self, source: ArchitectureSource) -> ArchitectureSourceObservation:
         application = ModwireApplication.create()
         config = self.build_configuration(application, source.boundaries_yaml, source.shape_yaml)
-        observation = application.observe_sources(
-            source.report_language,
-            source.architecture_root,
-            ScanPolicy(excluded_patterns=config.excluded_patterns),
-        )
+        try:
+            observation = application.observe_sources(
+                source.report_language,
+                source.architecture_root,
+                ScanPolicy(excluded_patterns=config.excluded_patterns),
+            )
+        except ExtractionError as error:
+            raise ProjectsError(f"Project source could not be observed: {error}") from error
         return ArchitectureSourceObservation(
             observation=observation,
             source_digest=observation.identity().digest,

@@ -4,6 +4,7 @@ from wireup import injectable
 
 from .....diagnostics.services import CacheDiagnosticsContext
 from .....shared.contracts.comparison import ArchitectureComparisonConclusion
+from .....shared.contracts.health_storage import HealthScopeRevision, HealthSourceRevision
 from ...architecture_conformance.evidence.service import ArchitectureEvidenceService
 from ...architecture_conformance.service import ArchitectureConformanceService
 from ...reports.adapters.architecture import ArchitectureAdapter
@@ -47,6 +48,13 @@ class HealthWorkerEvaluationService:
                 reports=reports,
                 comparison=comparison,
                 evidence=self.evidence.records(evidence, comparison),
+                source_revision=HealthSourceRevision(
+                    report_digest=source.source_digest,
+                    scopes=tuple(
+                        HealthScopeRevision(scope=capture.scope, source_digest=capture.revision.source_digest)
+                        for capture in evidence.captures
+                    ),
+                ),
                 cache_outcomes=self.cache.read(),
                 phase_diagnostics=self.phases.read(),
                 detail="",

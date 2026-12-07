@@ -6,17 +6,13 @@ from uuid import uuid4
 import structlog
 from wireup import injectable
 
-from ....shared.contracts.health import ProjectHealthReport
 from ....shared.contracts.operating import OperatingContractReferenceKind
 from ...errors import ProjectHealthCanceled, ProjectHealthTimedOut, ProjectsError
-from ..architecture_conformance.evidence.repository import ArchitectureEvidenceRepository
 from ..architecture_manifests.service import ArchitectureManifestService
-from ..contracts.model import ConfiguredOperatingContractBinding
-from ..registry.model import ArchitectureConfiguration, Project
 from ..reports.architecture.service import ArchitectureHealthReportService
-from ..reports.model import ArchitectureSource, HealthReportSet
+from ..reports.model import HealthReportSet
 from ..reports.service import ReportsService
-from ..workspaces.model import WorkspaceBinding
+from .artifacts.model import HealthArtifact, HealthEvaluationInputs
 from .execution.model import HealthRunOutcome
 from .execution.service import HealthExecutionService
 from .validation import GuidanceHealthService
@@ -32,15 +28,11 @@ class ProjectHealthService:
     guidance: GuidanceHealthService
     architecture_manifests: ArchitectureManifestService
     architecture_health_reports: ArchitectureHealthReportService
-    evidence: ArchitectureEvidenceRepository
 
-    def check(
-        self,
-        project: Project,
-        workspace: WorkspaceBinding,
-        configuration: ArchitectureConfiguration,
-        binding: ConfiguredOperatingContractBinding,
-    ) -> ProjectHealthReport:
+    def check(self, inputs: HealthEvaluationInputs) -> HealthArtifact:
+        project = inputs.project
+        workspace = inputs.workspace
+        binding = inputs.binding
         run_id = uuid4().hex
         started_ns = perf_counter_ns()
         outcome = HealthRunOutcome.FAILED
@@ -64,14 +56,7 @@ class ProjectHealthService:
             manifest = self.architecture_manifests.compile(project.id, reference.id)
             if manifest.publication_revision != reference.revision:
                 raise ProjectsError("The accepted architecture contract revision has drifted.")
-            source = ArchitectureSource(
-                project_id=project.id,
-                workspace_id=workspace.id,
-                architecture_root=workspace.architecture_root,
-                report_language=project.language_id,
-                boundaries_yaml=configuration.boundaries_yaml,
-                shape_yaml=configuration.shape_yaml,
-            )
+            source = inputs.source()
             architecture = self.execution.execute(
                 run_id,
                 source,
@@ -86,7 +71,7 @@ class ProjectHealthService:
                 workspace_id=workspace.id,
             )
             try:
-                guidance = self.guidance.check(project.id, binding)
+                guidance = self.guidance.check(inputs.guidance)
             finally:
                 guidance_finished_ns = perf_counter_ns()
                 self.logger.info(
@@ -125,9 +110,13 @@ class ProjectHealthService:
                     project_id=project.id,
                     workspace_id=workspace.id,
                 )
-            self.evidence.publish(architecture.comparison.inputs, architecture.evidence)
             outcome = HealthRunOutcome.COMPLETED
-            return self.architecture_health_reports.compose(report, architecture.comparison)
+            return HealthArtifact(
+                evaluation=inputs,
+                source_revision=architecture.source_revision,
+                report=self.architecture_health_reports.compose(report, architecture.comparison),
+                evidence=architecture.evidence,
+            )
         except ProjectHealthCanceled:
             outcome = HealthRunOutcome.CANCELED
             raise

@@ -37,7 +37,6 @@ def test_restart_preserves_pinned_contracts(server: Server, tmp_path: Path) -> N
         assert api.get(publication_url + "/manifest") == manifest
         assert api.get(context_url) == context
         assert api.get(class_url) == project.classes
-        assert api.get(health_url) == report
         for name, page in pages.items():
             assert (
                 api.get(
@@ -46,6 +45,7 @@ def test_restart_preserves_pinned_contracts(server: Server, tmp_path: Path) -> N
                 )
                 == page
             )
+        assert api.get(health_url) == report
         for base, first, expected in (
             (model_url + "?", model_page, context["model"]),
             (context_url + f"/content?expected_revision={context['revision']}&", context_page, context),
