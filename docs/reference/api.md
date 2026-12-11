@@ -230,7 +230,6 @@ The OpenAPI components define these named transport schemas:
 - `ContextOmission`
 - `ContextReceipt`
 - `CorrespondenceConfiguration`
-- `CorrespondenceLanguage`
 - `CorrespondenceProvenance`
 - `CoverageAssertion`
 - `CoverageAssertionReference`
@@ -312,6 +311,7 @@ The OpenAPI components define these named transport schemas:
 - `KnownSourceVersion`
 - `Language`
 - `LanguageObservationScope`
+- `LanguageRuleReference`
 - `LanguageScope`
 - `MemberCoordinate`
 - `MethodAssertion`

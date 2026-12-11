@@ -4,9 +4,9 @@ from modwire.application import SourceTypeNode
 
 from .......shared.contracts.correspondence import CorrespondenceContext, SourceTypeSelector, UnverifiedReason
 from .......shared.contracts.evidence import EvidenceReference, SourceEvidence
-from .model import RuleNotApplicable, RuleProjectionResult
-from .resolver import TypeProjectionResolver
-from .rule import ProjectionRule
+from ...rules.projection.model import RuleNotApplicable, RuleProjectionResult
+from ...rules.projection.resolver import TypeProjectionResolver
+from ...rules.projection.rule import ProjectionRule
 
 
 @dataclass(frozen=True)

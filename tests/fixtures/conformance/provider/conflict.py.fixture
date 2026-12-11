@@ -1,0 +1,17 @@
+from dataclasses import dataclass
+from enum import StrEnum
+
+from wireup import injectable
+
+from ..provider import LanguageProfileProvider
+from .provider import ExampleProfileProvider
+
+
+class ConflictQualifier(StrEnum):
+    PROVIDER = "example-conflicting-provider"
+
+
+@injectable(as_type=LanguageProfileProvider, qualifier=ConflictQualifier.PROVIDER)
+@dataclass(frozen=True)
+class ConflictingExampleProvider(ExampleProfileProvider):
+    pass

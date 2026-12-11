@@ -127,6 +127,10 @@ class SupportedVersions(BaseModel):
     )
     values: frozenset[str] = Field(min_length=1, description="Values carried by SupportedVersions.")
 
+    @field_serializer("values")
+    def serialize_values(self, values: frozenset[str]) -> tuple[str, ...]:
+        return tuple(sorted(values))
+
 
 class TypeArgumentSourceRepresentation(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -245,60 +249,6 @@ class SourceTypeSelector(
     model_config = ConfigDict(frozen=True)
 
 
-class CorrespondenceLanguage(StrEnum):
-    PYTHON = "python"
-    TYPESCRIPT = "typescript"
-    PHP = "php"
-    JAVA = "java"
-    RUBY = "ruby"
-
-
-class CorrespondenceVersion(StrEnum):
-    V2 = "2"
-    V3 = "3"
-
-
-class SourceBuiltinName(StrEnum):
-    ANNOTATED = "Annotated"
-    TYPING_ANNOTATED = "typing.Annotated"
-    EXTENSIONS_ANNOTATED = "typing_extensions.Annotated"
-    STR = "str"
-    STRING = "string"
-    STRING_CLASS = "String"
-    INT = "int"
-    INTEGER = "integer"
-    INTEGER_CLASS = "Integer"
-    FLOAT = "float"
-    FLOAT_CLASS = "Float"
-    NUMBER = "number"
-    DOUBLE = "double"
-    BOOL = "bool"
-    BOOLEAN = "boolean"
-    BOOLEAN_CLASS = "Boolean"
-    TRUE_CLASS = "TrueClass"
-    FALSE_CLASS = "FalseClass"
-    BYTES = "bytes"
-    LIST = "list"
-    LIST_CLASS = "List"
-    SEQUENCE_CLASS = "Sequence"
-    SET = "set"
-    FROZENSET = "frozenset"
-    SET_CLASS = "Set"
-    DICT = "dict"
-    MAPPING_CLASS = "Mapping"
-    MAP_CLASS = "Map"
-    ARRAY_CLASS = "Array"
-    ARRAY = "array"
-    HASH_CLASS = "Hash"
-    NONE = "None"
-    NONE_TYPE = "NoneType"
-    VOID = "void"
-    VOID_CLASS = "Void"
-    NIL_CLASS = "NilClass"
-    NIL = "nil"
-    NULL = "null"
-
-
 class ArraySourceRepresentation(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     kind: Literal[SourceRepresentationKind.ARRAYSOURCEREPRESENTATION] = Field(
@@ -346,7 +296,7 @@ class SourceRepresentation(
 
 class CorrespondenceRuleFamily(StrEnum):
     TYPE = "type"
-    TYPE_ANNOTATIONS = "type_annotations"
+    LANGUAGE = "language"
     DECLARATIONS = "declarations"
     SIGNATURES = "signatures"
     NOMINAL = "nominal"
@@ -358,7 +308,7 @@ class TypeRuleReference(BaseModel):
         default=CorrespondenceRuleFamily.TYPE,
         description="Rule maps an explicit source type form to a universal identity.",
     )
-    language: CorrespondenceLanguage = Field(description="Source language governed by the rule.")
+    language: str = Field(min_length=1, description="Source language identifier supplied by its profile provider.")
     selector: SourceTypeSelector = Field(description="Exact source form and names selected by this rule.")
     target: ModelIdentity = Field(description="Universal identity produced by this rule.")
 
@@ -368,11 +318,19 @@ class StructuralRuleReference(BaseModel):
     family: Literal[
         CorrespondenceRuleFamily.DECLARATIONS,
         CorrespondenceRuleFamily.SIGNATURES,
-        CorrespondenceRuleFamily.TYPE_ANNOTATIONS,
     ] = Field(
         description="Structural facts supplied by the rule.",
     )
-    language: CorrespondenceLanguage = Field(description="Source language governed by the rule.")
+    language: str = Field(min_length=1, description="Source language identifier supplied by its profile provider.")
+
+
+class LanguageRuleReference(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    family: Literal[CorrespondenceRuleFamily.LANGUAGE] = Field(
+        default=CorrespondenceRuleFamily.LANGUAGE, description="Rule owned by an injected language profile provider."
+    )
+    language: str = Field(min_length=1, description="Source language identifier supplied by its profile provider.")
+    key: str = Field(min_length=1, description="Exact rule key owned by the language package.")
 
 
 class NominalRuleReference(BaseModel):
@@ -387,7 +345,7 @@ class NominalRuleReference(BaseModel):
 class RuleReference(
     RootModel[
         Annotated[
-            TypeRuleReference | StructuralRuleReference | NominalRuleReference,
+            TypeRuleReference | StructuralRuleReference | NominalRuleReference | LanguageRuleReference,
             Field(discriminator="family"),
         ]
     ]

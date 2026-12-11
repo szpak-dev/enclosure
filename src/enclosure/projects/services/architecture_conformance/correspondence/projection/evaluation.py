@@ -29,6 +29,7 @@ from ......shared.contracts.evidence import (
 )
 from ......shared.contracts.path import RelativeSourcePath
 from .....errors import ProjectsError, UnsupportedCorrespondenceProfile
+from ..catalogue.nominal import NominalRuleFactory
 from ..catalogue.service import CorrespondenceCatalogue
 from ..rules.model import DirectionalSupportKind
 from ..rules.projection.declaration import DeclarationProjectionRule
@@ -41,6 +42,7 @@ from ..rules.projection.signature import SignatureProjectionRule
 @dataclass(frozen=True)
 class RuleProjectionEvaluator(TypeProjectionResolver):
     catalogue: CorrespondenceCatalogue
+    nominals: NominalRuleFactory
 
     def provenance(
         self, evidence: SourceEvidence, context: CorrespondenceContext, references: tuple[EvidenceReference, ...]
@@ -119,7 +121,7 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
             if source in context.nominal_bindings_by_source:
                 binding = context.nominal_bindings_by_source[source]
                 rules.append(
-                    self.catalogue.nominal(binding, len(context.model.resolve(binding.universal_identity).parameters))
+                    self.nominals.create(binding, len(context.model.resolve(binding.universal_identity).parameters))
                 )
         for rule in rules:
             support = rule.projection.root

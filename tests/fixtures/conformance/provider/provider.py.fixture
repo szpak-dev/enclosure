@@ -1,0 +1,111 @@
+from dataclasses import dataclass
+from enum import StrEnum
+
+from modwire.application import FactCapability
+from wireup import injectable
+
+from .......shared.contracts.correspondence import (
+    CorrespondenceRuleFamily,
+    ExactSourceNames,
+    MappingFidelity,
+    NamedSourceRepresentation,
+    NamedSourceTypeSelector,
+    ProfileApplicability,
+    RoundTripGuarantee,
+    RuleReference,
+    SourceNameSelector,
+    SourceRepresentation,
+    SourceTypeSelector,
+    StructuralRuleReference,
+    TypeRuleReference,
+    UnsupportedSourceRepresentation,
+    UnverifiedReason,
+    VersionConstraint,
+    VersionIndependent,
+)
+from .......shared.contracts.universal import ModelIdentity, UniversalNamespace
+from .......shared.contracts.vocabulary import PrimitiveKind
+from ...catalogue.factory import CorrespondenceRuleFactory
+from ...catalogue.model import CorrespondenceProfile, CorrespondenceRuleDefinition
+from ...catalogue.revision import CorrespondenceRevisionService
+from ...rules.projection.declaration import DeclarationProjectionRule
+from ...rules.projection.named import NamedTypeProjectionRule
+from ...rules.projection.signature import SignatureProjectionRule
+from ..provider import LanguageProfileProvider
+
+
+class FixtureIdentity(StrEnum):
+    PROFILE = "example-independent"
+    LANGUAGE = "python"
+    VERSION = "1"
+    SOURCE_NAME = "str"
+
+
+@injectable(as_type=LanguageProfileProvider, qualifier=FixtureIdentity.PROFILE)
+@dataclass(frozen=True)
+class ExampleProfileProvider(LanguageProfileProvider):
+    rules: CorrespondenceRuleFactory
+    revisions: CorrespondenceRevisionService
+
+    def profile(self) -> CorrespondenceProfile:
+        selector = SourceTypeSelector(
+            NamedSourceTypeSelector(
+                names=SourceNameSelector(ExactSourceNames(names=frozenset((FixtureIdentity.SOURCE_NAME,))))
+            )
+        )
+        target = ModelIdentity(namespace=UniversalNamespace.CORE, key=PrimitiveKind.STRING)
+        rules = [
+            self.rules.type_rule(
+                CorrespondenceRuleDefinition(
+                    reference=RuleReference(
+                        TypeRuleReference(language=FixtureIdentity.LANGUAGE, selector=selector, target=target)
+                    ),
+                    version=FixtureIdentity.VERSION,
+                    configuration={"selector": selector.model_dump_json(), "target": target.model_dump_json()},
+                    source=SourceRepresentation(
+                        NamedSourceRepresentation(name=FixtureIdentity.SOURCE_NAME, arguments=())
+                    ),
+                    capabilities=(FactCapability.TYPE_REFERENCES,),
+                    projection_fidelity=MappingFidelity.FACTS_PRESERVED,
+                    realization_fidelity=MappingFidelity.FACTS_PRESERVED,
+                    round_trip=RoundTripGuarantee.NOT_GUARANTEED,
+                ),
+                NamedTypeProjectionRule(selector, target),
+                target,
+            )
+        ]
+        for family, projection in (
+            (CorrespondenceRuleFamily.DECLARATIONS, DeclarationProjectionRule()),
+            (CorrespondenceRuleFamily.SIGNATURES, SignatureProjectionRule(frozenset())),
+        ):
+            rules.append(
+                self.rules.projection_rule(
+                    CorrespondenceRuleDefinition(
+                        reference=RuleReference(
+                            StructuralRuleReference(language=FixtureIdentity.LANGUAGE, family=family)
+                        ),
+                        version=FixtureIdentity.VERSION,
+                        configuration={},
+                        source=SourceRepresentation(
+                            UnsupportedSourceRepresentation(reason=UnverifiedReason.NO_APPLICABLE_RULE)
+                        ),
+                        capabilities=(FactCapability.SYMBOLS,),
+                        projection_fidelity=MappingFidelity.FACTS_PRESERVED,
+                        realization_fidelity=MappingFidelity.UNSUPPORTED,
+                        round_trip=RoundTripGuarantee.NOT_GUARANTEED,
+                    ),
+                    projection,
+                )
+            )
+        applicability = ProfileApplicability(
+            versions=VersionConstraint(VersionIndependent()), dialects=VersionConstraint(VersionIndependent())
+        )
+        profile_rules = tuple(reversed(rules))
+        return CorrespondenceProfile(
+            revision=self.revisions.profile(
+                FixtureIdentity.PROFILE, FixtureIdentity.LANGUAGE, FixtureIdentity.VERSION, applicability, profile_rules
+            ),
+            language=FixtureIdentity.LANGUAGE,
+            applicability=applicability,
+            rules=profile_rules,
+        )

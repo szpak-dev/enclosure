@@ -6,7 +6,7 @@ from .correspondence import ProfileRevision
 
 
 class ConformanceEngineRevision(StrEnum):
-    UNIVERSAL_V2 = "universal-structural-v2"
+    UNIVERSAL_V3 = "universal-structural-v3"
 
 
 class SourceCaptureRevision(BaseModel):

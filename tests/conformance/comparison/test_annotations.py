@@ -61,8 +61,11 @@ def test_annotated_property_parameter_and_result_keep_structural_types(project: 
         assert receipt["status"] == "verified"
         provenance = receipt["provenance"]
         assert len(provenance["profiles"]) == 1
-        assert provenance["profiles"][0]["version"] == "3"
-        assert any(rule["reference"]["family"] == "type_annotations" for rule in provenance["rules"])
+        assert provenance["profiles"][0]["version"] == "4"
+        assert any(
+            rule["reference"] == {"family": "language", "language": "python", "key": "annotated"}
+            for rule in provenance["rules"]
+        )
         assert provenance["source_evidence"]
     assert "permitted_values" in comparison["scope"]["excluded_characteristics"]
     assert "runtime_behavior" in comparison["scope"]["excluded_characteristics"]

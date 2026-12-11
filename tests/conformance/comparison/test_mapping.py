@@ -141,7 +141,10 @@ def test_nominal_mapping_requires_exact_location(
     assert any(item["reason"] == "no_applicable_rule" for item in comparison["findings"])
 
 
-@pytest.mark.parametrize("field,value", (("profile_id", "example-unsupported"), ("digest", "example-altered")))
+@pytest.mark.parametrize(
+    "field,value",
+    (("profile_id", "example-unsupported"), ("digest", "example-altered"), ("version", "3")),
+)
 def test_unknown_profile_is_unverified(project: Project, factory: Factory, field: str, value: str) -> None:
     unit = deepcopy(project.unit)
     scope = unit["correspondence"]["scopes"][0]

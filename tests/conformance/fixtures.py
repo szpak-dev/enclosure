@@ -195,6 +195,10 @@ class Documents:
         profiles = json.loads((self.directory / "profiles.json").read_text(encoding="utf-8"))
         return next(item for item in profiles if item["profile_id"] == language)
 
+    def retired_profile(self, language: Language) -> dict[str, JsonValue]:
+        profiles = json.loads((self.directory / "retired-profiles.json").read_text(encoding="utf-8"))
+        return next(item for item in profiles if item["profile_id"] == language)
+
     def source(self, language: Language, variant: Source) -> Path:
         return next((self.directory.parent / "source" / "conformance" / language / variant).iterdir())
 

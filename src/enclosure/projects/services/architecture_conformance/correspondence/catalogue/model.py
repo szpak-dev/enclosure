@@ -1,6 +1,8 @@
 from dataclasses import dataclass
+from enum import StrEnum
 
 from modwire.application import FactCapability
+from pydantic import JsonValue
 
 from ......shared.contracts.correspondence import (
     LanguageScope,
@@ -8,11 +10,29 @@ from ......shared.contracts.correspondence import (
     ProfileApplicability,
     ProfileRevision,
     RoundTripGuarantee,
+    RuleReference,
     RuleRevision,
+    SourceRepresentation,
     SourceVersionKind,
     VersionConstraintKind,
 )
 from ..rules.model import ProjectionSupport, RealizationSupport
+
+
+class NominalRuleVersion(StrEnum):
+    CURRENT = "3"
+
+
+@dataclass(frozen=True)
+class CorrespondenceRuleDefinition:
+    reference: RuleReference
+    version: str
+    configuration: JsonValue
+    source: SourceRepresentation
+    capabilities: tuple[FactCapability, ...]
+    projection_fidelity: MappingFidelity
+    realization_fidelity: MappingFidelity
+    round_trip: RoundTripGuarantee
 
 
 @dataclass(frozen=True)

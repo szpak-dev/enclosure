@@ -17,6 +17,7 @@ from .....shared.contracts.realization import (
 from .....shared.contracts.universal import TypeReference
 from ....errors import UnsupportedCorrespondenceProfile
 from .catalogue.model import CorrespondenceRule
+from .catalogue.nominal import NominalRuleFactory
 from .catalogue.service import CorrespondenceCatalogue
 from .rules.model import DirectionalSupportKind
 from .rules.realization.resolver import TypeRealizationResolver
@@ -31,6 +32,7 @@ class RealizationPlanner(ABC):
 @dataclass(frozen=True)
 class ProfileRealizationPlanner(RealizationPlanner, TypeRealizationResolver):
     catalogue: CorrespondenceCatalogue
+    nominals: NominalRuleFactory
 
     def empty(self, digest: str, context: CorrespondenceContext) -> RealizationResult:
         return RealizationResult(
@@ -61,7 +63,7 @@ class ProfileRealizationPlanner(RealizationPlanner, TypeRealizationResolver):
         return (
             *profile.rules,
             *(
-                self.catalogue.nominal(binding, len(context.model.resolve(binding.universal_identity).parameters))
+                self.nominals.create(binding, len(context.model.resolve(binding.universal_identity).parameters))
                 for binding in context.nominal_bindings
                 if binding.profile == context.profile and binding.source.scope_key == context.scope.key
             ),

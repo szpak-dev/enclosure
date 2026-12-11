@@ -100,7 +100,7 @@ class ArchitectureEvidenceService:
             configuration_digest=configuration_digest,
             filesystem_digest=filesystem_digest,
             captures=revisions,
-            engine_revision=ConformanceEngineRevision.UNIVERSAL_V2,
+            engine_revision=ConformanceEngineRevision.UNIVERSAL_V3,
             digest=self.digest(
                 {
                     "manifest_digest": manifest.digest,
@@ -108,7 +108,7 @@ class ArchitectureEvidenceService:
                     "configuration_digest": configuration_digest,
                     "filesystem_digest": filesystem_digest,
                     "captures": [revision.model_dump_json() for revision in revisions],
-                    "engine_revision": ConformanceEngineRevision.UNIVERSAL_V2,
+                    "engine_revision": ConformanceEngineRevision.UNIVERSAL_V3,
                 }
             ),
         )

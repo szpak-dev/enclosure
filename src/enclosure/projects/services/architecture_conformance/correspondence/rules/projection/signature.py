@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from modwire.application import SourceParameterBindingKind, SourceParameterKind, SourceTypeKind, SourceTypeNode
 
-from .......shared.contracts.correspondence import CorrespondenceContext, SourceBuiltinName, UnverifiedReason
+from .......shared.contracts.correspondence import CorrespondenceContext, UnverifiedReason
 from .......shared.contracts.evidence import (
     EstablishedFact,
     EvidenceReference,
@@ -29,7 +29,7 @@ from .rule import ProjectionRule
 
 @dataclass(frozen=True)
 class SignatureProjectionRule(ProjectionRule):
-    no_result_names: frozenset[SourceBuiltinName]
+    no_result_names: frozenset[str]
 
     def project(
         self, evidence: SourceEvidence, context: CorrespondenceContext, resolver: TypeProjectionResolver
