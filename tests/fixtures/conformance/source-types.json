@@ -1,0 +1,32 @@
+{
+  "String": {
+    "root": {
+      "form": {
+        "kind": "named",
+        "name": "str"
+      },
+      "children": []
+    },
+    "limitations": []
+  },
+  "Integer": {
+    "root": {
+      "form": {
+        "kind": "named",
+        "name": "int"
+      },
+      "children": []
+    },
+    "limitations": []
+  },
+  "Boolean": {
+    "root": {
+      "form": {
+        "kind": "named",
+        "name": "bool"
+      },
+      "children": []
+    },
+    "limitations": []
+  }
+}

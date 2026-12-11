@@ -7,24 +7,25 @@ from typing import ClassVar, cast
 from pydantic import JsonValue
 from wireup import injectable
 
-from ...errors import ProjectsError
-from ..health.attestations.model import ArchitectureConformanceAttestation
+from ....shared.contracts.health import (
+    FlowHealthFinding,
+    GuidanceHealthFinding,
+    HealthEvidenceKind,
+    HealthFindingDocument,
+    HealthFindingKind,
+    HealthOutcome,
+    HealthReport,
+    HealthReportSummary,
+    ShapeHealthFinding,
+)
 from .adapters.architecture import ArchitectureAdapter
 from .model import (
     ArchitectureReportMetadata,
     ArchitectureSource,
     ClusterInput,
-    ConformanceHealthFinding,
     FlowFindingInput,
-    FlowHealthFinding,
     GuidanceFindingInput,
-    GuidanceHealthFinding,
-    HealthFindingKind,
-    HealthFindingPage,
-    HealthOutcome,
-    HealthReport,
     HealthReportSet,
-    HealthReportSummary,
     HotspotInput,
     InsightContentPage,
     InsightFinding,
@@ -34,7 +35,6 @@ from .model import (
     InsightReportSet,
     InsightsReport,
     ShapeFindingInput,
-    ShapeHealthFinding,
 )
 from .paging import InsightPagingService
 
@@ -65,28 +65,10 @@ class ReportsService:
                     title=title,
                     failure_count=len(report_failures),
                     advisory_count=len(report_advisories),
-                    coverage=(),
                 )
             )
             failures.extend(report_failures)
             advisories.extend(report_advisories)
-        conformance_failures = tuple(
-            ConformanceHealthFinding(
-                kind="conformance",
-                **finding.model_dump(mode="python"),
-            )
-            for finding in report.conformance.findings
-        )
-        summaries.append(
-            HealthReportSummary(
-                id=report.conformance.id,
-                title=report.conformance.title,
-                failure_count=len(conformance_failures),
-                advisory_count=0,
-                coverage=report.conformance.coverage,
-            )
-        )
-        failures.extend(conformance_failures)
         targets = tuple(dict.fromkeys(finding.target for finding in (*failures, *advisories)))
         next_actions = tuple(dict.fromkeys(finding.next_action for finding in (*failures, *advisories)))
         outcome = (
@@ -100,7 +82,6 @@ class ReportsService:
             revision=self.health_revision(report),
             outcome=outcome,
             healthy=report.healthy,
-            attestation=report.attestation,
             reports=tuple(summaries),
             failure_count=len(failures),
             advisory_count=len(advisories),
@@ -108,44 +89,8 @@ class ReportsService:
             advisory_kind=HealthFindingKind.ADVISORY,
             targets=targets,
             next_actions=next_actions,
-            failures=tuple(failures),
-            advisories=tuple(advisories),
-        )
-
-    def read_health_attestation(
-        self,
-        report: HealthReport,
-        expected_revision: str,
-    ) -> ArchitectureConformanceAttestation:
-        if report.revision != expected_revision:
-            raise ProjectsError("Project health changed; check it again before requesting the attestation.")
-        return report.attestation
-
-    def read_health_findings(
-        self,
-        report: HealthReport,
-        kind: HealthFindingKind,
-        expected_revision: str,
-        offset: int,
-        limit: int,
-    ) -> HealthFindingPage:
-        if report.revision != expected_revision:
-            raise ProjectsError("Project health changed; check it again before requesting findings.")
-        findings = report.failures if kind is HealthFindingKind.FAILURE else report.advisories
-        if offset < 0 or offset > len(findings) or limit < 0:
-            raise ProjectsError("Project health finding offset and limit must identify a valid page.")
-        effective_limit = max(1, len(findings) - offset) if limit == 0 else limit
-        items = findings[offset : offset + effective_limit]
-        next_offset = offset + len(items)
-        return HealthFindingPage(
-            revision=report.revision,
-            kind=kind,
-            offset=offset,
-            limit=effective_limit,
-            total=len(findings),
-            items=items,
-            has_more=next_offset < len(findings),
-            next_offset=next_offset,
+            failures=tuple(HealthFindingDocument(finding) for finding in failures),
+            advisories=tuple(HealthFindingDocument(finding) for finding in advisories),
         )
 
     def generate_insights_report(
@@ -227,7 +172,7 @@ class ReportsService:
         location = f"{symbol_kind} {symbol_name}" if symbol_name else symbol_kind
         target = f"{source_file}::{symbol_kind}:{symbol_name}" if symbol_name else source_file
         return ShapeHealthFinding(
-            kind="shape",
+            kind=HealthEvidenceKind.SHAPE,
             rule=rule,
             target=target,
             message=f"{location} reports {actual!r}; configured limit is {limit!r} in realm {realm!r}.",
@@ -249,7 +194,7 @@ class ReportsService:
             f"{path[violation_index - 1]} → {path[violation_index]}" if violation_index > 0 else path[violation_index]
         )
         return FlowHealthFinding(
-            kind="flow",
+            kind=HealthEvidenceKind.FLOW,
             rule=rule,
             target=target,
             message=finding["message"],
@@ -265,7 +210,7 @@ class ReportsService:
         target = finding["source_id"]
         rule = finding["rule"]
         return GuidanceHealthFinding(
-            kind="guidance",
+            kind=HealthEvidenceKind.GUIDANCE,
             rule=rule,
             target=target,
             message=finding["message"],
@@ -310,8 +255,7 @@ class ReportsService:
         canonical = json.dumps(
             {
                 "reports": report.reports,
-                "conformance": report.conformance.model_dump(mode="json"),
-                "attestation": report.attestation.model_dump(mode="json"),
+                "comparison": report.comparison.model_dump(mode="json"),
             },
             ensure_ascii=False,
             separators=(",", ":"),

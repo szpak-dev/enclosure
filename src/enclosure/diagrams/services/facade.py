@@ -1,10 +1,19 @@
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 from django.db.models import QuerySet
 from pydantic import JsonValue
 from wireup import injectable
 
+from ...shared.contracts.authoring import (
+    AuthoringContentPage,
+    BindAuthoringModel,
+    DeclarationModelBinding,
+    DiagramAuthoringContext,
+    PublishUniversalModel,
+)
+from ...shared.contracts.snapshot import DiagramContractSnapshot
+from ...shared.contracts.structure import ClassStructureContract, TreeStructureContract
+from ...shared.contracts.universal import UniversalContractModel
 from ..api.schemas import (
     ApplyDiagramCommand,
     ApplyDiagramCommandBatch,
@@ -18,9 +27,10 @@ from ..api.schemas import (
 from ..models import Diagram, DiagramOrderField, DiagramOrdering, DiagramSet, SortDirection
 from .catalog import DiagramCatalogService, DiagramKindContentPage
 from .content import DiagramContentDocument, DiagramContentPage, DiagramContentService
-from .contracts import DiagramContractService, DiagramContractSnapshot
-from .contracts.semantics.model import DiagramContractSemantics
-from .contracts.semantics.service import DiagramContractSemanticsService
+from .contracts.authoring.content import AuthoringContentService
+from .contracts.authoring.model_service import UniversalModelService
+from .contracts.service import DiagramContractService
+from .contracts.structure.service import DiagramStructureService
 from .diagram_sets.model import DiagramSetPage
 from .diagram_sets.service import DiagramSetService
 from .editing.model import DiagramBatchReceipt, DiagramPage
@@ -35,7 +45,9 @@ class DiagramsService:
     catalog: DiagramCatalogService
     content: DiagramContentService
     contracts: DiagramContractService
-    semantics: DiagramContractSemanticsService
+    models: UniversalModelService
+    authoring_content: AuthoringContentService
+    structure: DiagramStructureService
     diagram_sets: DiagramSetService
     editing: DiagramEditingService
     png: DiagramPngService
@@ -107,14 +119,42 @@ class DiagramsService:
     ) -> DiagramContractSnapshot:
         return self.contracts.resolve(diagram_set_id, diagram_id, expected_revision)
 
-    def interpret_contract_snapshot(
+    def tree_structure(
+        self, snapshot: dict[str, JsonValue], snapshot_version: int, registry_fingerprint: str
+    ) -> TreeStructureContract:
+        return self.structure.tree_structure(snapshot, snapshot_version, registry_fingerprint)
+
+    def class_structure(
         self,
-        kind: str,
-        snapshot: Mapping[str, JsonValue],
+        diagram_id: str,
+        snapshot: dict[str, JsonValue],
         snapshot_version: int,
         registry_fingerprint: str,
-    ) -> DiagramContractSemantics:
-        return self.semantics.interpret(kind, snapshot, snapshot_version, registry_fingerprint)
+        context: DiagramAuthoringContext,
+    ) -> ClassStructureContract:
+        return self.structure.class_structure(diagram_id, snapshot, snapshot_version, registry_fingerprint, context)
+
+    def publish_universal_model(self, input: PublishUniversalModel) -> UniversalContractModel:
+        return self.models.publish(input)
+
+    def initialize_authoring_model(
+        self, diagram_set_id: str, model_revision: str, bindings: tuple[DeclarationModelBinding, ...]
+    ) -> DiagramAuthoringContext:
+        return self.models.initialize(diagram_set_id, model_revision, bindings)
+
+    def bind_authoring_model(self, diagram_set_id: str, input: BindAuthoringModel) -> DiagramAuthoringContext:
+        return self.models.bind(diagram_set_id, input)
+
+    def get_authoring_context(self, diagram_set_id: str) -> DiagramAuthoringContext:
+        return self.models.get_context(diagram_set_id)
+
+    def read_universal_model_content(self, model_revision: str, offset: int, limit: int) -> AuthoringContentPage:
+        return self.authoring_content.read_model(model_revision, offset, limit)
+
+    def read_authoring_context_content(
+        self, diagram_set_id: str, expected_revision: str, offset: int, limit: int
+    ) -> AuthoringContentPage:
+        return self.authoring_content.read_context(diagram_set_id, expected_revision, offset, limit)
 
     def read_diagram_content(
         self,

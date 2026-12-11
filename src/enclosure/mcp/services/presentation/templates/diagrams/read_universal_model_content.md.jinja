@@ -1,0 +1,11 @@
+Bounded immutable universal model content.
+
+- Revision: `{{ properties.revision }}`
+- Characters: {{ properties.offset }}–{{ properties.next_offset }} of {{ properties.total_characters }}
+
+```json
+{{ properties.content }}
+```
+{% if properties.has_more %}
+Use the supplied continuation for the next page.
+{% endif %}

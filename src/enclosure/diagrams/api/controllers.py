@@ -6,7 +6,7 @@ from django.utils.cache import patch_vary_headers
 from django.utils.http import content_disposition_header
 from modwire_hex.django import DjangoRequest
 from ninja import Path, Query, Status
-from ninja_extra import ControllerBase, api_controller, http_get, route
+from ninja_extra import ControllerBase, api_controller, http_get, http_post, http_put, route
 from sirenity import (
     SirenContinuation,
     SirenFollowUp,
@@ -17,7 +17,14 @@ from sirenity import (
     siren_pagination,
 )
 
-from ...security.adapters.http import SecurityPermission
+from ...shared.contracts.authoring import (
+    AuthoringContentPage,
+    BindAuthoringModel,
+    DiagramAuthoringContext,
+    PublishUniversalModel,
+)
+from ...shared.contracts.universal import UniversalContractModel
+from ...shared.http.permissions import SecurityPermission
 from ..services.facade import DiagramPng, DiagramsService
 from . import schemas
 
@@ -120,8 +127,154 @@ class DiagramKindsController(ControllerBase):
         }
 
 
+@api_controller("/diagrams/universal-models", tags=["Universal models"], permissions=[SecurityPermission])
+class UniversalModelsController(ControllerBase):
+    @siren_follow_ups(
+        http_post,
+        "",
+        response=UniversalContractModel,
+        operation_id="publish_universal_model",
+        follow_ups={
+            "content": SirenFollowUp(
+                operation_id="read_universal_model_content",
+                parameters={"path.revision": "revision"},
+                rel="item",
+                scope=SirenScope.ENTITY,
+            )
+        },
+        status=201,
+        summary="Publish a universal type model",
+        description="Publish the complete language-neutral type registry as an immutable model revision.",
+    )
+    def publish(self, request: HttpRequest, body: PublishUniversalModel) -> Status[UniversalContractModel]:
+        return Status(201, DjangoRequest.resolve(request, DiagramsService).publish_universal_model(body))
+
+    @SirenContinuation(
+        http_get,
+        "/{revision}",
+        response=AuthoringContentPage,
+        operation_id="read_universal_model_content",
+        continuation={"offset": "next_offset", "limit": "limit"},
+        source_inputs={"revision": SirenSourceInput(location="path", name="revision")},
+        summary="Read universal model content",
+        description="Read one bounded page of an immutable universal model's canonical JSON.",
+    )
+    def read_universal_model_content(
+        self,
+        request: HttpRequest,
+        revision: Annotated[str, Path(description="Immutable universal model revision.")],
+        query: Query[schemas.ReadAuthoringContent],
+    ) -> AuthoringContentPage:
+        return DjangoRequest.resolve(request, DiagramsService).read_universal_model_content(
+            revision, query.offset, query.limit
+        )
+
+
 @api_controller("/diagram-sets", tags=["Diagram sets"], permissions=[SecurityPermission])
 class DiagramSetsController(ControllerBase):
+    @siren_follow_ups(
+        http_post,
+        "/{diagram_set_id}/authoring-model",
+        response=DiagramAuthoringContext,
+        operation_id="initialize_authoring_model",
+        follow_ups={
+            "content": SirenFollowUp(
+                operation_id="read_authoring_context_content",
+                parameters={"query.expected_revision": "revision"},
+                source_inputs={"path.diagram_set_id": SirenSourceInput(location="path", name="diagram_set_id")},
+                rel="item",
+                scope=SirenScope.ENTITY,
+            )
+        },
+        status=201,
+        summary="Initialize a diagram set's authoring model",
+        description="Pin a published universal model and explicit class bindings for a previously unbound set.",
+    )
+    def initialize_authoring_model(
+        self,
+        request: HttpRequest,
+        diagram_set_id: Annotated[str, Path(description="Diagram set identifier.")],
+        body: schemas.InitializeAuthoringModel,
+    ) -> Status[DiagramAuthoringContext]:
+        context = DjangoRequest.resolve(request, DiagramsService).initialize_authoring_model(
+            diagram_set_id, body.model_revision, body.bindings
+        )
+        return Status(201, context)
+
+    @siren_follow_ups(
+        http_put,
+        "/{diagram_set_id}/authoring-model",
+        response=DiagramAuthoringContext,
+        operation_id="bind_authoring_model",
+        follow_ups={
+            "content": SirenFollowUp(
+                operation_id="read_authoring_context_content",
+                parameters={"query.expected_revision": "revision"},
+                source_inputs={"path.diagram_set_id": SirenSourceInput(location="path", name="diagram_set_id")},
+                rel="item",
+                scope=SirenScope.ENTITY,
+            )
+        },
+        status=200,
+        summary="Replace a diagram set's authoring bindings",
+        description="Replace the universal model and complete binding set against the expected context revision.",
+    )
+    def bind_authoring_model(
+        self,
+        request: HttpRequest,
+        diagram_set_id: Annotated[str, Path(description="Diagram set identifier.")],
+        body: BindAuthoringModel,
+    ) -> DiagramAuthoringContext:
+        return DjangoRequest.resolve(request, DiagramsService).bind_authoring_model(diagram_set_id, body)
+
+    @siren_follow_ups(
+        http_get,
+        "/{diagram_set_id}/authoring-model",
+        response=DiagramAuthoringContext,
+        operation_id="get_authoring_context",
+        follow_ups={
+            "content": SirenFollowUp(
+                operation_id="read_authoring_context_content",
+                parameters={"query.expected_revision": "revision"},
+                source_inputs={"path.diagram_set_id": SirenSourceInput(location="path", name="diagram_set_id")},
+                rel="item",
+                scope=SirenScope.ENTITY,
+            )
+        },
+        status=200,
+        summary="Get a diagram set's authoring context",
+        description="Return the pinned universal model, complete class bindings, and current context revision.",
+    )
+    def get_authoring_context(
+        self,
+        request: HttpRequest,
+        diagram_set_id: Annotated[str, Path(description="Diagram set identifier.")],
+    ) -> DiagramAuthoringContext:
+        return DjangoRequest.resolve(request, DiagramsService).get_authoring_context(diagram_set_id)
+
+    @SirenContinuation(
+        http_get,
+        "/{diagram_set_id}/authoring-model/content",
+        response=AuthoringContentPage,
+        operation_id="read_authoring_context_content",
+        continuation={"offset": "next_offset", "limit": "limit"},
+        source_inputs={
+            "diagram_set_id": SirenSourceInput(location="path", name="diagram_set_id"),
+            "expected_revision": SirenSourceInput(location="query", name="expected_revision"),
+        },
+        summary="Read authoring context content",
+        description="Read one bounded page of revision-pinned model bindings and their universal model.",
+    )
+    def read_authoring_context_content(
+        self,
+        request: HttpRequest,
+        diagram_set_id: Annotated[str, Path(description="Diagram set identifier.")],
+        query: Query[schemas.ReadAuthoringContextContent],
+    ) -> AuthoringContentPage:
+        return DjangoRequest.resolve(request, DiagramsService).read_authoring_context_content(
+            diagram_set_id, query.expected_revision, query.offset, query.limit
+        )
+
     @route.post(
         "",
         response={201: schemas.DiagramSet},
@@ -232,7 +385,10 @@ class DiagramSetsController(ControllerBase):
         response={201: schemas.DiagramCommandBatchReceipt},
         operation_id="create_diagram_batch",
         summary="Create a diagram from a command batch",
-        description="Create a typed diagram from an ordered command batch and return a compact receipt.",
+        description=(
+            "Create a non-ClassDiagram from an ordered command batch. For ClassDiagram, create an empty "
+            "diagram, bind its declarations to the authoring model, then apply a command batch."
+        ),
     )
     def create_diagram_batch(
         self,

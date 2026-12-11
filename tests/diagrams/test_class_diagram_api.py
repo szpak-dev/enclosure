@@ -1,33 +1,18 @@
 from collections.abc import Mapping
-from typing import Any
 
 import pytest
 from django.test import Client
+from pydantic import JsonValue
 
-
-def create_class_diagram(client: Client) -> dict[str, Any]:
-    diagram_set = client.post(
-        "/api/diagram-sets",
-        data={"title": "Service model", "description": "Class diagram command verification."},
-        content_type="application/json",
-    )
-    assert diagram_set.status_code == 201
-
-    response = client.post(
-        f"/api/diagram-sets/{diagram_set.json()['id']}/diagrams",
-        data={"title": "Service dependencies", "kind": "classDiagram"},
-        content_type="application/json",
-    )
-    assert response.status_code == 201
-    return response.json()
+from .authoring_fixture import ClassAuthoringFixture
 
 
 def apply_command(
     client: Client,
-    diagram: Mapping[str, Any],
+    diagram: Mapping[str, JsonValue],
     operation: str,
     arguments: Mapping[str, object],
-) -> dict[str, Any]:
+) -> dict[str, JsonValue]:
     response = client.post(
         f"/api/diagrams/{diagram['id']}/commands",
         data={
@@ -77,7 +62,9 @@ def test_all_class_diagram_commands_use_semantic_values_through_the_public_api()
         "realization",
     ]
 
-    diagram = create_class_diagram(client)
+    diagram = ClassAuthoringFixture(client).create(
+        "Example commands", {"catalog": "ExampleService", "repository": "ExampleRepository"}
+    )
     diagram = apply_command(client, diagram, "configure", {"wrap": True})
     diagram = apply_command(
         client,
@@ -91,12 +78,12 @@ def test_all_class_diagram_commands_use_semantic_values_through_the_public_api()
         "add_class",
         {
             "id": "catalog",
-            "label": "CatalogService",
+            "label": "ExampleService",
             "parent_id": "services",
             "attributes": [
                 {
                     "name": "repository",
-                    "type": {"name": "CatalogRepository"},
+                    "type": {"name": "ExampleRepository"},
                     "visibility": "private",
                     "static": False,
                 }
@@ -104,8 +91,8 @@ def test_all_class_diagram_commands_use_semantic_values_through_the_public_api()
             "methods": [
                 {
                     "name": "find",
-                    "parameters": [{"name": "identifier", "type": {"name": "str"}}],
-                    "return_type": {"name": "CatalogItem"},
+                    "parameters": [{"name": "identifier", "type": {"name": "String"}}],
+                    "return_type": {"name": "ExampleItem"},
                     "visibility": "public",
                     "modifier": "instance",
                 }
@@ -118,7 +105,7 @@ def test_all_class_diagram_commands_use_semantic_values_through_the_public_api()
         client,
         diagram,
         "add_class",
-        {"id": "repository", "label": "CatalogRepository", "parent_id": "services"},
+        {"id": "repository", "label": "ExampleRepository", "parent_id": "services"},
     )
     diagram = apply_command(
         client,
@@ -165,16 +152,18 @@ def test_all_class_diagram_commands_use_semantic_values_through_the_public_api()
 
     assert diagram["snapshot"]["draft"] is False
     assert "classDiagram" in diagram["source"]
-    assert "-CatalogRepository repository" in diagram["source"]
-    assert "+find(str identifier) CatalogItem" in diagram["source"]
+    assert "-ExampleRepository repository" in diagram["source"]
+    assert "+find(String identifier) ExampleItem" in diagram["source"]
 
 
 @pytest.mark.django_db
 def test_rejected_class_diagram_commands_preserve_the_complete_resource() -> None:
     client = Client()
-    diagram = create_class_diagram(client)
-    diagram = apply_command(client, diagram, "add_class", {"id": "service", "label": "Service"})
-    diagram = apply_command(client, diagram, "add_class", {"id": "repository", "label": "Repository"})
+    diagram = ClassAuthoringFixture(client).create(
+        "Example rejected commands", {"service": "ExampleService", "repository": "ExampleRepository"}
+    )
+    diagram = apply_command(client, diagram, "add_class", {"id": "service", "label": "ExampleService"})
+    diagram = apply_command(client, diagram, "add_class", {"id": "repository", "label": "ExampleRepository"})
     before = client.get(f"/api/diagrams/{diagram['id']}").json()
 
     invalid_commands = (

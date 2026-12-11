@@ -1,24 +1,13 @@
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Literal, TypedDict
+from typing import TypedDict
 
 from modwire.application import QueryableCodeMap, SourceObservation
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
 
-from ..architecture_manifests.model import (
-    ArchitectureComparisonState,
-    ArchitectureFindingKind,
-    ArchitectureFindingOwner,
-    ArchitectureSemanticValue,
-)
-from ..health.attestations.model import ArchitectureConformanceAttestation
-from ..health.conformance.model import (
-    ArchitectureAssertionEvidence,
-    ArchitectureConformanceCoverage,
-    ArchitectureConformanceReport,
-    ArchitectureCoverageEvidence,
-    ArchitectureUnexpectedEvidence,
-)
+from ....shared.contracts.comparison import ArchitectureComparison
+from ....shared.contracts.evidence import SourceEvidenceRecord
+from ....shared.contracts.health_storage import HealthSourceRevision
 
 
 class ArchitectureReportMetadata(TypedDict):
@@ -137,84 +126,17 @@ class ReportValue(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class HealthOutcome(StrEnum):
-    HEALTHY = "healthy"
-    ADVISORY = "advisory"
-    GATING_FAILURE = "gating-failure"
-
-
-class HealthFindingKind(StrEnum):
-    FAILURE = "failure"
-    ADVISORY = "advisory"
-
-
-class HealthFinding(ReportValue):
-    rule: str
-    target: str
-    message: str
-    next_action: str
-
-
-class ShapeHealthFinding(HealthFinding):
-    kind: Literal["shape"]
-    source_file: str
-    realm: str
-    symbol_kind: str
-    symbol_name: str
-    actual: int | str | bool
-    limit: int | str | bool
-
-
-class FlowHealthFinding(HealthFinding):
-    kind: Literal["flow"]
-    violation_type: str
-    path: tuple[str, ...]
-    violation_index: int
-    source_module: str
-    target_module: str
-
-
-class GuidanceHealthFinding(HealthFinding):
-    kind: Literal["guidance"]
-    related_ids: tuple[str, ...]
-    remediation: str
-
-
-class ConformanceHealthFinding(HealthFinding):
-    kind: Literal["conformance"]
-    fingerprint: str
-    contract_unit: str
-    evidence: Annotated[
-        ArchitectureAssertionEvidence | ArchitectureUnexpectedEvidence | ArchitectureCoverageEvidence,
-        Field(discriminator="kind"),
-    ]
-    expected: ArchitectureSemanticValue
-    observed: tuple[ArchitectureSemanticValue, ...]
-    state: ArchitectureComparisonState
-    finding_kind: ArchitectureFindingKind
-    owner: ArchitectureFindingOwner
-
-
-class HealthReportSummary(ReportValue):
-    id: str
-    title: str
-    failure_count: int
-    advisory_count: int
-    coverage: tuple[ArchitectureConformanceCoverage, ...]
-
-
 class HealthReportSet(ReportValue):
     healthy: bool
     reports: tuple[dict[str, JsonValue], ...]
-    conformance: ArchitectureConformanceReport
-    attestation: ArchitectureConformanceAttestation
+    comparison: ArchitectureComparison
 
 
 class ArchitectureSource(ReportValue):
     project_id: str
     workspace_id: str
     architecture_root: str
-    language: str
+    report_language: str
     boundaries_yaml: str
     shape_yaml: str
 
@@ -231,60 +153,17 @@ class ArchitectureCodeMapObservation:
     source_digest: str
 
 
-class ArchitectureObservation(ReportValue):
-    implementation_document: dict[str, JsonValue]
-    source_digest: str
-    document_digest: str
-
-
 class ArchitectureReportObservation(ReportValue):
     reports: tuple[dict[str, JsonValue], ...]
     source_digest: str
 
 
-class HealthReport(ReportValue):
-    revision: str
-    outcome: HealthOutcome
+class ArchitectureHealthResult(ReportValue):
     healthy: bool
-    attestation: ArchitectureConformanceAttestation
-    reports: tuple[HealthReportSummary, ...]
-    failure_count: int
-    advisory_count: int
-    failure_kind: HealthFindingKind
-    advisory_kind: HealthFindingKind
-    targets: tuple[str, ...]
-    next_actions: tuple[str, ...]
-    failures: tuple[
-        Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding | ConformanceHealthFinding,
-            Field(discriminator="kind"),
-        ],
-        ...,
-    ]
-    advisories: tuple[
-        Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding | ConformanceHealthFinding,
-            Field(discriminator="kind"),
-        ],
-        ...,
-    ]
-
-
-class HealthFindingPage(ReportValue):
-    revision: str
-    kind: HealthFindingKind
-    offset: int
-    limit: int
-    total: int
-    items: tuple[
-        Annotated[
-            ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding | ConformanceHealthFinding,
-            Field(discriminator="kind"),
-        ],
-        ...,
-    ]
-    has_more: bool
-    next_offset: int
+    reports: tuple[dict[str, JsonValue], ...]
+    comparison: ArchitectureComparison
+    evidence: tuple[SourceEvidenceRecord, ...]
+    source_revision: HealthSourceRevision
 
 
 class InsightFindingKind(StrEnum):

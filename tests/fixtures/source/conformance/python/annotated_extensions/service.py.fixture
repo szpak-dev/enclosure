@@ -1,0 +1,9 @@
+import typing_extensions
+from pydantic import Field
+
+
+class ExampleService:
+    value: typing_extensions.Annotated[str, Field(min_length=1)]
+
+    def execute(self, request: typing_extensions.Annotated[str, "example input"]) -> typing_extensions.Annotated[str, "example output"]:
+        return request

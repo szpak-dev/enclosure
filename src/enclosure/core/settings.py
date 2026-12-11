@@ -6,6 +6,8 @@ import structlog
 from corsheaders.defaults import default_headers, default_methods
 from dotenv import load_dotenv
 
+from ..shared.contracts.health_storage import HealthArtifactLimit
+
 load_dotenv()
 
 
@@ -47,14 +49,14 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "modwire_hex.django.middleware.RequestScopeMiddleware",
-    "enclosure.security.adapters.http.middleware.SecurityOutcomeMiddleware",
+    "enclosure.shared.http.middleware.SecurityOutcomeMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.http.ConditionalGetMiddleware",
-    "sirenity.SirenMiddleware",
+    "enclosure.shared.siren.middleware.SirenMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -77,6 +79,9 @@ PROJECT_HEALTH_CACHE_DIRECTORY = os.getenv(
     str(BASE_DIR / ".dev" / "health-cache"),
 )
 PROJECT_HEALTH_CACHE_MAX_BYTES = int(os.getenv("PROJECT_HEALTH_CACHE_MAX_BYTES", "1073741824"))
+PROJECT_HEALTH_CACHE_TTL_SECONDS = int(
+    os.getenv("PROJECT_HEALTH_CACHE_TTL_SECONDS", str(HealthArtifactLimit.RETENTION_SECONDS))
+)
 SECURITY_APPROVAL_TTL_SECONDS = int(os.getenv("SECURITY_APPROVAL_TTL_SECONDS", "900"))
 SECURITY_BEARER_MAX_AGE_SECONDS = int(os.getenv("SECURITY_BEARER_MAX_AGE_SECONDS", "3600"))
 SECURITY_LOCAL_ACTOR_ID = os.getenv("SECURITY_LOCAL_ACTOR_ID", "local-development")
@@ -85,7 +90,7 @@ SECURITY_MCP_ISSUER_URL = os.getenv("SECURITY_MCP_ISSUER_URL", "https://localhos
 SECURITY_MCP_RESOURCE_URL = os.getenv("SECURITY_MCP_RESOURCE_URL", "https://localhost/mcp")
 SIRENITY = {
     "MCP_OPENAPI": "enclosure.core.api.openapi_schema",
-    "OPENAPI": "enclosure.core.api.api",
+    "OPENAPI": "enclosure.core.siren.http_openapi_schema",
     "POLICY": "sirenity.SirenAllowAllPolicy",
     "SOURCE_PATH": "/api",
     "PUBLIC_PATH": "/siren",
@@ -110,11 +115,7 @@ TEMPLATES = [
 ]
 ASGI_APPLICATION = "enclosure.core.asgi.application"
 WSGI_APPLICATION = "enclosure.core.wsgi.application"
-database = dj_database_url.config(default=os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'db.sqlite3'}"))
-if database_host := os.getenv("DATABASE_HOST"):
-    database["HOST"] = database_host
-if database_port := os.getenv("DATABASE_PORT"):
-    database["PORT"] = database_port
+database = dj_database_url.config()
 DATABASES = {"default": database}
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"

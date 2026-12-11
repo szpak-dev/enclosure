@@ -3,7 +3,7 @@ from collections.abc import Callable
 import pytest
 from django.test import Client
 
-from .test_api import create_diagram_set
+from .authoring_fixture import ClassAuthoringFixture
 
 pytestmark = pytest.mark.django_db
 
@@ -12,12 +12,13 @@ pytestmark = pytest.mark.django_db
 def test_exported_class_labels_fit_after_fonts_load(
     client: Client, measure_snapshot_labels: Callable[[dict[str, object]], dict[str, list[str]]], layout: str
 ) -> None:
-    group = create_diagram_set(client, "Example long UML labels")
+    empty = ClassAuthoringFixture(client).create(
+        "Example long UML labels", {"example-inspection-service": "ExampleArchitectureInspectionService"}
+    )
     created = client.post(
-        f"/api/diagram-sets/{group['id']}/diagram-batches",
+        f"/api/diagrams/{empty['id']}/command-batches",
         data={
-            "title": "Example architecture inspection",
-            "kind": "classDiagram",
+            "expected_revision": empty["revision"],
             "commands": [
                 {"operation": "configure", "arguments": {"layout": layout, "wrap": True}},
                 {
@@ -45,7 +46,7 @@ def test_exported_class_labels_fit_after_fonts_load(
         },
         content_type="application/json",
     )
-    assert created.status_code == 201, created.json()
+    assert created.status_code == 200, created.json()
     receipt = created.json()
     diagram = client.get(f"/api/diagrams/{receipt['diagram_id']}").json()
     result = measure_snapshot_labels(diagram["snapshot"])

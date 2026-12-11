@@ -7,8 +7,6 @@ x-runtime: &runtime
     - SYS_ADMIN
   environment:
     ALLOWED_HOSTS: localhost,127.0.0.1,enclosure-mcp
-    DATABASE_HOST: resumed-db
-    DATABASE_PORT: "5432"
     DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
     DEBUG: "0"
     MODWIRE_CACHE_DIRECTORY: /var/cache/enclosure/modwire

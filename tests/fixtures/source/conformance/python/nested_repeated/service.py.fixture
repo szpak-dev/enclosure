@@ -1,0 +1,5 @@
+class ExampleService:
+    value: dict[str, tuple[int, ...]]
+
+    def execute(self, request: str) -> str:
+        return request

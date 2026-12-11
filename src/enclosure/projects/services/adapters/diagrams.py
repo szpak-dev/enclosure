@@ -3,60 +3,42 @@ from dataclasses import dataclass
 from django.core.exceptions import ObjectDoesNotExist
 from wireup import injectable
 
-from enclosure.diagrams.errors import DiagramRenderValidationError, DiagramsError
-from enclosure.diagrams.services.contracts.semantics.model import DiagramContractSemantics
-from enclosure.diagrams.services.facade import DiagramsService
-
+from ....diagrams.errors import DiagramsError
+from ....diagrams.services.facade import DiagramsService
+from ....shared.contracts.architecture import ArchitectureContractDiagramContract
+from ....shared.contracts.authoring import DiagramAuthoringContext
+from ....shared.contracts.snapshot import DiagramContractSnapshot
+from ....shared.contracts.structure import ClassStructureContract, TreeStructureContract
 from ...errors import ProjectsError
-from ..architecture_contracts.model import ArchitectureContractDiagramContract
-from .model import ResolvedArchitectureDiagram
 
 
 @injectable
 @dataclass(frozen=True)
-class DiagramContractsAdapter:
+class DiagramStructureAdapter:
     diagrams: DiagramsService
 
-    def resolve(
-        self,
-        diagram_set_id: str,
-        diagram_id: str,
-        expected_revision: int,
-    ) -> ResolvedArchitectureDiagram:
+    def tree(self, diagram: ArchitectureContractDiagramContract) -> TreeStructureContract:
         try:
-            resolved = self.diagrams.resolve_contract_snapshot(
-                diagram_set_id,
-                diagram_id,
-                expected_revision,
+            return self.diagrams.tree_structure(
+                diagram.snapshot, diagram.snapshot_version, diagram.registry_fingerprint
             )
+        except DiagramsError as error:
+            raise ProjectsError("Architecture tree contract could not be read.") from error
+
+    def classes(
+        self, diagram: ArchitectureContractDiagramContract, context: DiagramAuthoringContext
+    ) -> ClassStructureContract:
+        try:
+            return self.diagrams.class_structure(
+                diagram.diagram_id, diagram.snapshot, diagram.snapshot_version, diagram.registry_fingerprint, context
+            )
+        except DiagramsError as error:
+            raise ProjectsError("Architecture class contract could not be read.") from error
+
+    def resolve(self, diagram_set_id: str, diagram_id: str, expected_revision: int) -> DiagramContractSnapshot:
+        try:
+            return self.diagrams.resolve_contract_snapshot(diagram_set_id, diagram_id, expected_revision)
         except (DiagramsError, ObjectDoesNotExist) as error:
             raise ProjectsError(
                 f"Architecture diagram {diagram_id!r} could not be resolved at revision {expected_revision}."
             ) from error
-        return ResolvedArchitectureDiagram(
-            diagram_id=resolved.diagram_id,
-            diagram_set_id=resolved.diagram_set_id,
-            revision=resolved.revision,
-            kind=resolved.kind,
-            draft=resolved.draft,
-            snapshot=resolved.snapshot,
-            snapshot_digest=resolved.snapshot_digest,
-            snapshot_version=resolved.snapshot_version,
-            registry_fingerprint=resolved.registry_fingerprint,
-        )
-
-    def interpret(
-        self,
-        diagram: ArchitectureContractDiagramContract,
-    ) -> DiagramContractSemantics:
-        try:
-            return self.diagrams.interpret_contract_snapshot(
-                diagram.kind,
-                diagram.snapshot,
-                diagram.snapshot_version,
-                diagram.registry_fingerprint,
-            )
-        except DiagramRenderValidationError as error:
-            raise ProjectsError(str(error)) from error
-        except DiagramsError as error:
-            raise ProjectsError("Architecture diagram contract semantics could not be interpreted.") from error

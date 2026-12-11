@@ -4,7 +4,7 @@ from modwire_hex.django import DjangoRequest
 from ninja import Path
 from ninja_extra import ControllerBase, api_controller, route
 
-from ...security.adapters.http import SecurityPermission
+from ...shared.http.permissions import SecurityPermission
 from ..services.facade import LanguagesService
 from . import schemas
 

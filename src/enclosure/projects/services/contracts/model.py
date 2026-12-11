@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from ....shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
+
 
 class OperatingContractUpdatePolicy(StrEnum):
     PINNED = "pinned"
@@ -21,7 +23,7 @@ class OperatingContract(BaseModel):
 class OperatingContractReference(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    kind: Literal["guidance", "policy", "architecture"]
+    kind: OperatingContractReferenceKind
     id: str
     authority: str
     revision: str
@@ -39,7 +41,7 @@ class OperatingContractRevision(BaseModel):
 class ConfiguredOperatingContractBinding(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    state: Literal["configured"] = "configured"
+    state: Literal[OperatingContractBindingState.CONFIGURED] = OperatingContractBindingState.CONFIGURED
     project_id: str
     contract: OperatingContract
     update_policy: OperatingContractUpdatePolicy
@@ -50,5 +52,5 @@ class ConfiguredOperatingContractBinding(BaseModel):
 class UnconfiguredOperatingContractBinding(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    state: Literal["unconfigured"] = "unconfigured"
+    state: Literal[OperatingContractBindingState.UNCONFIGURED] = OperatingContractBindingState.UNCONFIGURED
     project_id: str

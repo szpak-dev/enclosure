@@ -4,12 +4,11 @@ from typing import ClassVar
 import structlog
 from wireup import injectable
 
-from enclosure.diagnostics.services import CacheDiagnosticsContext
-from enclosure.shared.execution import RequestCancellationContext
-
+from .....diagnostics.services import CacheDiagnosticsContext
+from .....shared.contracts.manifest import ArchitectureContractManifest
+from .....shared.execution import RequestCancellationContext
 from ....errors import ProjectHealthCanceled, ProjectHealthExecutionFailed, ProjectHealthTimedOut, ProjectsError
-from ...reports.model import ArchitectureSource
-from ..conformance.model import ArchitectureHealthContract, ArchitectureHealthResult
+from ...reports.model import ArchitectureHealthResult, ArchitectureSource
 from .gateway import HealthWorkerGateway
 from .model import HealthExecutionRequest, HealthRunOutcome
 
@@ -27,10 +26,10 @@ class HealthExecutionService:
         self,
         run_id: str,
         source: ArchitectureSource,
-        contract: ArchitectureHealthContract,
+        manifest: ArchitectureContractManifest,
     ) -> ArchitectureHealthResult:
         result = self.worker.execute(
-            HealthExecutionRequest(run_id=run_id, source=source, contract=contract),
+            HealthExecutionRequest(run_id=run_id, source=source, manifest=manifest),
             self.cancellation.current(),
             self.worker.timeout_seconds,
         )
@@ -42,16 +41,15 @@ class HealthExecutionService:
                 outcome=diagnostic.outcome,
                 duration_ns=diagnostic.duration_ns,
                 item_count=diagnostic.item_count,
-                cache_outcome=diagnostic.cache_outcome.value,
             )
         self.cache.record(result.cache_outcomes)
         if result.outcome == HealthRunOutcome.COMPLETED:
             return ArchitectureHealthResult(
                 healthy=result.healthy,
                 reports=result.reports,
-                conformance=result.conformance,
-                attestation=result.attestation,
-                input_identity=result.input_identity,
+                comparison=result.comparison,
+                evidence=result.evidence,
+                source_revision=result.source_revision,
             )
         if result.outcome == HealthRunOutcome.CANCELED:
             raise ProjectHealthCanceled(result.detail)

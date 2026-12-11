@@ -376,6 +376,5 @@ class TestGenerationHappyPaths:
         assert not target.is_symlink()
         installed = target.read_text(encoding="utf-8")
         assert "enclosure-mcp.get_workspace_context(root, task)" in installed
-        assert "enclosure-mcp.check_project_health" in installed
-        assert installed.endswith("\n")
+        assert "stop if unavailable or incomplete" in installed
         assert installed.rstrip("\n").count("\n") == 0

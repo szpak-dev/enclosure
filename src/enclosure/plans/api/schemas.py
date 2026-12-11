@@ -4,8 +4,6 @@ from uuid import UUID
 from ninja import Schema
 from pydantic import ConfigDict, Field
 
-PlanRunId = Annotated[UUID, Field(description="Plan run identifier.")]
-
 
 class StrictSchema(Schema):
     model_config = ConfigDict(extra="forbid")
@@ -82,6 +80,6 @@ class PlanRunInput(Schema):
 
 
 class PlanRunOutput(Schema):
-    id: PlanRunId
+    id: Annotated[UUID, Field(description="Plan run identifier.")]
     current_stage_id: str = Field(description="Identifier of the run's active stage.")
     status: str = Field(description="Current plan run status.")

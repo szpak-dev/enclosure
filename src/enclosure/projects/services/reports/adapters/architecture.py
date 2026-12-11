@@ -1,27 +1,29 @@
-import json
 from dataclasses import dataclass
-from hashlib import sha256
-from typing import cast
+from pathlib import Path
 
 import yaml
 from django.conf import settings
 from modwire.application import (
+    ArchitectureConfig,
+    ArchitectureConfigValidationError,
+    CacheError,
     CacheOptions,
+    ExtractionError,
+    FileObservation,
     ModwireApplication,
     ScanPolicy,
     SourceObservationInvalidatedError,
 )
-from modwire.architecture.config.models.architecture_config import ArchitectureConfig
-from pydantic import JsonValue
+from pydantic import JsonValue, TypeAdapter
 from wireup import injectable
 from yaml import YAMLError
 
-from enclosure.diagnostics.services import CacheDiagnosticsContext
-
+from .....diagnostics.services import CacheDiagnosticsContext
+from .....shared.contracts.correspondence import LanguageScope
+from .....shared.contracts.evidence import FilesystemScope
 from ....errors import ProjectsError
 from ..model import (
     ArchitectureCodeMapObservation,
-    ArchitectureObservation,
     ArchitectureReportObservation,
     ArchitectureSource,
     ArchitectureSourceObservation,
@@ -32,6 +34,35 @@ from ..model import (
 @dataclass(frozen=True)
 class ArchitectureAdapter:
     cache_diagnostics: CacheDiagnosticsContext
+
+    def observe_files(self, source: ArchitectureSource, scope: FilesystemScope) -> FileObservation:
+        application = ModwireApplication.create()
+        root = Path(source.architecture_root) / scope.root.root
+        policy = ScanPolicy(
+            excluded_patterns=scope.scan_policy.excluded_patterns,
+            follow_symlinks=scope.scan_policy.follow_symlinks,
+        )
+        try:
+            return application.observe_files(str(root), policy)
+        except ExtractionError as error:
+            raise ProjectsError(f"Conformance files could not be observed: {error}") from error
+
+    def observe_scope(
+        self,
+        source: ArchitectureSource,
+        scope: LanguageScope,
+    ) -> ArchitectureSourceObservation:
+        application = ModwireApplication.create()
+        root = Path(source.architecture_root) / scope.root.root
+        policy = ScanPolicy(
+            excluded_patterns=scope.scan_policy.excluded_patterns,
+            follow_symlinks=scope.scan_policy.follow_symlinks,
+        )
+        try:
+            observation = application.observe_sources(scope.language, str(root), policy)
+        except ExtractionError as error:
+            raise ProjectsError(f"Conformance source could not be observed: {error}") from error
+        return ArchitectureSourceObservation(observation=observation, source_digest=observation.identity().digest)
 
     def validate_yaml_config(self, boundaries_yaml: str, shape_yaml: str) -> None:
         self.build_configuration(ModwireApplication.create(), boundaries_yaml, shape_yaml)
@@ -47,11 +78,14 @@ class ArchitectureAdapter:
     def observe_source(self, source: ArchitectureSource) -> ArchitectureSourceObservation:
         application = ModwireApplication.create()
         config = self.build_configuration(application, source.boundaries_yaml, source.shape_yaml)
-        observation = application.observe_sources(
-            source.language,
-            source.architecture_root,
-            ScanPolicy(excluded_patterns=config.excluded_patterns),
-        )
+        try:
+            observation = application.observe_sources(
+                source.report_language,
+                source.architecture_root,
+                ScanPolicy(excluded_patterns=config.excluded_patterns),
+            )
+        except ExtractionError as error:
+            raise ProjectsError(f"Project source could not be observed: {error}") from error
         return ArchitectureSourceObservation(
             observation=observation,
             source_digest=observation.identity().digest,
@@ -71,6 +105,8 @@ class ArchitectureAdapter:
             )
         except SourceObservationInvalidatedError as error:
             raise ProjectsError("Project source changed during health evaluation.") from error
+        except CacheError as error:
+            raise ProjectsError(f"Project health cache could not be used: {error}") from error
         self.cache_diagnostics.record(result.outcomes)
         return ArchitectureCodeMapObservation(
             code_map=result.value,
@@ -85,30 +121,16 @@ class ArchitectureAdapter:
         application = ModwireApplication.create()
         config = self.build_configuration(application, source.boundaries_yaml, source.shape_yaml)
         cache = self.cache_options(source.workspace_id)
-        reports = application.analyze_cached_with_diagnostics(observation.code_map, config, cache)
+        try:
+            reports = application.analyze_cached_with_diagnostics(observation.code_map, config, cache)
+        except CacheError as error:
+            raise ProjectsError(f"Project health cache could not be used: {error}") from error
         self.cache_diagnostics.record(reports.outcomes)
         return ArchitectureReportObservation(
-            reports=tuple(cast(dict[str, JsonValue], report.to_dict(mode="json")) for report in reports.value),
+            reports=tuple(
+                TypeAdapter(dict[str, JsonValue]).validate_python(report.to_dict()) for report in reports.value
+            ),
             source_digest=observation.source_digest,
-        )
-
-    def observe(self, observation: ArchitectureCodeMapObservation) -> ArchitectureObservation:
-        application = ModwireApplication.create()
-        formats = tuple(item for item in application.implementation_manifest_formats() if item.id == "canonical-json")
-        if len(formats) != 1:
-            raise ProjectsError("Modwire must provide exactly one canonical implementation-manifest format.")
-        document = application.implementation_manifest(observation.code_map.code_map, formats[0])
-        implementation_document = cast(dict[str, JsonValue], document.model_dump(mode="json"))
-        canonical_document = json.dumps(
-            implementation_document,
-            ensure_ascii=False,
-            separators=(",", ":"),
-            sort_keys=True,
-        )
-        return ArchitectureObservation(
-            implementation_document=implementation_document,
-            source_digest=observation.source_digest,
-            document_digest=sha256(canonical_document.encode("utf-8")).hexdigest(),
         )
 
     def verify_source_identity(self, source: ArchitectureSource, expected_digest: str) -> None:
@@ -122,9 +144,11 @@ class ArchitectureAdapter:
         shape_yaml: str,
     ) -> ArchitectureConfig:
         try:
-            values = yaml.safe_load("\n".join((boundaries_yaml, shape_yaml)))
+            values = TypeAdapter(dict[str, JsonValue]).validate_python(
+                yaml.safe_load("\n".join((boundaries_yaml, shape_yaml)))
+            )
             return application.configure(values)
-        except (ValueError, YAMLError) as error:
+        except (ArchitectureConfigValidationError, ValueError, YAMLError) as error:
             raise ProjectsError(f"Invalid architecture configuration: {error}") from error
 
     def cache_options(self, workspace_id: str) -> CacheOptions:

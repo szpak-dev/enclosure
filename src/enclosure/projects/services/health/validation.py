@@ -4,24 +4,16 @@ from operator import attrgetter
 
 from wireup import injectable
 
-from ..contracts.model import ConfiguredOperatingContractBinding, UnconfiguredOperatingContractBinding
-from .graph import GuidanceGraphService
-from .model import GuidanceHealthMetadata, GuidanceHealthReport
+from .model import GuidanceGraph, GuidanceHealthMetadata, GuidanceHealthReport
 from .validators.base import GuidanceValidator
 
 
 @injectable
 @dataclass(frozen=True)
 class GuidanceHealthService:
-    graphs: GuidanceGraphService
     validators: Sequence[GuidanceValidator]
 
-    def check(
-        self,
-        project_id: str,
-        binding: ConfiguredOperatingContractBinding | UnconfiguredOperatingContractBinding,
-    ) -> GuidanceHealthReport:
-        graph = self.graphs.build(project_id, binding)
+    def check(self, graph: GuidanceGraph) -> GuidanceHealthReport:
         violations = []
         advisories = []
         for validator in sorted(self.validators, key=attrgetter("order", "name")):
@@ -37,7 +29,7 @@ class GuidanceHealthService:
                 title="Guidance graph",
                 description="Project-wide operating guidance integrity.",
                 model="GuidanceGraph",
-                path=f"projects/{project_id}/guidance",
+                path=f"projects/{graph.project_id}/guidance",
                 order=0,
                 children=tuple(sorted(node.guidance.id for node in graph.nodes)),
             ),

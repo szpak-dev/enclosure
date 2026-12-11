@@ -7,8 +7,8 @@ from httpx import Client, WSGITransport
 from sirenity import SirenMcpExecution, SirenMcpOperation
 from wireup import injectable
 
-from enclosure.security.adapters.http import DjangoActorAuthenticator
-from enclosure.security.services.actors import ActorExecutionContext, BearerIdentityProvider
+from .....security.services.actors import ActorExecutionContext, BearerIdentityProvider
+from .....shared.http.authentication import DjangoActorAuthenticator
 
 
 @injectable

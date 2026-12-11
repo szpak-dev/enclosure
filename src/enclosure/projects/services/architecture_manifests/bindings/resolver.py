@@ -1,65 +1,107 @@
-import json
-from collections.abc import Sequence
 from dataclasses import dataclass
-from hashlib import sha256
-from operator import attrgetter
 
 from wireup import injectable
 
-from ....errors import ProjectsError
-from ..assertions.model import ArchitectureAssertionKind
-from ..evidence.model import ImplementationEvidenceManifest
-from ..model import ArchitectureContractManifest
-from .base import ArchitectureBindingRule
-from .indexer import ArchitectureEvidenceIndexer
-from .model import (
-    ArchitectureBindingContext,
-    ArchitectureBindingOutcome,
-    ArchitectureRealizationMap,
+from .....shared.contracts.assertions import ArchitectureAssertionKind
+from .....shared.contracts.comparison import ArchitectureFindingDocument, ArchitectureMissingFinding, AssertionStatus
+from .....shared.contracts.correspondence import UnverifiedReason
+from .....shared.contracts.evidence import (
+    FactValue,
+    FilesystemObservation,
+    InventoryCompleteness,
+    NameFact,
+    ProjectionResult,
 )
+from .....shared.contracts.manifest import ArchitectureContractManifestUnit
+from ..comparison.types import ArchitectureTypeComparator
+from .model import ArchitectureBindingResolution, ArchitectureClassBinding, ArchitectureFileBinding
 
 
 @injectable
 @dataclass(frozen=True)
 class ArchitectureBindingResolver:
-    rules: Sequence[ArchitectureBindingRule]
-    indexer: ArchitectureEvidenceIndexer
+    types: ArchitectureTypeComparator
 
     def resolve(
         self,
-        expected: ArchitectureContractManifest,
-        observed: ImplementationEvidenceManifest,
-    ) -> ArchitectureRealizationMap:
-        rules = tuple(sorted(self.rules, key=attrgetter("order", "name")))
-        kinds = tuple(rule.assertion_kind for rule in rules)
-        if len(kinds) != len(set(kinds)) or set(kinds) != set(ArchitectureAssertionKind):
-            raise ProjectsError("Architecture binding requires exactly one rule per assertion kind.")
-        indexed_rules = {rule.assertion_kind: rule for rule in rules}
-        assertions = tuple(assertion for unit in expected.units for assertion in unit.assertions)
-        ordered_assertions = tuple(
-            sorted(
-                assertions,
-                key=lambda assertion: (
-                    indexed_rules[assertion.kind].order,
-                    assertion.unit_key,
-                    assertion.id,
-                ),
+        unit: ArchitectureContractManifestUnit,
+        filesystem: FilesystemObservation,
+        projection: ProjectionResult,
+    ) -> ArchitectureBindingResolution:
+        files: list[ArchitectureFileBinding] = []
+        classes: list[ArchitectureClassBinding] = []
+        findings: list[ArchitectureFindingDocument] = []
+        entries = {entry.path: entry for entry in filesystem.entries}
+        inventory = next(item for item in filesystem.inventories if item.exclusions == unit.exclusions)
+        coordinates = unit.coordinates()
+        file_ids = {
+            (item.diagram_id, item.element_id): item.reference()
+            for document in unit.assertions
+            if (item := document.root).kind == ArchitectureAssertionKind.FILE
+        }
+        placements = {(item.class_diagram_id, item.class_element_id): item for item in unit.placements}
+        for document in unit.assertions:
+            assertion = document.root
+            if assertion.kind != ArchitectureAssertionKind.FILE:
+                continue
+            if assertion.path in entries:
+                files.append(
+                    ArchitectureFileBinding(
+                        assertion_reference=assertion.reference(), observed_file=entries[assertion.path]
+                    )
+                )
+                continue
+            if inventory.completeness == InventoryCompleteness.COMPLETE:
+                findings.append(
+                    ArchitectureFindingDocument(
+                        ArchitectureMissingFinding(
+                            assertion_reference=assertion.reference(),
+                            coordinate=coordinates[assertion.reference()],
+                            provenance=projection.provenance((), ()),
+                            inventory=inventory,
+                        )
+                    )
+                )
+                continue
+            findings.extend(
+                self.types.unknown(
+                    assertion.reference(),
+                    coordinates[assertion.reference()],
+                    projection.provenance((), ()),
+                    UnverifiedReason.INCOMPLETE_INVENTORY,
+                    "The accepted file scan policy does not establish absence of this regular file.",
+                ).findings
             )
-        )
-        outcomes: list[ArchitectureBindingOutcome] = []
-        evidence_index = self.indexer.index(observed)
-        for assertion in ordered_assertions:
-            context = ArchitectureBindingContext(
-                observed=observed,
-                index=evidence_index,
-                assertions=assertions,
-                outcomes=tuple(outcomes),
+        bound_files = {binding.assertion_reference for binding in files}
+        for document in unit.assertions:
+            assertion = document.root
+            if assertion.kind != ArchitectureAssertionKind.CLASS:
+                continue
+            coordinate = coordinates[assertion.reference()]
+            placement = placements[(assertion.diagram_id, assertion.element_id)]
+            file_id = file_ids[(placement.tree_diagram_id, placement.file_element_id)]
+            if file_id not in bound_files:
+                findings.extend(
+                    self.types.unknown(
+                        assertion.reference(),
+                        coordinate,
+                        projection.provenance((), ()),
+                        UnverifiedReason.PARENT_NOT_BOUND,
+                        "The class's exact declared file is not bound.",
+                    ).findings
+                )
+                continue
+            evaluation = self.types.fact(
+                assertion.reference(), coordinate, FactValue(NameFact(name=assertion.name)), projection
             )
-            outcomes.append(indexed_rules[assertion.kind].bind(assertion, context))
-        bindings = tuple(sorted(outcomes, key=attrgetter("unit_key", "assertion_id", "state")))
-        payload = {"bindings": [binding.model_dump(mode="json") for binding in bindings]}
-        canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-        return ArchitectureRealizationMap(
-            bindings=bindings,
-            digest=sha256(canonical.encode("utf-8")).hexdigest(),
-        )
+            findings.extend(evaluation.findings)
+            if evaluation.receipts[0].status == AssertionStatus.VERIFIED:
+                classes.append(
+                    ArchitectureClassBinding(
+                        assertion_reference=assertion.reference(),
+                        identity=assertion.identity,
+                        coordinate=coordinate,
+                        facts=projection.facts_at(coordinate),
+                    )
+                )
+        return ArchitectureBindingResolution(files=tuple(files), classes=tuple(classes), findings=tuple(findings))

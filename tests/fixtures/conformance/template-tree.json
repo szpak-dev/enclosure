@@ -1,0 +1,28 @@
+{
+  "title": "Example files",
+  "kind": "treeView-beta",
+  "commands": [
+    {
+      "operation": "add_directory",
+      "arguments": {
+        "id": "templates",
+        "label": "templates"
+      }
+    },
+    {
+      "operation": "add_file",
+      "arguments": {
+        "id": "example-file",
+        "label": "example.html"
+      }
+    },
+    {
+      "operation": "add_branch",
+      "arguments": {
+        "id": "branch-1",
+        "parent_id": "templates",
+        "child_id": "example-file"
+      }
+    }
+  ]
+}

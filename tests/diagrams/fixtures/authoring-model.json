@@ -1,0 +1,339 @@
+{
+  "types": [
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Boolean"
+      },
+      "name": "Boolean",
+      "kind": "primitive",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Integer"
+      },
+      "name": "Integer",
+      "kind": "primitive",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Real"
+      },
+      "name": "Real",
+      "kind": "primitive",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "String"
+      },
+      "name": "String",
+      "kind": "primitive",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Bytes"
+      },
+      "name": "Bytes",
+      "kind": "primitive",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Sequence"
+      },
+      "name": "Sequence",
+      "kind": "constructor",
+      "parameters": [],
+      "arity": {
+        "minimum": 1,
+        "maximum": {
+          "kind": "finite",
+          "value": 1
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Set"
+      },
+      "name": "Set",
+      "kind": "constructor",
+      "parameters": [],
+      "arity": {
+        "minimum": 1,
+        "maximum": {
+          "kind": "finite",
+          "value": 1
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Map"
+      },
+      "name": "Map",
+      "kind": "constructor",
+      "parameters": [],
+      "arity": {
+        "minimum": 2,
+        "maximum": {
+          "kind": "finite",
+          "value": 2
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Product"
+      },
+      "name": "Product",
+      "kind": "constructor",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "unbounded"
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleService"
+      },
+      "name": "ExampleService",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleRecord"
+      },
+      "name": "ExampleRecord",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleOther"
+      },
+      "name": "ExampleOther",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleToken"
+      },
+      "name": "ExampleToken",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleNested"
+      },
+      "name": "ExampleNested",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleRepository"
+      },
+      "name": "ExampleRepository",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleItem"
+      },
+      "name": "ExampleItem",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleArchitectureInspectionService"
+      },
+      "name": "ExampleArchitectureInspectionService",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleArchitectureConfigurationStore"
+      },
+      "name": "ExampleArchitectureConfigurationStore",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleArchitectureMap"
+      },
+      "name": "ExampleArchitectureMap",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleArchitectureConfiguration"
+      },
+      "name": "ExampleArchitectureConfiguration",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleArchitectureReport"
+      },
+      "name": "ExampleArchitectureReport",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    }
+  ]
+}

@@ -5,10 +5,11 @@ from django.db import transaction
 from django.db.models import F, Max, QuerySet
 from django.db.models.functions import Coalesce
 from pydantic import JsonValue
+from shortuuid import ShortUUID
 from wireup import injectable
 
 from ...core.models import DjangoRepository
-from ..errors import DiagramsError
+from ..errors import DiagramRevisionConflict
 from ..models import Diagram, DiagramOrderField, DiagramOrdering, DiagramSet, SortDirection
 
 
@@ -54,6 +55,7 @@ class DiagramsRepository(DjangoRepository[Diagram]):
 
     def create_diagram(
         self,
+        diagram_id: str,
         diagram_set_id: str,
         title: str,
         kind: str,
@@ -61,12 +63,16 @@ class DiagramsRepository(DjangoRepository[Diagram]):
         source: str,
     ) -> Diagram:
         return self.model.objects.create(
+            id=diagram_id,
             diagram_set_id=diagram_set_id,
             title=title,
             kind=kind,
             snapshot=snapshot,
             source=source,
         )
+
+    def allocate_diagram_id(self) -> str:
+        return ShortUUID().uuid()
 
     def get_diagram(self, id: str) -> Diagram:
         return self.find_all_diagrams().get(pk=id)
@@ -100,10 +106,7 @@ class DiagramsRepository(DjangoRepository[Diagram]):
     def rename_diagram(self, id: str, expected_revision: int, title: str) -> Diagram:
         diagram = self.model.objects.select_for_update().get(pk=id)
         if diagram.revision != expected_revision:
-            raise DiagramsError(
-                f"Diagram {id!r} revision conflict: expected {expected_revision}, "
-                f"current revision is {diagram.revision}."
-            )
+            raise DiagramRevisionConflict(id, expected_revision, diagram.revision)
         diagram.title = title
         diagram.revision += 1
         diagram.save()
@@ -119,10 +122,7 @@ class DiagramsRepository(DjangoRepository[Diagram]):
     ) -> Diagram:
         diagram = self.model.objects.select_for_update().get(pk=id)
         if diagram.revision != expected_revision:
-            raise DiagramsError(
-                f"Diagram {id!r} revision conflict: expected {expected_revision}, "
-                f"current revision is {diagram.revision}."
-            )
+            raise DiagramRevisionConflict(id, expected_revision, diagram.revision)
         diagram.snapshot = snapshot
         diagram.source = source
         diagram.revision += 1

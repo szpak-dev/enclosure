@@ -1,0 +1,248 @@
+{
+  "set-class": {
+    "expected": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Set"
+      },
+      "arguments": [
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "String"
+          },
+          "arguments": []
+        }
+      ]
+    },
+    "observed": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Sequence"
+      },
+      "arguments": [
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "String"
+          },
+          "arguments": []
+        }
+      ]
+    }
+  },
+  "map-class": {
+    "expected": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Map"
+      },
+      "arguments": [
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "String"
+          },
+          "arguments": []
+        },
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "Integer"
+          },
+          "arguments": []
+        }
+      ]
+    },
+    "observed": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Map"
+      },
+      "arguments": [
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "Integer"
+          },
+          "arguments": []
+        },
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "String"
+          },
+          "arguments": []
+        }
+      ]
+    }
+  },
+  "map-real-class": {
+    "expected": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Map"
+      },
+      "arguments": [
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "String"
+          },
+          "arguments": []
+        },
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "Real"
+          },
+          "arguments": []
+        }
+      ]
+    }
+  },
+  "product-class": {
+    "expected": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Product"
+      },
+      "arguments": [
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "String"
+          },
+          "arguments": []
+        },
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "Real"
+          },
+          "arguments": []
+        }
+      ]
+    },
+    "observed": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Product"
+      },
+      "arguments": [
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "Real"
+          },
+          "arguments": []
+        },
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "String"
+          },
+          "arguments": []
+        }
+      ]
+    }
+  },
+  "nested-class": {
+    "expected": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Map"
+      },
+      "arguments": [
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "String"
+          },
+          "arguments": []
+        },
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "Sequence"
+          },
+          "arguments": [
+            {
+              "declaration": {
+                "namespace": "uml.core",
+                "key": "Integer"
+              },
+              "arguments": []
+            }
+          ]
+        }
+      ]
+    },
+    "observed": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Map"
+      },
+      "arguments": [
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "String"
+          },
+          "arguments": []
+        },
+        {
+          "declaration": {
+            "namespace": "uml.core",
+            "key": "Sequence"
+          },
+          "arguments": [
+            {
+              "declaration": {
+                "namespace": "uml.core",
+                "key": "String"
+              },
+              "arguments": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "bytes-class": {
+    "expected": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Bytes"
+      },
+      "arguments": []
+    }
+  },
+  "real-class": {
+    "expected": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Real"
+      },
+      "arguments": []
+    }
+  },
+  "boolean-class": {
+    "expected": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Boolean"
+      },
+      "arguments": []
+    }
+  },
+  "integer-class": {
+    "expected": {
+      "declaration": {
+        "namespace": "uml.core",
+        "key": "Integer"
+      },
+      "arguments": []
+    }
+  }
+}

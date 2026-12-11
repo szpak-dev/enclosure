@@ -1,0 +1,3 @@
+{% from "shared/partials/envelope.json.jinja" import envelope with context %}
+{% set receipt = {"revision": properties.revision, "type_count": properties.types | length} %}
+{{ envelope(operation_id, "ok", "Universal model published.", receipt, follow_ups) }}

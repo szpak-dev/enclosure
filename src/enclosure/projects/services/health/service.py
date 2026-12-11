@@ -6,16 +6,15 @@ from uuid import uuid4
 import structlog
 from wireup import injectable
 
+from ....shared.contracts.operating import OperatingContractReferenceKind
 from ...errors import ProjectHealthCanceled, ProjectHealthTimedOut, ProjectsError
-from ..contracts.model import ConfiguredOperatingContractBinding
-from ..registry.model import ArchitectureConfiguration, Project
-from ..reports.model import ArchitectureSource, HealthReport, HealthReportSet
+from ..architecture_manifests.service import ArchitectureManifestService
+from ..reports.architecture.service import ArchitectureHealthReportService
+from ..reports.model import HealthReportSet
 from ..reports.service import ReportsService
-from ..workspaces.model import WorkspaceBinding
-from .conformance.contract import ArchitectureHealthContractService
+from .artifacts.model import HealthArtifact, HealthEvaluationInputs
 from .execution.model import HealthRunOutcome
 from .execution.service import HealthExecutionService
-from .input_identity import ArchitectureHealthInputIdentityService
 from .validation import GuidanceHealthService
 
 
@@ -27,16 +26,13 @@ class ProjectHealthService:
     execution: HealthExecutionService
     reports: ReportsService
     guidance: GuidanceHealthService
-    contracts: ArchitectureHealthContractService
-    input_identity: ArchitectureHealthInputIdentityService
+    architecture_manifests: ArchitectureManifestService
+    architecture_health_reports: ArchitectureHealthReportService
 
-    def check(
-        self,
-        project: Project,
-        workspace: WorkspaceBinding,
-        configuration: ArchitectureConfiguration,
-        binding: ConfiguredOperatingContractBinding,
-    ) -> HealthReport:
+    def check(self, inputs: HealthEvaluationInputs) -> HealthArtifact:
+        project = inputs.project
+        workspace = inputs.workspace
+        binding = inputs.binding
         run_id = uuid4().hex
         started_ns = perf_counter_ns()
         outcome = HealthRunOutcome.FAILED
@@ -48,19 +44,23 @@ class ProjectHealthService:
             workspace_id=workspace.id,
         )
         try:
-            contract = self.contracts.resolve(project.id, binding, configuration)
-            source = ArchitectureSource(
-                project_id=project.id,
-                workspace_id=workspace.id,
-                architecture_root=workspace.architecture_root,
-                language=project.language_id,
-                boundaries_yaml=configuration.boundaries_yaml,
-                shape_yaml=configuration.shape_yaml,
+            references = tuple(
+                reference
+                for reference in binding.effective_revision.references
+                if reference.kind == OperatingContractReferenceKind.ARCHITECTURE
+                and reference.authority == f"project:{project.id}:architecture-contract"
             )
+            if len(references) != 1:
+                raise ProjectsError("Project health requires exactly one accepted architecture contract.")
+            reference = references[0]
+            manifest = self.architecture_manifests.compile(project.id, reference.id)
+            if manifest.publication_revision != reference.revision:
+                raise ProjectsError("The accepted architecture contract revision has drifted.")
+            source = inputs.source()
             architecture = self.execution.execute(
                 run_id,
                 source,
-                contract,
+                manifest,
             )
             guidance_started_ns = perf_counter_ns()
             self.logger.info(
@@ -71,7 +71,7 @@ class ProjectHealthService:
                 workspace_id=workspace.id,
             )
             try:
-                guidance = self.guidance.check(project.id, binding)
+                guidance = self.guidance.check(inputs.guidance)
             finally:
                 guidance_finished_ns = perf_counter_ns()
                 self.logger.info(
@@ -96,8 +96,7 @@ class ProjectHealthService:
                     HealthReportSet(
                         healthy=architecture.healthy and guidance.healthy,
                         reports=(*architecture.reports, guidance.model_dump(mode="json")),
-                        conformance=architecture.conformance,
-                        attestation=architecture.attestation,
+                        comparison=architecture.comparison,
                     )
                 )
             finally:
@@ -111,35 +110,13 @@ class ProjectHealthService:
                     project_id=project.id,
                     workspace_id=workspace.id,
                 )
-            verification_started_ns = perf_counter_ns()
-            verification_outcome = "failed"
-            try:
-                self.input_identity.verify(
-                    project,
-                    workspace,
-                    configuration,
-                    binding,
-                    source,
-                    contract.manifest,
-                    architecture.input_identity,
-                    architecture.attestation.source_digest,
-                )
-                verification_outcome = "completed"
-            finally:
-                verification_finished_ns = perf_counter_ns()
-                self.logger.info(
-                    "project_health_phase_terminal",
-                    run_id=run_id,
-                    phase="final-input-verification",
-                    outcome=verification_outcome,
-                    started_ns=verification_started_ns,
-                    finished_ns=verification_finished_ns,
-                    duration_ns=verification_finished_ns - verification_started_ns,
-                    project_id=project.id,
-                    workspace_id=workspace.id,
-                )
             outcome = HealthRunOutcome.COMPLETED
-            return report
+            return HealthArtifact(
+                evaluation=inputs,
+                source_revision=architecture.source_revision,
+                report=self.architecture_health_reports.compose(report, architecture.comparison),
+                evidence=architecture.evidence,
+            )
         except ProjectHealthCanceled:
             outcome = HealthRunOutcome.CANCELED
             raise

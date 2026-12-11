@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
@@ -9,6 +10,7 @@ from typing import cast
 
 import httpx2
 import pytest
+from django.http import HttpResponse
 from django.test import Client
 from django.test.utils import override_settings
 from pytest_django.live_server_helper import LiveServer
@@ -86,6 +88,7 @@ class TestHealthExecutionAttacks:
         client: Client,
         dependencies: dict[str, str],
         tmp_path: Path,
+        background_get: Callable[[str], HttpResponse],
     ) -> None:
         source = BlockingArchitectureSource.create(tmp_path)
         source.replace()
@@ -103,7 +106,7 @@ class TestHealthExecutionAttacks:
         source.block()
         with override_settings(PROJECT_HEALTH_TIMEOUT_SECONDS=2):
             with ThreadPoolExecutor(max_workers=1) as executor:
-                active_request = executor.submit(Client().get, path)
+                active_request = executor.submit(background_get, path)
                 writer = asyncio.run(asyncio.wait_for(source.connect_writer_when_ready(), timeout=5))
                 try:
                     started = monotonic()

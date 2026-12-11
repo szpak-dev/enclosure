@@ -5,13 +5,11 @@ from typing import Annotated, Literal
 from modwire.application import CacheOutcome
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from .....shared.contracts.comparison import ArchitectureComparison
+from .....shared.contracts.evidence import SourceEvidenceRecord
+from .....shared.contracts.health_storage import HealthSourceRevision
+from .....shared.contracts.manifest import ArchitectureContractManifest
 from ...reports.model import ArchitectureSource
-from ..attestations.model import ArchitectureConformanceAttestation
-from ..conformance.model import (
-    ArchitectureConformanceReport,
-    ArchitectureHealthContract,
-    ArchitectureHealthInputIdentity,
-)
 
 
 class HealthExecutionValue(BaseModel):
@@ -40,65 +38,12 @@ class HealthWorkerMessageKind(StrEnum):
     RESULT = "result"
 
 
-class CacheOutcomeState(StrEnum):
-    NOT_APPLICABLE = "not-applicable"
-    HIT = "hit"
-    MISS = "miss"
-    STALE = "stale"
-    CORRUPT = "corrupt"
-    STORED = "stored"
-    UNAVAILABLE = "unavailable"
-
-
-class HealthCacheStage(StrEnum):
-    ARCHITECTURE_CONTRACT = "architecture-contract"
-    IMPLEMENTATION_DOCUMENT = "implementation-document"
-    MODWIRE_REPORTS = "modwire-reports"
-    IMPLEMENTATION_EVIDENCE = "implementation-evidence"
-    REALIZATION = "realization"
-    COMPARISON = "comparison"
-    ATTESTATION = "attestation"
-    COMPLETED_RESULT = "completed-result"
-
-
-class HealthCacheComponent(HealthExecutionValue):
-    name: str
-    digest: str
-
-
-class HealthCacheIdentity(HealthExecutionValue):
-    stage: HealthCacheStage
-    digest: str
-
-
-class HealthCacheEnvelope(HealthExecutionValue):
-    schema_version: int
-    stage: HealthCacheStage
-    identity_digest: str
-    payload_digest: str
-    encoded_payload: str
-
-
-class HealthCacheLookup(HealthExecutionValue):
-    state: CacheOutcomeState
-    payload: bytes = b""
-    detail: str = ""
-
-
 class HealthExecutionPhase(StrEnum):
     WORKER_BOOTSTRAP = "worker-bootstrap"
     SOURCE_INVENTORY = "source-inventory"
     MODWIRE_CODE_MAP = "modwire-code-map"
+    ARCHITECTURE_CONFORMANCE = "architecture-conformance"
     MODWIRE_REPORTS = "modwire-reports"
-    IMPLEMENTATION_MANIFEST = "implementation-manifest"
-    ARTIFACT_INVENTORY = "artifact-inventory"
-    EVIDENCE = "evidence"
-    REALIZATION = "realization"
-    COMPARISON = "comparison"
-    ATTESTATION = "attestation"
-    COMPLETED_RESULT_CACHE = "completed-result-cache"
-    FINAL_INPUT_VERIFICATION = "final-input-verification"
-    CACHE_PERSISTENCE = "cache-persistence"
 
 
 class HealthPhaseToken(HealthExecutionValue):
@@ -113,8 +58,6 @@ class HealthPhaseDiagnostic(HealthExecutionValue):
     duration_ns: int
     outcome: str
     item_count: int = 0
-    cache_outcome: CacheOutcomeState = CacheOutcomeState.NOT_APPLICABLE
-    cache_stages: tuple[HealthCacheStage, ...] = ()
 
 
 class HealthWorkerReady(HealthExecutionValue):
@@ -129,7 +72,7 @@ class HealthCacheOutcomeDiagnostic(HealthExecutionValue):
 class HealthExecutionRequest(HealthExecutionValue):
     run_id: str
     source: ArchitectureSource
-    contract: ArchitectureHealthContract
+    manifest: ArchitectureContractManifest
 
 
 class HealthExecutionResult(HealthExecutionValue, ABC):
@@ -142,9 +85,9 @@ class CompletedHealthExecutionResult(HealthExecutionResult):
     outcome: Literal[HealthRunOutcome.COMPLETED] = HealthRunOutcome.COMPLETED
     healthy: bool
     reports: tuple[dict[str, JsonValue], ...]
-    conformance: ArchitectureConformanceReport
-    attestation: ArchitectureConformanceAttestation
-    input_identity: ArchitectureHealthInputIdentity
+    comparison: ArchitectureComparison
+    evidence: tuple[SourceEvidenceRecord, ...]
+    source_revision: HealthSourceRevision
 
 
 class IncompleteHealthExecutionResult(HealthExecutionResult):

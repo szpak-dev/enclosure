@@ -1,0 +1,1507 @@
+{
+  "types": [
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Boolean"
+      },
+      "name": "Boolean",
+      "kind": "primitive",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Integer"
+      },
+      "name": "Integer",
+      "kind": "primitive",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Real"
+      },
+      "name": "Real",
+      "kind": "primitive",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "String"
+      },
+      "name": "String",
+      "kind": "primitive",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Bytes"
+      },
+      "name": "Bytes",
+      "kind": "primitive",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Sequence"
+      },
+      "name": "Sequence",
+      "kind": "constructor",
+      "parameters": [],
+      "arity": {
+        "minimum": 1,
+        "maximum": {
+          "kind": "finite",
+          "value": 1
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Set"
+      },
+      "name": "Set",
+      "kind": "constructor",
+      "parameters": [],
+      "arity": {
+        "minimum": 1,
+        "maximum": {
+          "kind": "finite",
+          "value": 1
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Map"
+      },
+      "name": "Map",
+      "kind": "constructor",
+      "parameters": [],
+      "arity": {
+        "minimum": 2,
+        "maximum": {
+          "kind": "finite",
+          "value": 2
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Product"
+      },
+      "name": "Product",
+      "kind": "constructor",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "unbounded"
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleService"
+      },
+      "name": "ExampleService",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleRecord"
+      },
+      "name": "ExampleRecord",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleOther"
+      },
+      "name": "ExampleOther",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleToken"
+      },
+      "name": "ExampleToken",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleNested"
+      },
+      "name": "ExampleNested",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType0"
+      },
+      "name": "ExampleType0",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType1"
+      },
+      "name": "ExampleType1",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType2"
+      },
+      "name": "ExampleType2",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType3"
+      },
+      "name": "ExampleType3",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType4"
+      },
+      "name": "ExampleType4",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType5"
+      },
+      "name": "ExampleType5",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType6"
+      },
+      "name": "ExampleType6",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType7"
+      },
+      "name": "ExampleType7",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType8"
+      },
+      "name": "ExampleType8",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType9"
+      },
+      "name": "ExampleType9",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType10"
+      },
+      "name": "ExampleType10",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType11"
+      },
+      "name": "ExampleType11",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType12"
+      },
+      "name": "ExampleType12",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType13"
+      },
+      "name": "ExampleType13",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType14"
+      },
+      "name": "ExampleType14",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType15"
+      },
+      "name": "ExampleType15",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType16"
+      },
+      "name": "ExampleType16",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType17"
+      },
+      "name": "ExampleType17",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType18"
+      },
+      "name": "ExampleType18",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType19"
+      },
+      "name": "ExampleType19",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType20"
+      },
+      "name": "ExampleType20",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType21"
+      },
+      "name": "ExampleType21",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType22"
+      },
+      "name": "ExampleType22",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType23"
+      },
+      "name": "ExampleType23",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType24"
+      },
+      "name": "ExampleType24",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType25"
+      },
+      "name": "ExampleType25",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType26"
+      },
+      "name": "ExampleType26",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType27"
+      },
+      "name": "ExampleType27",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType28"
+      },
+      "name": "ExampleType28",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType29"
+      },
+      "name": "ExampleType29",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType30"
+      },
+      "name": "ExampleType30",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType31"
+      },
+      "name": "ExampleType31",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType32"
+      },
+      "name": "ExampleType32",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType33"
+      },
+      "name": "ExampleType33",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType34"
+      },
+      "name": "ExampleType34",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType35"
+      },
+      "name": "ExampleType35",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType36"
+      },
+      "name": "ExampleType36",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType37"
+      },
+      "name": "ExampleType37",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType38"
+      },
+      "name": "ExampleType38",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType39"
+      },
+      "name": "ExampleType39",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType40"
+      },
+      "name": "ExampleType40",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType41"
+      },
+      "name": "ExampleType41",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType42"
+      },
+      "name": "ExampleType42",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType43"
+      },
+      "name": "ExampleType43",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType44"
+      },
+      "name": "ExampleType44",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType45"
+      },
+      "name": "ExampleType45",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType46"
+      },
+      "name": "ExampleType46",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType47"
+      },
+      "name": "ExampleType47",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType48"
+      },
+      "name": "ExampleType48",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType49"
+      },
+      "name": "ExampleType49",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType50"
+      },
+      "name": "ExampleType50",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType51"
+      },
+      "name": "ExampleType51",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType52"
+      },
+      "name": "ExampleType52",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType53"
+      },
+      "name": "ExampleType53",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType54"
+      },
+      "name": "ExampleType54",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType55"
+      },
+      "name": "ExampleType55",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType56"
+      },
+      "name": "ExampleType56",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType57"
+      },
+      "name": "ExampleType57",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType58"
+      },
+      "name": "ExampleType58",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType59"
+      },
+      "name": "ExampleType59",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType60"
+      },
+      "name": "ExampleType60",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType61"
+      },
+      "name": "ExampleType61",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType62"
+      },
+      "name": "ExampleType62",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType63"
+      },
+      "name": "ExampleType63",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType64"
+      },
+      "name": "ExampleType64",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType65"
+      },
+      "name": "ExampleType65",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType66"
+      },
+      "name": "ExampleType66",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType67"
+      },
+      "name": "ExampleType67",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType68"
+      },
+      "name": "ExampleType68",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType69"
+      },
+      "name": "ExampleType69",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType70"
+      },
+      "name": "ExampleType70",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType71"
+      },
+      "name": "ExampleType71",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType72"
+      },
+      "name": "ExampleType72",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType73"
+      },
+      "name": "ExampleType73",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType74"
+      },
+      "name": "ExampleType74",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType75"
+      },
+      "name": "ExampleType75",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType76"
+      },
+      "name": "ExampleType76",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType77"
+      },
+      "name": "ExampleType77",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType78"
+      },
+      "name": "ExampleType78",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleType79"
+      },
+      "name": "ExampleType79",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      }
+    }
+  ]
+}

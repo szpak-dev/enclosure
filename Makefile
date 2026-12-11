@@ -1,9 +1,11 @@
-.PHONY: browser-build ci ci-browser-build ci-browser-build-check ci-browser-checks ci-browser-tests ci-python-checks ci-python-tests ci-python-tests-general ci-python-tests-health ci-python-tests-health-parallel ci-python-tests-health-process ci-python-tests-health-serial ci-python-tests-parallel ci-static-check ci-static-prepare ci-storybook-contract dev docs docs-check docs-generated docs-generated-check docs-linkcheck docs-links docs-lock docs-versioned format mcp renderer-install renderer-sync runtime-config runtime-down runtime-logs runtime-rollback runtime-up superuser
+.PHONY: browser-build ci ci-browser-build ci-browser-build-check ci-browser-checks ci-browser-tests ci-browser-verify ci-python-checks ci-python-tests ci-python-tests-general ci-python-tests-health ci-python-tests-health-parallel ci-python-tests-health-process ci-python-tests-health-serial ci-python-tests-parallel ci-static-check ci-static-prepare ci-storybook-contract dev docs docs-check docs-generated docs-generated-check docs-linkcheck docs-links docs-lock docs-versioned format mcp renderer-install renderer-sync runtime-config runtime-down runtime-logs runtime-rollback runtime-up superuser
 
 RENDERER_CACHE := $(CURDIR)/.dev/puppeteer
 RUN := PATH="$(CURDIR)/node_modules/.bin:$(PATH)" PUPPETEER_CACHE_DIR="$(RENDERER_CACHE)" uv run
 NPM := NPM_CONFIG_CACHE="$(CURDIR)/.dev/npm-cache" npm
 NPX := NPM_CONFIG_CACHE="$(CURDIR)/.dev/npm-cache" PUPPETEER_CACHE_DIR="$(RENDERER_CACHE)" npx
+PYTEST_WORKERS ?= 6
+PYTEST := $(RUN) --locked pytest --durations=10
 
 dev:
 	$(RUN) manage.py runserver
@@ -37,12 +39,8 @@ format:
 ci:
 	@$(MAKE) --jobs=2 ci-python-checks ci-browser-checks
 	@$(MAKE) ci-static-prepare
-	@$(MAKE) --jobs=2 ci-python-tests-parallel ci-browser-tests
+	@$(MAKE) --jobs=4 ci-python-tests-parallel ci-python-tests-health-process ci-browser-verify docs-check
 	@$(MAKE) ci-python-tests-health-serial
-	@$(MAKE) ci-python-tests-health-process
-	@$(MAKE) ci-storybook-contract
-	@$(MAKE) ci-browser-build-check
-	@$(MAKE) docs-check
 
 docs-generated:
 	@PYTHONPATH=src $(RUN) --locked python scripts/generate_docs.py
@@ -81,29 +79,32 @@ ci-browser-checks:
 	@$(NPM) --prefix browser run format:check
 
 ci-python-tests:
-	@$(MAKE) ci-python-tests-parallel
+	@$(MAKE) --jobs=2 ci-python-tests-parallel ci-python-tests-health-process
 	@$(MAKE) ci-python-tests-health-serial
-	@$(MAKE) ci-python-tests-health-process
 
 ci-python-tests-parallel:
-	@$(RUN) pytest -n 4 --dist worksteal -m "not health_serial"
+	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "not health_serial and not health_process"
 
 ci-python-tests-general:
-	@$(RUN) pytest -n 4 --dist worksteal -m "not health"
+	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "not health and not health_serial and not health_process"
 
 ci-python-tests-health:
-	@$(MAKE) ci-python-tests-health-parallel
+	@$(MAKE) --jobs=2 ci-python-tests-health-parallel ci-python-tests-health-process
 	@$(MAKE) ci-python-tests-health-serial
-	@$(MAKE) ci-python-tests-health-process
 
 ci-python-tests-health-parallel:
-	@$(RUN) pytest -n 4 --dist worksteal -m "health and not health_serial"
+	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "health and not health_serial and not health_process"
 
 ci-python-tests-health-serial:
-	@$(RUN) pytest -m "health and health_serial and not health_process"
+	@$(PYTEST) -n 0 -m "health_serial and not health_process"
 
 ci-python-tests-health-process:
-	@$(RUN) pytest -m "health and health_process"
+	@$(PYTEST) -n 0 -m "health_process"
+
+ci-browser-verify:
+	@$(MAKE) ci-browser-tests
+	@$(MAKE) ci-storybook-contract
+	@$(MAKE) ci-browser-build-check
 
 ci-browser-tests:
 	@$(NPM) --prefix browser test
@@ -117,7 +118,7 @@ ci-browser-build:
 	@$(NPM) --prefix browser run build
 
 ci-browser-build-check:
-	@temporary="$$(mktemp -d)"; \
+	@set -eu; temporary="$$(mktemp -d)"; \
 	trap 'rm -rf "$$temporary"' EXIT; \
 	git diff --binary -- src/enclosure/browser/adapters/http/static/browser > "$$temporary/before.patch"; \
 	$(MAKE) ci-browser-build; \

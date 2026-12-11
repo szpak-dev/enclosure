@@ -1,10 +1,10 @@
+import json
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
+from shutil import copyfile
 
 from django.test import Client
-from modwire.application import ModwireApplication, ScanPolicy
-
-from .projects import discover, python_project, registration
 
 
 @dataclass(frozen=True)
@@ -13,169 +13,173 @@ class ArchitectureContractFixture:
     project_id: str
     diagram_set_id: str
 
-    def create_diagram(
-        self,
-        title: str,
-        kind: str,
-        operation: str,
-        arguments: dict[str, object],
-    ) -> dict[str, object]:
-        created = self.client.post(
-            f"/api/diagram-sets/{self.diagram_set_id}/diagram-batches",
-            data={
-                "title": title,
-                "kind": kind,
-                "commands": [{"operation": operation, "arguments": arguments}],
-            },
-            content_type="application/json",
-        )
-        assert created.status_code == 201
-        diagram = self.client.get(f"/api/diagrams/{created.json()['diagram_id']}")
-        assert diagram.status_code == 200
-        return diagram.json()
-
     def create_diagram_batch(
         self,
         title: str,
         kind: str,
         commands: list[dict[str, object]],
     ) -> dict[str, object]:
+        if kind == "classDiagram":
+            model = json.loads((Path(__file__).parents[3] / "fixtures/conformance/model.json").read_text())
+            published = self.client.post("/api/diagrams/universal-models", data=model, content_type="application/json")
+            assert published.status_code == 201, published.json()
+            created = self.client.post(
+                f"/api/diagram-sets/{self.diagram_set_id}/diagrams",
+                data={"title": title, "kind": kind},
+                content_type="application/json",
+            )
+            assert created.status_code == 201, created.json()
+            diagram = created.json()
+            initialized = self.client.post(
+                f"/api/diagram-sets/{self.diagram_set_id}/authoring-model",
+                data={
+                    "model_revision": published.json()["revision"],
+                    "bindings": [
+                        {
+                            "diagram_id": diagram["id"],
+                            "class_element_id": command["arguments"]["id"],
+                            "identity": {"namespace": "example", "key": command["arguments"]["label"]},
+                        }
+                        for command in commands
+                    ],
+                },
+                content_type="application/json",
+            )
+            assert initialized.status_code == 201, initialized.json()
+            applied = self.client.post(
+                f"/api/diagrams/{diagram['id']}/command-batches",
+                data={"expected_revision": diagram["revision"], "commands": commands},
+                content_type="application/json",
+            )
+            assert applied.status_code == 200, applied.json()
+            return self.client.get(f"/api/diagrams/{diagram['id']}").json()
         created = self.client.post(
             f"/api/diagram-sets/{self.diagram_set_id}/diagram-batches",
             data={"title": title, "kind": kind, "commands": commands},
             content_type="application/json",
         )
         assert created.status_code == 201, created.json()
-        diagram = self.client.get(f"/api/diagrams/{created.json()['diagram_id']}")
-        assert diagram.status_code == 200
-        return diagram.json()
+        return self.client.get(f"/api/diagrams/{created.json()['diagram_id']}").json()
 
     def publication_body(
         self,
         tree: dict[str, object],
         uml: dict[str, object],
-        entity: dict[str, object],
         coverage: str = "closed",
     ) -> dict[str, object]:
+        context = self.client.get(f"/api/diagram-sets/{self.diagram_set_id}/authoring-model").json()
+        profiles = json.loads((Path(__file__).parents[3] / "fixtures/conformance/profiles.json").read_text())
+        scope = {
+            "key": "python",
+            "root": "src/example",
+            "profile": next(item for item in profiles if item["profile_id"] == "python"),
+            "language": "python",
+            "language_version": {"kind": "UnknownSourceVersion"},
+            "dialect": {"kind": "UnknownSourceVersion"},
+            "scan_policy": {"excluded_patterns": [".dev"], "follow_symlinks": False},
+        }
+        content = {
+            "model_revision": context["model"]["revision"],
+            "vocabulary_revision": "v1",
+            "scopes": [json.dumps(scope, ensure_ascii=False, separators=(",", ":"))],
+            "nominal_bindings": [],
+        }
+        digest = sha256(
+            json.dumps(content, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+        ).hexdigest()
+        configuration = {**content, "scopes": [scope], "digest": digest}
         return {
             "units": [
                 {
                     "key": "application",
                     "diagram_set_id": self.diagram_set_id,
                     "source_root": "src/example",
+                    "file_scan_policy": {"excluded_patterns": [], "follow_symlinks": False},
                     "coverage": coverage,
+                    "authoring": context,
+                    "correspondence": configuration,
+                    "omitted_facets": [],
                     "diagrams": [
+                        {"diagram_id": tree["id"], "expected_revision": tree["revision"], "kind": "treeView-beta"},
+                        {"diagram_id": uml["id"], "expected_revision": uml["revision"], "kind": "classDiagram"},
+                    ],
+                    "placements": [
                         {
-                            "diagram_id": tree["id"],
-                            "expected_revision": tree["revision"],
-                            "role": "tree",
-                            "scope": "complete",
+                            "class_diagram_id": uml["id"],
+                            "class_element_id": "service",
+                            "tree_diagram_id": tree["id"],
+                            "file_element_id": "service",
+                            "scope_key": "python",
+                            "source_owner": [],
                         },
                         {
-                            "diagram_id": uml["id"],
-                            "expected_revision": uml["revision"],
-                            "role": "uml",
-                            "scope": "focused",
-                        },
-                        {
-                            "diagram_id": entity["id"],
-                            "expected_revision": entity["revision"],
-                            "role": "entity",
-                            "scope": "complete",
+                            "class_diagram_id": uml["id"],
+                            "class_element_id": "record",
+                            "tree_diagram_id": tree["id"],
+                            "file_element_id": "models",
+                            "scope_key": "python",
+                            "source_owner": [],
                         },
                     ],
-                    "exclusions": [{"path": "src/example/generated", "reason": "Generated source."}],
+                    "exclusions": [{"path": "generated", "reason": "Generated source."}],
                 }
             ]
         }
 
-    def publish_example_architecture(
+    def example_diagrams(
         self,
-        entity_attributes: tuple[dict[str, object], ...] = (),
-        coverage: str = "declared",
         value_type: dict[str, object] | None = None,
-    ) -> dict[str, object]:
-        identity = "src/example/service.py::class:src/example/service.ExampleService"
+    ) -> tuple[dict[str, object], dict[str, object]]:
         tree = self.create_diagram_batch(
             "Example structure",
             "treeView-beta",
             [
-                {"operation": "add_directory", "arguments": {"id": "source", "label": "src"}},
-                {"operation": "add_directory", "arguments": {"id": "example", "label": "example"}},
                 {"operation": "add_file", "arguments": {"id": "service", "label": "service.py"}},
                 {"operation": "add_file", "arguments": {"id": "models", "label": "models.py"}},
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "source-example", "parent_id": "source", "child_id": "example"},
-                },
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "example-service", "parent_id": "example", "child_id": "service"},
-                },
-                {
-                    "operation": "add_branch",
-                    "arguments": {"id": "example-models", "parent_id": "example", "child_id": "models"},
-                },
             ],
         )
-        uml = self.create_diagram(
+        uml = self.create_diagram_batch(
             "Example services",
             "classDiagram",
-            "add_class",
-            {
-                "id": identity,
-                "label": "ExampleService",
-                "attributes": [
-                    {
-                        "name": "value",
-                        "type": value_type or {"name": "String"},
-                        "visibility": "public",
-                        "static": False,
-                    }
-                ],
-                "methods": [
-                    {
-                        "name": "execute",
-                        "parameters": [{"name": "request", "type": {"name": "String"}}],
-                        "return_type": {"name": "String"},
-                        "visibility": "public",
-                        "modifier": "instance",
-                    }
-                ],
-            },
-        )
-        entity_id = "example-record"
-        entity_commands: list[dict[str, object]] = [
-            {"operation": "add_entity", "arguments": {"id": entity_id, "label": "EXAMPLE_RECORD"}},
-            {
-                "operation": "add_attribute",
-                "arguments": {
-                    "id": "example-record-id",
-                    "label": "id",
-                    "data_type": "string",
-                    "entity_id": entity_id,
-                    "keys": ["PK"],
+            [
+                {
+                    "operation": "add_class",
+                    "arguments": {
+                        "id": "service",
+                        "label": "ExampleService",
+                        "attributes": [
+                            {
+                                "name": "value",
+                                "type": value_type or {"name": "String"},
+                                "visibility": "public",
+                                "static": False,
+                            }
+                        ],
+                        "methods": [
+                            {
+                                "name": "execute",
+                                "parameters": [{"name": "request", "type": {"name": "String"}}],
+                                "return_type": {"name": "String"},
+                                "visibility": "public",
+                                "modifier": "instance",
+                            }
+                        ],
+                    },
                 },
-            },
-            {
-                "operation": "add_attribute",
-                "arguments": {
-                    "id": "example-record-name",
-                    "label": "name",
-                    "data_type": "string",
-                    "entity_id": entity_id,
-                },
-            },
-        ]
-        entity_commands.extend(entity_attributes)
-        entity = self.create_diagram_batch(
-            "Example entities",
-            "erDiagram",
-            entity_commands,
+                {"operation": "add_class", "arguments": {"id": "record", "label": "ExampleRecord"}},
+            ],
         )
+        return tree, uml
+
+    def publish_example_architecture(
+        self,
+        coverage: str = "declared",
+        value_type: dict[str, object] | None = None,
+    ) -> dict[str, object]:
+        tree, uml = self.example_diagrams(value_type)
         response = self.client.post(
             f"/api/projects/{self.project_id}/architecture-contract-publications",
-            data=self.publication_body(tree, uml, entity, coverage),
+            data=self.publication_body(tree, uml, coverage),
             content_type="application/json",
         )
         assert response.status_code == 201, response.json()
@@ -209,85 +213,12 @@ class ArchitectureContractFixture:
         return response.json()
 
 
-def create_architecture_contract_fixture(
-    client: Client,
-    dependencies: dict[str, str],
-    root: Path,
-) -> ArchitectureContractFixture:
-    python_project(root)
-    registered = client.post(
-        "/api/projects",
-        data=registration(discover(client, root), dependencies),
-        content_type="application/json",
-    )
-    assert registered.status_code == 201
-    diagram_set = client.post(
-        "/api/diagram-sets",
-        data={"title": "Example architecture", "description": "Accepted example contract diagrams."},
-        content_type="application/json",
-    )
-    assert diagram_set.status_code == 201
-    return ArchitectureContractFixture(client, registered.json()["project"]["id"], diagram_set.json()["id"])
-
-
-def architecture_project_source(
-    root: Path,
-    name_field: str = "models.CharField(max_length=120)",
-    request_annotation: str = "str",
-    value_annotation: str = "str",
-    duplicate_service_name: bool = False,
-    include_execute: bool = True,
-) -> None:
-    source = root / "src" / "example" / "service.py"
-    source.parent.mkdir(parents=True)
-    execute = (
-        (Path(__file__).parents[3] / "fixtures/source/execute.py.template")
-        .read_text(encoding="utf-8")
-        .format(request_annotation=request_annotation)
-        if include_execute
-        else ""
-    )
-    source.write_text(
-        (Path(__file__).parents[3] / "fixtures/source/service.py.template")
-        .read_text(encoding="utf-8")
-        .removesuffix("\n")
-        .format(value_annotation=value_annotation, execute=execute),
-        encoding="utf-8",
-    )
-    model = root / "src" / "example" / "models.py"
-    model.write_text(
-        (Path(__file__).parents[3] / "fixtures/source/record_model.py.template")
-        .read_text(encoding="utf-8")
-        .format(name_field=name_field),
-        encoding="utf-8",
-    )
-    if duplicate_service_name:
-        (root / "src" / "example" / "other.py").write_text(
-            (Path(__file__).parents[3] / "fixtures/source/service_integer_value.py").read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-
-
-def implementation_document(
-    root: Path,
-    name_field: str = "models.CharField(max_length=120)",
-    request_annotation: str = "str",
-    value_annotation: str = "str",
-    duplicate_service_name: bool = False,
-    include_execute: bool = True,
-) -> dict[str, object]:
-    architecture_project_source(
-        root,
-        name_field,
-        request_annotation,
-        value_annotation,
-        duplicate_service_name,
-        include_execute,
-    )
-    application = ModwireApplication.create()
-    code_map = application.generate_map("python", str(root), ScanPolicy(excluded_patterns=("app.py",)))
-    document = application.implementation_manifest(code_map, application.implementation_manifest_formats()[0])
-    return document.model_dump(mode="json")
+def architecture_project_source(root: Path) -> None:
+    directory = root / "src" / "example"
+    directory.mkdir(parents=True, exist_ok=True)
+    fixtures = Path(__file__).parents[3] / "fixtures" / "source"
+    copyfile(fixtures / "conformance/python/baseline/service.py", directory / "service.py")
+    copyfile(fixtures / "record_model.py.template", directory / "models.py")
 
 
 def accept_health_architecture(

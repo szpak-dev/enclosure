@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from django.db import IntegrityError, transaction
 from wireup import injectable
 
+from ....shared.contracts.operating import OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
 from ..contracts.model import OperatingContractReference
@@ -43,7 +44,7 @@ class OperatingContractRepository:
         guidance = []
         external = []
         for position, reference in enumerate(references):
-            if reference.kind == "guidance":
+            if reference.kind == OperatingContractReferenceKind.GUIDANCE:
                 guidance.append(
                     models.OperatingContractGuidance(
                         revision=revision,

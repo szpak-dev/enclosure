@@ -1,4 +1,5 @@
 from pathlib import Path
+from shutil import copyfile
 
 import pytest
 from django.test import Client
@@ -35,16 +36,15 @@ class TestHealthArchitectureAttacks:
         )
 
         assert response.status_code == 422
-        assert response.json() == {
-            "detail": "Project health requires exactly one accepted project architecture contract."
-        }
+        assert response.json() == {"detail": "Project health requires exactly one accepted architecture contract."}
 
-    @pytest.mark.django_db
-    def test_health_blocks_closed_coverage_when_observer_support_is_incomplete(
+    @pytest.mark.parametrize("change", ["missing_file", "extra_file", "extra_class"])
+    def test_closed_coverage_reports_file_and_class_drift(
         self,
         client: Client,
         dependencies: dict[str, str],
         tmp_path: Path,
+        change: str,
     ) -> None:
         python_project(tmp_path)
         resolution = client.post(
@@ -53,126 +53,35 @@ class TestHealthArchitectureAttacks:
             content_type="application/json",
         ).json()
         accept_health_architecture(client, tmp_path, resolution, coverage="closed")
-
+        if change == "missing_file":
+            (tmp_path / "src/example/models.py").unlink()
+            kind, coordinate, owners = "missing", "src/example/models.py", []
+        elif change == "extra_file":
+            copyfile(
+                Path(__file__).parents[4] / "fixtures/source/conformance/python/missing_class/service.py",
+                tmp_path / "src/example/extra.py",
+            )
+            kind, coordinate, owners = "unexpected", "src/example/extra.py", []
+        else:
+            source = tmp_path / "src/example/service.py"
+            copyfile(Path(__file__).parents[4] / "fixtures/source/conformance/python/same_file/service.py", source)
+            kind, coordinate, owners = "unexpected", "src/example/service.py", ["ExampleRecord"]
         response = client.get(
             f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}/health-violations"
         )
-
         assert response.status_code == 200, response.json()
-        assert response.json()["healthy"] is False
-        conformance = next(
-            report for report in response.json()["reports"] if report["id"] == "architecture.conformance"
+        report = response.json()
+        assert report["healthy"] is False
+        assert report["comparison"]["conclusion"] == "does_not_conform"
+        assert any(
+            item["kind"] == kind and item["coordinate"]["path"] == coordinate and item["coordinate"]["owners"] == owners
+            for item in report["comparison"]["findings"]
         )
-        coverage = {item["assertion_kind"]: item for item in conformance["coverage"]}
-        assert coverage["member"]["unverified"] == 1
-        assert coverage["relationship"]["unverified"] == 1
-        coverage_findings = [
-            finding
-            for finding in response.json()["failures"]
-            if finding["kind"] == "conformance" and finding["evidence"]["kind"] == "coverage"
-        ]
-        assert {finding["evidence"]["assertion_kind"] for finding in coverage_findings} == {
-            "member",
-            "relationship",
-        }
-        assert {finding["target"] for finding in coverage_findings} == {"architecture-contract-unit:application"}
-
-    @pytest.mark.django_db
-    def test_health_reports_a_missing_declared_artifact(
-        self,
-        client: Client,
-        dependencies: dict[str, str],
-        tmp_path: Path,
-    ) -> None:
-        python_project(tmp_path)
-        resolution = client.post(
-            "/api/projects",
-            data=registration(discover(client, tmp_path), dependencies),
-            content_type="application/json",
-        ).json()
-        accept_health_architecture(client, tmp_path, resolution)
-        (tmp_path / "src" / "example" / "models.py").unlink()
-
-        response = client.get(
-            f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}/health-violations"
+        conformance = next(item for item in report["reports"] if item["id"] == "architecture-conformance")
+        assert (
+            conformance["failure_count"]
+            == report["comparison"]["failed_count"] + report["comparison"]["unverified_count"]
         )
-
-        assert response.status_code == 200, response.json()
-        assert response.json()["healthy"] is False
-        finding = next(
-            finding
-            for finding in response.json()["failures"]
-            if finding["rule"] == "architecture.conformance.artifact" and finding["target"] == "artifact:models"
-        )
-        assert finding["finding_kind"] == "missing"
-        assert finding["owner"] == "implementation"
-        assert finding["expected"]["fields"] == {
-            "path": "src/example/models.py",
-            "artifact_kind": "file",
-        }
-        assert finding["observed"] == []
-
-    @pytest.mark.django_db
-    def test_health_closed_coverage_reports_an_unexpected_empty_directory(
-        self,
-        client: Client,
-        dependencies: dict[str, str],
-        tmp_path: Path,
-    ) -> None:
-        python_project(tmp_path)
-        resolution = client.post(
-            "/api/projects",
-            data=registration(discover(client, tmp_path), dependencies),
-            content_type="application/json",
-        ).json()
-        accept_health_architecture(client, tmp_path, resolution, coverage="closed")
-        (tmp_path / "src" / "example" / "empty").mkdir()
-
-        response = client.get(
-            f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}/health-violations"
-        )
-
-        assert response.status_code == 200, response.json()
-        assert response.json()["healthy"] is False
-        finding = next(
-            finding
-            for finding in response.json()["failures"]
-            if finding["rule"] == "architecture.conformance.artifact"
-            and finding["finding_kind"] == "unexpected"
-            and finding["observed"][0]["fields"]["path"] == "src/example/empty"
-        )
-        assert finding["owner"] == "implementation"
-        assert finding["observed"][0]["fields"]["artifact_kind"] == "directory"
-
-    @pytest.mark.django_db
-    def test_health_rejects_an_artifact_symlink_that_escapes_the_workspace(
-        self,
-        client: Client,
-        dependencies: dict[str, str],
-        tmp_path: Path,
-    ) -> None:
-        python_project(tmp_path)
-        resolution = client.post(
-            "/api/projects",
-            data=registration(discover(client, tmp_path), dependencies),
-            content_type="application/json",
-        ).json()
-        accept_health_architecture(client, tmp_path, resolution, coverage="closed")
-        outside = tmp_path.parent / f"{tmp_path.name}-outside.py"
-        outside.write_text(
-            (Path(__file__).parents[4] / "fixtures/source/outside_workspace.py").read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-        (tmp_path / "src" / "example" / "escape.py").symlink_to(outside)
-
-        response = client.get(
-            f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}/health-violations"
-        )
-
-        assert response.status_code == 422
-        assert response.json() == {
-            "detail": "Architecture artifact path escapes the workspace: 'src/example/escape.py'."
-        }
 
     @pytest.mark.django_db
     def test_health_fails_when_architecture_has_a_shape_violation(
@@ -236,41 +145,10 @@ class TestHealthArchitectureAttacks:
             data={"kind": "failure", "expected_revision": "stale", "offset": 0, "limit": 1},
         )
         assert stale.status_code == 422
-        assert stale.json() == {"detail": "Project health changed; check it again before requesting findings."}
+        assert stale.json() == {"detail": "The health result is unavailable; run a new explicit health check."}
 
 
 class TestHealthArchitectureInvariants:
-    @pytest.mark.django_db
-    def test_health_closed_coverage_preserves_an_internal_symlink_path(
-        self,
-        client: Client,
-        dependencies: dict[str, str],
-        tmp_path: Path,
-    ) -> None:
-        python_project(tmp_path)
-        resolution = client.post(
-            "/api/projects",
-            data=registration(discover(client, tmp_path), dependencies),
-            content_type="application/json",
-        ).json()
-        accept_health_architecture(client, tmp_path, resolution, coverage="closed")
-        (tmp_path / "src" / "example" / "alias.py").symlink_to("service.py")
-
-        response = client.get(
-            f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}/health-violations"
-        )
-
-        assert response.status_code == 200, response.json()
-        assert response.json()["healthy"] is False
-        finding = next(
-            finding
-            for finding in response.json()["failures"]
-            if finding["rule"] == "architecture.conformance.artifact"
-            and finding["finding_kind"] == "unexpected"
-            and finding["observed"][0]["fields"]["path"] == "src/example/alias.py"
-        )
-        assert finding["observed"][0]["fields"]["artifact_kind"] == "file"
-
     @pytest.mark.django_db
     def test_health_preserves_exact_dependency_flow_location(
         self,
@@ -350,88 +228,85 @@ class TestHealthArchitectureHappyPaths:
 
         assert response.status_code == 200, response.json()
         assert response.json()["healthy"] is False
-        finding = next(
-            finding
-            for finding in response.json()["failures"]
-            if finding["kind"] == "conformance" and finding["rule"] == "architecture.conformance.member"
+        report = response.json()
+        finding = next(item for item in report["comparison"]["findings"] if item["kind"] == "mismatched")
+        difference = finding["differences"][0]
+        assert difference["coordinate"]["facet"] == "parameter_type"
+        assert difference["coordinate"]["member"] == {
+            "kind": "ParameterCoordinate",
+            "operation": "execute",
+            "position": 0,
+        }
+        assert difference["expected"]["reference"]["declaration"]["key"] == "String"
+        assert difference["observed"]["reference"]["declaration"]["key"] == "Integer"
+        base = f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}"
+        exact = client.get(
+            base + "/architecture-health-findings",
+            data={
+                "expected_revision": report["revision"],
+                "offset": 0,
+                "limit": 1,
+            },
         )
-        assert finding["finding_kind"] == "mismatched"
-        assert finding["state"] == "fail"
-        assert finding["owner"] == "implementation"
-        assert finding["evidence"]["kind"] == "assertion"
-        assert finding["evidence"]["diagram_evidence"]
-        assert finding["evidence"]["implementation_evidence_ids"]
-        assert finding["expected"]["kind"] == "member"
-        assert finding["expected"]["fields"]["parameters"][0]["type"]["name"] == "String"
-        assert finding["observed"][0]["kind"] == "member"
-        assert finding["observed"][0]["fields"]["parameters"][0]["type"]["name"] == "Integer"
-        assert len(finding["fingerprint"]) == 64
+        assert exact.status_code == 200, exact.json()
+        assert exact.json()["items"] == [finding]
+        assert exact.json()["total"] == len(report["comparison"]["findings"])
+        assert exact.json()["revision"] == report["revision"]
+        for query in [
+            {"expected_revision": "stale", "offset": 0, "limit": 1},
+            {"expected_revision": report["revision"], "offset": -1, "limit": 1},
+            {"expected_revision": report["revision"], "offset": 0, "limit": 0},
+            {"expected_revision": report["revision"], "offset": 9999, "limit": 1},
+        ]:
+            rejected = client.get(base + "/architecture-health-findings", data=query)
+            assert rejected.status_code == 422, rejected.json()
 
-    @pytest.mark.django_db
-    def test_health_returns_a_complete_attestation_for_an_aligned_project(
+    @pytest.mark.parametrize("coverage", ["declared", "closed"])
+    def test_aligned_project_verifies_declared_and_complete_closed_inventory(
         self,
         client: Client,
         dependencies: dict[str, str],
         tmp_path: Path,
+        coverage: str,
     ) -> None:
         python_project(tmp_path)
-        payload = registration(discover(client, tmp_path), dependencies)
-        created = client.post("/api/projects", data=payload, content_type="application/json")
-        assert created.status_code == 201
-        resolution = created.json()
-        accept_health_architecture(client, tmp_path, resolution)
-
-        response = client.get(
-            f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}/health-violations"
+        resolution = client.post(
+            "/api/projects",
+            data=registration(discover(client, tmp_path), dependencies),
+            content_type="application/json",
+        ).json()
+        accept_health_architecture(client, tmp_path, resolution, coverage=coverage)
+        (tmp_path / "src/example/empty").mkdir()
+        generated = tmp_path / "src/example/generated"
+        generated.mkdir()
+        copyfile(
+            Path(__file__).parents[4] / "fixtures/source/conformance/python/missing_class/service.py",
+            generated / "extra.py",
         )
-
-        assert response.status_code == 200
-        assert response.json()["healthy"] is True
-        assert response.json()["outcome"] == "healthy"
-        assert response.json()["reports"]
-        assert all(report["failure_count"] == 0 for report in response.json()["reports"])
-        conformance = next(
-            report for report in response.json()["reports"] if report["id"] == "architecture.conformance"
-        )
-        assert {item["assertion_kind"] for item in conformance["coverage"]} == {
-            "artifact",
-            "classifier",
-            "entity",
-            "entity_field",
-            "member",
-            "relationship",
-        }
-        assert sum(item["passed"] for item in conformance["coverage"]) > 0
-        assert all(item["failed"] == 0 and item["unverified"] == 0 for item in conformance["coverage"])
-        attestation = response.json()["attestation"]
-        assert attestation["digest_algorithm"] == "sha256"
-        assert [component["kind"] for component in attestation["components"]] == [
-            "contract",
-            "implementation_evidence",
-            "realization",
-            "policies",
-            "configuration",
-            "schemas",
-            "tools",
-            "comparator",
-            "findings",
-        ]
-        assert all(len(component["digest"]) == 64 for component in attestation["components"])
-        assert len(attestation["digest"]) == 64
-        assert len(response.json()["revision"]) == 64
-
-        stale = client.get(
-            f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}/health-attestation",
-            data={"expected_revision": "stale"},
-        )
-        assert stale.status_code == 422
-        assert stale.json() == {"detail": "Project health changed; check it again before requesting the attestation."}
-
+        base = f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}"
+        response = client.get(base + "/health-violations")
+        assert response.status_code == 200, response.json()
+        report = response.json()
+        assert report["comparison"]["failed_count"] == 0
+        assert report["healthy"] is True, report
+        assert report["comparison"]["conclusion"] == "conforms"
+        assert report["comparison"]["findings"] == []
+        assert len(report["comparison"]["digest"]) == len(report["revision"]) == 64
         exact = client.get(
-            f"/api/projects/{resolution['project']['id']}/workspaces/{resolution['workspace']['id']}/health-attestation",
-            data={"expected_revision": response.json()["revision"]},
+            base + "/architecture-health-findings",
+            data={
+                "expected_revision": report["revision"],
+                "offset": 0,
+                "limit": 10,
+            },
         )
-        assert exact.status_code == 200
-        assert exact.json() == attestation
-        guidance_report = next(report for report in response.json()["reports"] if report["id"] == "guidance-graph")
-        assert guidance_report["advisory_count"] == 0
+        assert exact.status_code == 200, exact.json()
+        assert exact.json() == {
+            "revision": report["revision"],
+            "offset": 0,
+            "limit": 10,
+            "total": len(report["comparison"]["findings"]),
+            "items": report["comparison"]["findings"],
+            "has_more": False,
+            "next_offset": len(report["comparison"]["findings"]),
+        }

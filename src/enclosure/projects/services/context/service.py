@@ -2,11 +2,13 @@ from dataclasses import dataclass, field
 
 from wireup import injectable
 
+from ....shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
 from ..adapters.model import WorkspaceGuidance
 from ..contracts.model import (
     ConfiguredOperatingContractBinding,
     UnconfiguredOperatingContractBinding,
 )
+from ..health.graph import GuidanceGraphService
 from ..health.model import GuidanceRequirement, GuidanceRule
 from ..health.validation import GuidanceHealthService
 from ..receipts.model import WorkspaceAuthority, WorkspaceContextDiagnostic
@@ -22,6 +24,7 @@ class WorkspaceContextService:
     routing: WorkspaceRoutingService
     receipts: ContextReceiptService
     guidance_health: GuidanceHealthService
+    guidance_graphs: GuidanceGraphService
     max_optional_characters: int = field(default=4096, init=False)
 
     def resolve(
@@ -31,7 +34,7 @@ class WorkspaceContextService:
         binding: ConfiguredOperatingContractBinding | UnconfiguredOperatingContractBinding,
         task: str,
     ) -> WorkspaceContext:
-        if binding.state == "unconfigured":
+        if binding.state == OperatingContractBindingState.UNCONFIGURED:
             route = GuidanceRoute(
                 items=(),
                 missing_mandatory_ids=(),
@@ -61,7 +64,9 @@ class WorkspaceContextService:
             )
 
         guidance_references = tuple(
-            reference for reference in binding.effective_revision.references if reference.kind == "guidance"
+            reference
+            for reference in binding.effective_revision.references
+            if reference.kind == OperatingContractReferenceKind.GUIDANCE
         )
         record_ids = tuple(reference.id for reference in guidance_references)
         route = self.routing.route(
@@ -158,7 +163,7 @@ class WorkspaceContextService:
         project_id: str,
         binding: ConfiguredOperatingContractBinding,
     ) -> tuple[WorkspaceContextDiagnostic, ...]:
-        report = self.guidance_health.check(project_id, binding)
+        report = self.guidance_health.check(self.guidance_graphs.build(project_id, binding))
         return tuple(
             WorkspaceContextDiagnostic(
                 code=(

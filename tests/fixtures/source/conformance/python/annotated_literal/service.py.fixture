@@ -1,0 +1,8 @@
+from typing import Annotated, Literal
+
+
+class ExampleService:
+    value: Annotated[Literal["example"], "example metadata"]
+
+    def execute(self, request: str) -> str:
+        return request

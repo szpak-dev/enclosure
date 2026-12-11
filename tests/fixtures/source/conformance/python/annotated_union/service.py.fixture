@@ -1,0 +1,8 @@
+from typing import Annotated
+
+
+class ExampleService:
+    value: Annotated[str | int, "example metadata"]
+
+    def execute(self, request: str) -> str:
+        return request

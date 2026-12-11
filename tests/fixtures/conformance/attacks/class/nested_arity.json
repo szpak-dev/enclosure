@@ -1,0 +1,55 @@
+{
+  "classes": [
+    {
+      "element_id": "example-service",
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleService"
+      }
+    }
+  ],
+  "commands": [
+    {
+      "operation": "add_class",
+      "arguments": {
+        "id": "example-service",
+        "label": "ExampleService",
+        "attributes": [
+          {
+            "name": "value",
+            "type": {
+              "name": "Map",
+              "arguments": [
+                {
+                  "name": "String"
+                },
+                {
+                  "name": "Sequence",
+                  "arguments": []
+                }
+              ]
+            }
+          }
+        ],
+        "methods": [
+          {
+            "name": "execute",
+            "parameters": [
+              {
+                "name": "request",
+                "type": {
+                  "name": "String",
+                  "arguments": []
+                }
+              }
+            ],
+            "return_type": {
+              "name": "String",
+              "arguments": []
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# Architecture structural findings
+
+Findings {{ data.offset }}–{{ data.next_offset }} of {{ data.total }}, revision `{{ data.revision }}`.
+
+{% for finding in data["items"] %}
+## {{ finding.kind }}
+
+```json
+{{ finding | tojson(indent=2) }}
+```
+{% endfor %}
+{% include "projects/partials/navigation.md.jinja" %}

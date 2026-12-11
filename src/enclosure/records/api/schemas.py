@@ -2,11 +2,7 @@ from typing import Annotated, Self
 
 from pydantic import Field, JsonValue, model_validator
 
-from enclosure.shared.schemas import StrictSchema
-
-CategoryId = Annotated[str, Field(description="Record category identifier.")]
-RecordId = Annotated[str, Field(description="Record identifier.")]
-TagId = Annotated[str, Field(description="Record tag identifier.")]
+from ...shared.schemas import StrictSchema
 
 
 class CreateCategory(StrictSchema):
@@ -27,14 +23,14 @@ class UpdateCategoryContentSchema(StrictSchema):
 
 
 class CategorySchemaRevision(StrictSchema):
-    category_id: CategoryId
+    category_id: Annotated[str, Field(description="Record category identifier.")]
     version: int = Field(description="Category-local content schema version.", ge=1)
     revision: str = Field(description="SHA-256 revision of the canonical JSON Schema document.")
     size_bytes: int = Field(description="Canonical JSON Schema size in bytes.", ge=0)
 
 
 class Category(StrictSchema):
-    id: CategoryId
+    id: Annotated[str, Field(description="Record category identifier.")]
     title: str = Field(description="Unique category title.")
     schema_version: int = Field(description="Current content schema version.", ge=1)
     content_schema_revision: str = Field(description="SHA-256 revision of the current canonical schema.")
@@ -42,13 +38,13 @@ class Category(StrictSchema):
 
 
 class CategoryReference(StrictSchema):
-    id: CategoryId
+    id: Annotated[str, Field(description="Record category identifier.")]
     title: str = Field(description="Unique category title.")
     schema_version: int = Field(description="Current content schema version.", ge=1)
 
 
 class RecordCategory(StrictSchema):
-    id: CategoryId
+    id: Annotated[str, Field(description="Record category identifier.")]
     title: str = Field(description="Unique category title.")
     schema_version: int = Field(description="Current content schema version.", ge=1)
 
@@ -58,7 +54,7 @@ class WriteTag(StrictSchema):
 
 
 class Tag(StrictSchema):
-    id: TagId
+    id: Annotated[str, Field(description="Record tag identifier.")]
     name: str = Field(description="Unique tag name.")
 
 
@@ -79,8 +75,12 @@ class ResourceManifest(StrictSchema):
 class WriteRecord(StrictSchema):
     title: str = Field(description="Human-readable record title.")
     content: dict[str, JsonValue] = Field(description="Content validated against the selected category's schema.")
-    category_id: CategoryId = Field(description="Identifier of the category whose schema validates the content.")
-    tag_ids: list[TagId] = Field(description="Identifiers of tags assigned to the record.", min_length=1)
+    category_id: Annotated[str, Field(description="Record category identifier.")] = Field(
+        description="Identifier of the category whose schema validates the content."
+    )
+    tag_ids: list[Annotated[str, Field(description="Record tag identifier.")]] = Field(
+        description="Identifiers of tags assigned to the record.", min_length=1
+    )
     resources: list[Resource] = Field(
         default_factory=list,
         description="Source resources attached to the record.",
@@ -97,7 +97,7 @@ class WriteRecord(StrictSchema):
 
 
 class RecordSummary(StrictSchema):
-    id: RecordId
+    id: Annotated[str, Field(description="Record identifier.")]
     title: str = Field(description="Human-readable record title.")
     category: RecordCategory = Field(description="Category that defines the record's content schema.")
     schema_version: int = Field(description="Content schema version assigned to the record.", ge=1)
@@ -166,7 +166,7 @@ class ReadRecordCategoryContentSchema(ReadRecordContent):
 
 
 class RecordResourceContent(StrictSchema):
-    record_id: RecordId
+    record_id: Annotated[str, Field(description="Record identifier.")]
     path: str = Field(description="Exact relative path of the source resource.")
     language: str = Field(description="Language identifier used to interpret the source resource.")
     media_type: str = Field(description="Media type inferred from the resource path.")
@@ -180,7 +180,7 @@ class RecordResourceContent(StrictSchema):
 
 
 class RecordJsonContent(StrictSchema):
-    record_id: RecordId
+    record_id: Annotated[str, Field(description="Record identifier.")]
     revision: str = Field(description="SHA-256 revision of the canonical record JSON document.")
     offset: int = Field(description="Character offset at which this page starts.", ge=0)
     limit: int = Field(description="Maximum characters selected for this page.", ge=1)
@@ -191,7 +191,7 @@ class RecordJsonContent(StrictSchema):
 
 
 class ResourceManifestPage(StrictSchema):
-    record_id: RecordId
+    record_id: Annotated[str, Field(description="Record identifier.")]
     revision: str = Field(description="SHA-256 revision of the canonical resource-manifest document.")
     offset: int = Field(description="Manifest offset at which this page starts.", ge=0)
     limit: int = Field(description="Maximum manifests selected for this page.", ge=1)
@@ -202,7 +202,7 @@ class ResourceManifestPage(StrictSchema):
 
 
 class RecordCategoryContentSchema(StrictSchema):
-    category_id: CategoryId
+    category_id: Annotated[str, Field(description="Record category identifier.")]
     schema_version: int = Field(description="Category-local schema version used for this read.", ge=1)
     revision: str = Field(description="SHA-256 revision of the canonical JSON Schema document.")
     offset: int = Field(description="Character offset at which this page starts.", ge=0)
