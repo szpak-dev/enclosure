@@ -1,8 +1,8 @@
 [
   {
     "profile_id": "python",
-    "version": "2",
-    "digest": "9a9e7ead525a77191578996afdb0eadeaefb62c5406b68aefd3594b2401091db"
+    "version": "3",
+    "digest": "9b1f4f7596019baba2d46d4db0723c158b96e3a1a4a5bd75e83ec7416ca18d5f"
   },
   {
     "profile_id": "typescript",

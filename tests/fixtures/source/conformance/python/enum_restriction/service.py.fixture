@@ -1,0 +1,13 @@
+from enum import StrEnum
+from typing import Literal
+
+
+class ExampleState(StrEnum):
+    READY = "example ready"
+
+
+class ExampleService:
+    value: Literal[ExampleState.READY] = ExampleState.READY
+
+    def execute(self, request: str) -> str:
+        return request

@@ -49,6 +49,7 @@ from ..rules.model import (
     SupportedRealization,
     UnsupportedRealizationRule,
 )
+from ..rules.projection.annotated import AnnotatedTypeProjectionRule
 from ..rules.projection.declaration import DeclarationProjectionRule
 from ..rules.projection.generic import GenericTypeProjectionRule
 from ..rules.projection.named import NamedTypeProjectionRule
@@ -244,6 +245,44 @@ class CorrespondenceCatalogue:
                 ),
             )
         )
+        if language == CorrespondenceLanguage.PYTHON:
+            selector = SourceTypeSelector(
+                NamedSourceTypeSelector(
+                    names=SourceNameSelector(
+                        ExactSourceNames(
+                            names=frozenset(
+                                (
+                                    SourceBuiltinName.ANNOTATED,
+                                    SourceBuiltinName.TYPING_ANNOTATED,
+                                    SourceBuiltinName.EXTENSIONS_ANNOTATED,
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+            capabilities = (FactCapability.TYPE_REFERENCES,)
+            rules.append(
+                CorrespondenceRule(
+                    revision=self.revision(
+                        RuleReference(
+                            StructuralRuleReference(language=language, family=CorrespondenceRuleFamily.TYPE_ANNOTATIONS)
+                        ),
+                        {"selector": selector.model_dump_json()},
+                        unsupported,
+                        capabilities,
+                        CorrespondenceVersion.V3,
+                    ),
+                    capabilities=capabilities,
+                    projection=ProjectionSupport(SupportedProjection(AnnotatedTypeProjectionRule(selector))),
+                    realization=RealizationSupport(
+                        UnsupportedRealizationRule(UnverifiedReason.UNSUPPORTED_SOURCE_FORM)
+                    ),
+                    projection_fidelity=MappingFidelity.FACTS_PRESERVED,
+                    realization_fidelity=MappingFidelity.UNSUPPORTED,
+                    round_trip=RoundTripGuarantee.NOT_GUARANTEED,
+                )
+            )
         no_result_names = {
             CorrespondenceLanguage.PYTHON: frozenset((SourceBuiltinName.NONE, SourceBuiltinName.NONE_TYPE)),
             CorrespondenceLanguage.TYPESCRIPT: frozenset((SourceBuiltinName.VOID,)),
@@ -291,13 +330,14 @@ class CorrespondenceCatalogue:
         applicability = ProfileApplicability(
             versions=VersionConstraint(VersionIndependent()), dialects=VersionConstraint(VersionIndependent())
         )
+        version = CorrespondenceVersion.V3 if language == CorrespondenceLanguage.PYTHON else CorrespondenceVersion.V2
         payload: JsonValue = {
             "language": language,
-            "version": CorrespondenceVersion.V2,
+            "version": version,
             "applicability": applicability.model_dump_json(),
             "rules": [item.revision.model_dump_json() for item in rules],
         }
-        revision = ProfileRevision(profile_id=language, version=CorrespondenceVersion.V2, digest=self.digest(payload))
+        revision = ProfileRevision(profile_id=language, version=version, digest=self.digest(payload))
         return CorrespondenceProfile(
             revision=revision, language=language, applicability=applicability, rules=tuple(rules)
         )
@@ -377,10 +417,11 @@ class CorrespondenceCatalogue:
         configuration: JsonValue,
         source: SourceRepresentation,
         capabilities: tuple[FactCapability, ...],
+        version: CorrespondenceVersion = CorrespondenceVersion.V2,
     ) -> RuleRevision:
         payload: JsonValue = {
             "reference": reference.model_dump_json(),
-            "version": CorrespondenceVersion.V2,
+            "version": version,
             "configuration": configuration,
             "source": source.model_dump_json(),
             "capabilities": sorted(capabilities),
@@ -392,7 +433,7 @@ class CorrespondenceCatalogue:
         }
         return RuleRevision(
             reference=reference,
-            version=CorrespondenceVersion.V2,
+            version=version,
             digest=self.digest(payload),
         )
 

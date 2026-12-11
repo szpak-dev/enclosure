@@ -1,0 +1,9 @@
+from typing import Annotated
+from pydantic import Field
+
+
+class ExampleService:
+    value: tuple[Annotated[str, Field(pattern="example")], ...]
+
+    def execute(self, request: str) -> str:
+        return request

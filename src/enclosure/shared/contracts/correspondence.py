@@ -255,9 +255,13 @@ class CorrespondenceLanguage(StrEnum):
 
 class CorrespondenceVersion(StrEnum):
     V2 = "2"
+    V3 = "3"
 
 
 class SourceBuiltinName(StrEnum):
+    ANNOTATED = "Annotated"
+    TYPING_ANNOTATED = "typing.Annotated"
+    EXTENSIONS_ANNOTATED = "typing_extensions.Annotated"
     STR = "str"
     STRING = "string"
     STRING_CLASS = "String"
@@ -342,6 +346,7 @@ class SourceRepresentation(
 
 class CorrespondenceRuleFamily(StrEnum):
     TYPE = "type"
+    TYPE_ANNOTATIONS = "type_annotations"
     DECLARATIONS = "declarations"
     SIGNATURES = "signatures"
     NOMINAL = "nominal"
@@ -360,7 +365,11 @@ class TypeRuleReference(BaseModel):
 
 class StructuralRuleReference(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    family: Literal[CorrespondenceRuleFamily.DECLARATIONS, CorrespondenceRuleFamily.SIGNATURES] = Field(
+    family: Literal[
+        CorrespondenceRuleFamily.DECLARATIONS,
+        CorrespondenceRuleFamily.SIGNATURES,
+        CorrespondenceRuleFamily.TYPE_ANNOTATIONS,
+    ] = Field(
         description="Structural facts supplied by the rule.",
     )
     language: CorrespondenceLanguage = Field(description="Source language governed by the rule.")

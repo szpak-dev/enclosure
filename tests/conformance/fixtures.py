@@ -57,6 +57,19 @@ class Facet(StrEnum):
 
 
 class Source(StrEnum):
+    ANNOTATED = "annotated"
+    ANNOTATED_QUALIFIED = "annotated_qualified"
+    ANNOTATED_EXTENSIONS = "annotated_extensions"
+    ANNOTATED_UNKNOWN = "annotated_unknown"
+    ANNOTATED_UNION = "annotated_union"
+    ANNOTATED_LITERAL = "annotated_literal"
+    ANNOTATED_MISSING_METADATA = "annotated_missing_metadata"
+    ANNOTATED_MISSING_TYPE = "annotated_missing_type"
+    ANNOTATED_REPEATED = "annotated_repeated"
+    ANNOTATED_NESTED = "annotated_nested"
+    ANNOTATED_INTEGER = "annotated_integer"
+    ANNOTATED_METADATA_CHANGE = "annotated_metadata_change"
+    ENUM_RESTRICTION = "enum_restriction"
     BASELINE = "baseline"
     METHODS = "methods"
     METHOD_PARAMETER = "method_parameter"

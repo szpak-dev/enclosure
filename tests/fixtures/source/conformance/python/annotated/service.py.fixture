@@ -1,0 +1,9 @@
+from typing import Annotated
+from pydantic import Field
+
+
+class ExampleService:
+    value: Annotated[str, Field(min_length=1)]
+
+    def execute(self, request: Annotated[str, "example input"]) -> Annotated[str, "example output"]:
+        return request

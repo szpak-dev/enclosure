@@ -1,0 +1,8 @@
+from typing import Annotated
+
+
+class ExampleService:
+    value: Annotated[tuple[Annotated[str, "example element"], ...], "example collection"]
+
+    def execute(self, request: str) -> str:
+        return request
