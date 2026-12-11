@@ -65,6 +65,16 @@ jobs:
       - name: Install Python dependencies
         run: uv sync --locked
 
+      - name: Set up Ruby extractor runtime
+        if: matrix.lane == 'health-parallel'
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0.7'
+
+      - name: Install Ruby parser
+        if: matrix.lane == 'health-parallel'
+        run: gem install prism --version 1.9.0 --no-document
+
       - name: Cache renderer browsers
         uses: actions/cache@v4
         with:

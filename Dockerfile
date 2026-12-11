@@ -1,4 +1,4 @@
-FROM python:3.14-slim AS builder
+FROM python:3.14-slim-trixie AS builder
 ENV UV_CACHE_DIR=/tmp/uv-cache UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
@@ -12,9 +12,17 @@ WORKDIR /opt/enclosure-renderer
 COPY package.json package-lock.json ./
 RUN PUPPETEER_SKIP_DOWNLOAD=true npm ci
 
-FROM python:3.14-slim AS runtime
+FROM ruby:4.0.7-slim-trixie AS ruby
+RUN gem install prism --version 1.9.0 --no-document
+
+FROM python:3.14-slim-trixie AS runtime
 ARG ENCLOSURE_RUNTIME_VERSION=0.0.0+dev
 ENV PATH="/opt/enclosure-renderer/node_modules/.bin:/app/.venv/bin:$PATH" PUPPETEER_CACHE_DIR="/opt/puppeteer" HOME="/home/enclosure" XDG_CONFIG_HOME="/tmp/.chromium" XDG_CACHE_HOME="/tmp/.chromium" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 VIRTUAL_ENV="/app/.venv" PYTHONPATH="/app/src:/app" ENCLOSURE_RUNTIME_VERSION="$ENCLOSURE_RUNTIME_VERSION"
+ENV GEM_HOME="/usr/local/bundle"
+COPY --from=ruby /usr/local/bin/ruby /usr/local/bin/ruby
+COPY --from=ruby /usr/local/lib/libruby.so* /usr/local/lib/
+COPY --from=ruby /usr/local/lib/ruby /usr/local/lib/ruby
+COPY --from=ruby /usr/local/bundle /usr/local/bundle
 COPY --from=renderer /usr/local/bin/node /usr/local/bin/node
 COPY --from=renderer /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -23,6 +31,8 @@ COPY --from=renderer /opt/enclosure-renderer /opt/enclosure-renderer
 WORKDIR /opt/enclosure-renderer
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates dumb-init unzip \
+        php-cli openjdk-21-jre-headless libyaml-0-2 libgmp10 libffi8 \
+    && ldconfig \
     && npx puppeteer browsers install --install-deps \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 enclosure \
