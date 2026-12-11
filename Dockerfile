@@ -13,7 +13,10 @@ COPY package.json package-lock.json ./
 RUN PUPPETEER_SKIP_DOWNLOAD=true npm ci
 
 FROM ruby:4.0.7-slim-trixie AS ruby
-RUN gem install prism --version 1.9.0 --no-document
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential \
+    && gem install prism --version 1.9.0 --no-document \
+    && rm -rf /var/lib/apt/lists/*
 
 FROM python:3.14-slim-trixie AS runtime
 ARG ENCLOSURE_RUNTIME_VERSION=0.0.0+dev
