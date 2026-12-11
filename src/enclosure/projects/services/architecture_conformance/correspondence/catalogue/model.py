@@ -6,21 +6,18 @@ from pydantic import JsonValue
 
 from ......shared.contracts.correspondence import (
     LanguageScope,
-    MappingFidelity,
     ProfileApplicability,
     ProfileRevision,
-    RoundTripGuarantee,
     RuleReference,
     RuleRevision,
-    SourceRepresentation,
     SourceVersionKind,
     VersionConstraintKind,
 )
-from ..rules.model import ProjectionSupport, RealizationSupport
+from ..rules.projection.rule import ProjectionRule
 
 
 class NominalRuleVersion(StrEnum):
-    CURRENT = "3"
+    CURRENT = "4"
 
 
 @dataclass(frozen=True)
@@ -28,22 +25,14 @@ class CorrespondenceRuleDefinition:
     reference: RuleReference
     version: str
     configuration: JsonValue
-    source: SourceRepresentation
     capabilities: tuple[FactCapability, ...]
-    projection_fidelity: MappingFidelity
-    realization_fidelity: MappingFidelity
-    round_trip: RoundTripGuarantee
 
 
 @dataclass(frozen=True)
 class CorrespondenceRule:
     revision: RuleRevision
     capabilities: tuple[FactCapability, ...]
-    projection: ProjectionSupport
-    realization: RealizationSupport
-    projection_fidelity: MappingFidelity
-    realization_fidelity: MappingFidelity
-    round_trip: RoundTripGuarantee
+    projection: ProjectionRule
 
 
 @dataclass(frozen=True)

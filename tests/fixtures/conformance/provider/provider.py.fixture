@@ -7,19 +7,13 @@ from wireup import injectable
 from .......shared.contracts.correspondence import (
     CorrespondenceRuleFamily,
     ExactSourceNames,
-    MappingFidelity,
-    NamedSourceRepresentation,
     NamedSourceTypeSelector,
     ProfileApplicability,
-    RoundTripGuarantee,
     RuleReference,
     SourceNameSelector,
-    SourceRepresentation,
     SourceTypeSelector,
     StructuralRuleReference,
     TypeRuleReference,
-    UnsupportedSourceRepresentation,
-    UnverifiedReason,
     VersionConstraint,
     VersionIndependent,
 )
@@ -55,23 +49,16 @@ class ExampleProfileProvider(LanguageProfileProvider):
         )
         target = ModelIdentity(namespace=UniversalNamespace.CORE, key=PrimitiveKind.STRING)
         rules = [
-            self.rules.type_rule(
+            self.rules.create(
                 CorrespondenceRuleDefinition(
                     reference=RuleReference(
                         TypeRuleReference(language=FixtureIdentity.LANGUAGE, selector=selector, target=target)
                     ),
                     version=FixtureIdentity.VERSION,
                     configuration={"selector": selector.model_dump_json(), "target": target.model_dump_json()},
-                    source=SourceRepresentation(
-                        NamedSourceRepresentation(name=FixtureIdentity.SOURCE_NAME, arguments=())
-                    ),
                     capabilities=(FactCapability.TYPE_REFERENCES,),
-                    projection_fidelity=MappingFidelity.FACTS_PRESERVED,
-                    realization_fidelity=MappingFidelity.FACTS_PRESERVED,
-                    round_trip=RoundTripGuarantee.NOT_GUARANTEED,
                 ),
                 NamedTypeProjectionRule(selector, target),
-                target,
             )
         ]
         for family, projection in (
@@ -79,20 +66,14 @@ class ExampleProfileProvider(LanguageProfileProvider):
             (CorrespondenceRuleFamily.SIGNATURES, SignatureProjectionRule(frozenset())),
         ):
             rules.append(
-                self.rules.projection_rule(
+                self.rules.create(
                     CorrespondenceRuleDefinition(
                         reference=RuleReference(
                             StructuralRuleReference(language=FixtureIdentity.LANGUAGE, family=family)
                         ),
                         version=FixtureIdentity.VERSION,
                         configuration={},
-                        source=SourceRepresentation(
-                            UnsupportedSourceRepresentation(reason=UnverifiedReason.NO_APPLICABLE_RULE)
-                        ),
                         capabilities=(FactCapability.SYMBOLS,),
-                        projection_fidelity=MappingFidelity.FACTS_PRESERVED,
-                        realization_fidelity=MappingFidelity.UNSUPPORTED,
-                        round_trip=RoundTripGuarantee.NOT_GUARANTEED,
                     ),
                     projection,
                 )

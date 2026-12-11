@@ -9,17 +9,6 @@ from .path import RelativeSourcePath
 from .universal import ModelIdentity, UniversalContractModel
 
 
-class MappingFidelity(StrEnum):
-    FACTS_PRESERVED = "facts_preserved"
-    PARTIAL = "partial"
-    UNSUPPORTED = "unsupported"
-
-
-class RoundTripGuarantee(StrEnum):
-    NOT_GUARANTEED = "not_guaranteed"
-    ASSERTED_FACTS_PRESERVED = "asserted_facts_preserved"
-
-
 class UnverifiedReason(StrEnum):
     EXTRACTION_UNSUPPORTED = "extraction_unsupported"
     TYPE_NOT_OBSERVED = "type_not_observed"
@@ -53,15 +42,6 @@ class SourceNameSelectorKind(StrEnum):
     ANYSOURCENAME = "AnySourceName"
 
 
-class SourceRepresentationKind(StrEnum):
-    NAMEDSOURCEREPRESENTATION = "NamedSourceRepresentation"
-    ARRAYSOURCEREPRESENTATION = "ArraySourceRepresentation"
-    PRODUCTSOURCEREPRESENTATION = "ProductSourceRepresentation"
-    NORESULTSOURCEREPRESENTATION = "NoResultSourceRepresentation"
-    TYPEARGUMENTSOURCEREPRESENTATION = "TypeArgumentSourceRepresentation"
-    UNSUPPORTEDSOURCEREPRESENTATION = "UnsupportedSourceRepresentation"
-
-
 class AnySourceName(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     kind: Literal[SourceNameSelectorKind.ANYSOURCENAME] = Field(
@@ -87,14 +67,6 @@ class KnownSourceVersion(BaseModel):
         default=SourceVersionKind.KNOWNSOURCEVERSION, description="Selects the KnownSourceVersion variant."
     )
     value: str = Field(description="Value carried by KnownSourceVersion.")
-
-
-class NoResultSourceRepresentation(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceRepresentationKind.NORESULTSOURCEREPRESENTATION] = Field(
-        default=SourceRepresentationKind.NORESULTSOURCEREPRESENTATION,
-        description="Selects the NoResultSourceRepresentation variant.",
-    )
 
 
 class ProfileRevision(BaseModel):
@@ -132,29 +104,11 @@ class SupportedVersions(BaseModel):
         return tuple(sorted(values))
 
 
-class TypeArgumentSourceRepresentation(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceRepresentationKind.TYPEARGUMENTSOURCEREPRESENTATION] = Field(
-        default=SourceRepresentationKind.TYPEARGUMENTSOURCEREPRESENTATION,
-        description="Selects the TypeArgumentSourceRepresentation variant.",
-    )
-    position: int = Field(ge=0, description="Position carried by TypeArgumentSourceRepresentation.")
-
-
 class UnknownSourceVersion(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     kind: Literal[SourceVersionKind.UNKNOWNSOURCEVERSION] = Field(
         default=SourceVersionKind.UNKNOWNSOURCEVERSION, description="Selects the UnknownSourceVersion variant."
     )
-
-
-class UnsupportedSourceRepresentation(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceRepresentationKind.UNSUPPORTEDSOURCEREPRESENTATION] = Field(
-        default=SourceRepresentationKind.UNSUPPORTEDSOURCEREPRESENTATION,
-        description="Selects the UnsupportedSourceRepresentation variant.",
-    )
-    reason: UnverifiedReason = Field(description="Reason carried by UnsupportedSourceRepresentation.")
 
 
 class VersionIndependent(BaseModel):
@@ -249,51 +203,6 @@ class SourceTypeSelector(
     model_config = ConfigDict(frozen=True)
 
 
-class ArraySourceRepresentation(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceRepresentationKind.ARRAYSOURCEREPRESENTATION] = Field(
-        default=SourceRepresentationKind.ARRAYSOURCEREPRESENTATION,
-        description="Selects the ArraySourceRepresentation variant.",
-    )
-    element: "SourceRepresentation" = Field(description="Element carried by ArraySourceRepresentation.")
-    rank: int = Field(gt=0, description="Rank carried by ArraySourceRepresentation.")
-
-
-class NamedSourceRepresentation(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceRepresentationKind.NAMEDSOURCEREPRESENTATION] = Field(
-        default=SourceRepresentationKind.NAMEDSOURCEREPRESENTATION,
-        description="Selects the NamedSourceRepresentation variant.",
-    )
-    name: str = Field(description="Name carried by NamedSourceRepresentation.")
-    arguments: tuple["SourceRepresentation", ...] = Field(description="Arguments carried by NamedSourceRepresentation.")
-
-
-class ProductSourceRepresentation(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceRepresentationKind.PRODUCTSOURCEREPRESENTATION] = Field(
-        default=SourceRepresentationKind.PRODUCTSOURCEREPRESENTATION,
-        description="Selects the ProductSourceRepresentation variant.",
-    )
-    elements: tuple["SourceRepresentation", ...] = Field(description="Elements carried by ProductSourceRepresentation.")
-
-
-class SourceRepresentation(
-    RootModel[
-        Annotated[
-            NamedSourceRepresentation
-            | ArraySourceRepresentation
-            | ProductSourceRepresentation
-            | NoResultSourceRepresentation
-            | TypeArgumentSourceRepresentation
-            | UnsupportedSourceRepresentation,
-            Field(discriminator="kind"),
-        ]
-    ]
-):
-    model_config = ConfigDict(frozen=True)
-
-
 class CorrespondenceRuleFamily(StrEnum):
     TYPE = "type"
     LANGUAGE = "language"
@@ -357,4 +266,4 @@ class RuleRevision(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     reference: RuleReference = Field(description="Structured identity of the rule.")
     version: str = Field(description="Version of the rule implementation.")
-    digest: str = Field(description="Digest of the exact rule configuration and directional capabilities.")
+    digest: str = Field(description="Digest of the exact rule configuration and required producer capabilities.")

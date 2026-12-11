@@ -8,22 +8,14 @@ from .......shared.contracts.correspondence import (
     CorrespondenceRuleFamily,
     ExactSourceNames,
     LanguageRuleReference,
-    MappingFidelity,
-    NamedSourceRepresentation,
     NamedSourceTypeSelector,
-    NoResultSourceRepresentation,
     ProfileApplicability,
-    RoundTripGuarantee,
     RuleReference,
     SourceNameSelector,
-    SourceRepresentation,
     SourceTypeSelector,
     StructuralRuleReference,
     TupleSourceTypeSelector,
-    TypeArgumentSourceRepresentation,
     TypeRuleReference,
-    UnsupportedSourceRepresentation,
-    UnverifiedReason,
     VersionConstraint,
     VersionIndependent,
 )
@@ -63,108 +55,64 @@ class PythonProfileProvider(LanguageProfileProvider):
             )
             target = ModelIdentity(namespace=UniversalNamespace.CORE, key=primitive)
             rules.append(
-                self.rules.type_rule(
+                self.rules.create(
                     CorrespondenceRuleDefinition(
                         reference=RuleReference(
                             TypeRuleReference(language=ProfileIdentity.LANGUAGE, selector=selector, target=target)
                         ),
                         version=RuleVersion.CURRENT,
                         configuration={"selector": selector.model_dump_json(), "target": target.model_dump_json()},
-                        source=SourceRepresentation(NamedSourceRepresentation(name=name, arguments=())),
                         capabilities=(FactCapability.TYPE_REFERENCES,),
-                        projection_fidelity=MappingFidelity.FACTS_PRESERVED,
-                        realization_fidelity=MappingFidelity.FACTS_PRESERVED,
-                        round_trip=RoundTripGuarantee.NOT_GUARANTEED,
                     ),
                     NamedTypeProjectionRule(selector, target),
-                    target,
                 )
             )
-        for name, constructor, arity in (
-            (SourceName.LIST, ConstructorKind.SEQUENCE, 1),
-            (SourceName.SEQUENCE_CLASS, ConstructorKind.SEQUENCE, 1),
-            (SourceName.SET, ConstructorKind.SET, 1),
-            (SourceName.FROZENSET, ConstructorKind.SET, 1),
-            (SourceName.DICT, ConstructorKind.MAP, 2),
-            (SourceName.MAPPING_CLASS, ConstructorKind.MAP, 2),
+        for name, constructor in (
+            (SourceName.LIST, ConstructorKind.SEQUENCE),
+            (SourceName.SEQUENCE_CLASS, ConstructorKind.SEQUENCE),
+            (SourceName.SET, ConstructorKind.SET),
+            (SourceName.FROZENSET, ConstructorKind.SET),
+            (SourceName.DICT, ConstructorKind.MAP),
+            (SourceName.MAPPING_CLASS, ConstructorKind.MAP),
         ):
             selector = SourceTypeSelector(
                 NamedSourceTypeSelector(names=SourceNameSelector(ExactSourceNames(names=frozenset((name,)))))
             )
             target = ModelIdentity(namespace=UniversalNamespace.CORE, key=constructor)
             rules.append(
-                self.rules.type_rule(
+                self.rules.create(
                     CorrespondenceRuleDefinition(
                         reference=RuleReference(
                             TypeRuleReference(language=ProfileIdentity.LANGUAGE, selector=selector, target=target)
                         ),
                         version=RuleVersion.CURRENT,
                         configuration={"selector": selector.model_dump_json(), "target": target.model_dump_json()},
-                        source=SourceRepresentation(
-                            NamedSourceRepresentation(
-                                name=name,
-                                arguments=tuple(
-                                    SourceRepresentation(TypeArgumentSourceRepresentation(position=position))
-                                    for position in range(arity)
-                                ),
-                            )
-                        ),
                         capabilities=(FactCapability.TYPE_REFERENCES,),
-                        projection_fidelity=MappingFidelity.FACTS_PRESERVED,
-                        realization_fidelity=MappingFidelity.FACTS_PRESERVED,
-                        round_trip=RoundTripGuarantee.NOT_GUARANTEED,
                     ),
                     GenericTypeProjectionRule(selector, target),
-                    target,
                 )
             )
-        unsupported = SourceRepresentation(
-            UnsupportedSourceRepresentation(reason=UnverifiedReason.UNSUPPORTED_SOURCE_FORM)
-        )
         array_selector = SourceTypeSelector(ArraySourceTypeSelector())
         product_selector = SourceTypeSelector(TupleSourceTypeSelector(element_mode=SourceTupleElementMode.FIXED))
         repeated_selector = SourceTypeSelector(TupleSourceTypeSelector(element_mode=SourceTupleElementMode.REPEATED))
         sequence = ModelIdentity(namespace=UniversalNamespace.CORE, key=ConstructorKind.SEQUENCE)
         product = ModelIdentity(namespace=UniversalNamespace.CORE, key=ConstructorKind.PRODUCT)
-        for selector, target, representation, projection, fidelity in (
-            (
-                array_selector,
-                sequence,
-                unsupported,
-                SequenceTypeProjectionRule(array_selector, sequence),
-                MappingFidelity.UNSUPPORTED,
-            ),
-            (
-                product_selector,
-                product,
-                unsupported,
-                ProductTypeProjectionRule(product_selector, product),
-                MappingFidelity.UNSUPPORTED,
-            ),
-            (
-                repeated_selector,
-                sequence,
-                unsupported,
-                SequenceTypeProjectionRule(repeated_selector, sequence),
-                MappingFidelity.UNSUPPORTED,
-            ),
+        for selector, target, projection in (
+            (array_selector, sequence, SequenceTypeProjectionRule(array_selector, sequence)),
+            (product_selector, product, ProductTypeProjectionRule(product_selector, product)),
+            (repeated_selector, sequence, SequenceTypeProjectionRule(repeated_selector, sequence)),
         ):
             rules.append(
-                self.rules.type_rule(
+                self.rules.create(
                     CorrespondenceRuleDefinition(
                         reference=RuleReference(
                             TypeRuleReference(language=ProfileIdentity.LANGUAGE, selector=selector, target=target)
                         ),
                         version=RuleVersion.CURRENT,
                         configuration={"selector": selector.model_dump_json(), "target": target.model_dump_json()},
-                        source=representation,
                         capabilities=(FactCapability.TYPE_REFERENCES,),
-                        projection_fidelity=MappingFidelity.FACTS_PRESERVED,
-                        realization_fidelity=fidelity,
-                        round_trip=RoundTripGuarantee.NOT_GUARANTEED,
                     ),
                     projection,
-                    target,
                 )
             )
         annotated_selector = SourceTypeSelector(
@@ -179,55 +127,32 @@ class PythonProfileProvider(LanguageProfileProvider):
             )
         )
         rules.append(
-            self.rules.projection_rule(
+            self.rules.create(
                 CorrespondenceRuleDefinition(
                     reference=RuleReference(
                         LanguageRuleReference(language=ProfileIdentity.LANGUAGE, key=LanguageRuleKey.ANNOTATED)
                     ),
                     version=RuleVersion.CURRENT,
                     configuration={"selector": annotated_selector.model_dump_json()},
-                    source=unsupported,
                     capabilities=(FactCapability.TYPE_REFERENCES,),
-                    projection_fidelity=MappingFidelity.FACTS_PRESERVED,
-                    realization_fidelity=MappingFidelity.UNSUPPORTED,
-                    round_trip=RoundTripGuarantee.NOT_GUARANTEED,
                 ),
                 AnnotatedTypeProjectionRule(annotated_selector),
             )
         )
-        no_result_names = frozenset(
-            (
-                SourceName.NONE,
-                SourceName.NONE_TYPE,
-            )
-        )
-        for family, projection, representation, fidelity in (
-            (
-                CorrespondenceRuleFamily.DECLARATIONS,
-                DeclarationProjectionRule(),
-                SourceRepresentation(UnsupportedSourceRepresentation(reason=UnverifiedReason.NO_APPLICABLE_RULE)),
-                MappingFidelity.UNSUPPORTED,
-            ),
-            (
-                CorrespondenceRuleFamily.SIGNATURES,
-                SignatureProjectionRule(no_result_names),
-                SourceRepresentation(NoResultSourceRepresentation()),
-                MappingFidelity.FACTS_PRESERVED,
-            ),
+        no_result_names = frozenset((SourceName.NONE, SourceName.NONE_TYPE))
+        for family, projection in (
+            (CorrespondenceRuleFamily.DECLARATIONS, DeclarationProjectionRule()),
+            (CorrespondenceRuleFamily.SIGNATURES, SignatureProjectionRule(no_result_names)),
         ):
             rules.append(
-                self.rules.structural_rule(
+                self.rules.create(
                     CorrespondenceRuleDefinition(
                         reference=RuleReference(
                             StructuralRuleReference(language=ProfileIdentity.LANGUAGE, family=family)
                         ),
                         version=RuleVersion.CURRENT,
                         configuration={"no_result_names": sorted(no_result_names)},
-                        source=representation,
                         capabilities=(FactCapability.SYMBOLS,),
-                        projection_fidelity=MappingFidelity.FACTS_PRESERVED,
-                        realization_fidelity=fidelity,
-                        round_trip=RoundTripGuarantee.NOT_GUARANTEED,
                     ),
                     projection,
                 )

@@ -31,7 +31,6 @@ from ......shared.contracts.path import RelativeSourcePath
 from .....errors import ProjectsError, UnsupportedCorrespondenceProfile
 from ..catalogue.nominal import NominalRuleFactory
 from ..catalogue.service import CorrespondenceCatalogue
-from ..rules.model import DirectionalSupportKind
 from ..rules.projection.declaration import DeclarationProjectionRule
 from ..rules.projection.model import RuleProjected, RuleProjectionKind, RuleProjectionResult
 from ..rules.projection.resolver import TypeProjectionResolver
@@ -120,14 +119,9 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
             )
             if source in context.nominal_bindings_by_source:
                 binding = context.nominal_bindings_by_source[source]
-                rules.append(
-                    self.nominals.create(binding, len(context.model.resolve(binding.universal_identity).parameters))
-                )
+                rules.append(self.nominals.create(binding))
         for rule in rules:
-            support = rule.projection.root
-            if support.kind != DirectionalSupportKind.SUPPORTED:
-                continue
-            result = support.rule.project_type(node, reference, evidence, context, self).root
+            result = rule.projection.project_type(node, reference, evidence, context, self).root
             if result.kind == RuleProjectionKind.NOT_APPLICABLE:
                 continue
             if not set(rule.capabilities).issubset(available):
@@ -259,10 +253,7 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
         else:
             profile_available = profile.applicable(context.scope)
             for rule in profile.rules:
-                support = rule.projection.root
-                if support.kind != DirectionalSupportKind.SUPPORTED:
-                    continue
-                result = support.rule.project(evidence, context, self).root
+                result = rule.projection.project(evidence, context, self).root
                 if result.kind != RuleProjectionKind.PROJECTED:
                     continue
                 for item in result.established:

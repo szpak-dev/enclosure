@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from ..fixtures import Conclusion, Document, Facet, Factory, Project, Source
+from ..fixtures import Conclusion, Document, Facet, Factory, Language, Project, Source
 
 pytestmark = [pytest.mark.django_db, pytest.mark.health]
 
@@ -60,8 +60,7 @@ def test_annotated_property_parameter_and_result_keep_structural_types(project: 
     for receipt in typed:
         assert receipt["status"] == "verified"
         provenance = receipt["provenance"]
-        assert len(provenance["profiles"]) == 1
-        assert provenance["profiles"][0]["version"] == "4"
+        assert provenance["profiles"] == [project.documents.profile(Language.PYTHON)]
         assert any(
             rule["reference"] == {"family": "language", "language": "python", "key": "annotated"}
             for rule in provenance["rules"]

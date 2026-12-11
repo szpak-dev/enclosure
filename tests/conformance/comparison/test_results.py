@@ -7,6 +7,22 @@ from ..fixtures import Conclusion, Document, Facet, Factory, Finding, Language, 
 pytestmark = [pytest.mark.django_db, pytest.mark.health]
 
 
+def test_no_result_arguments_cannot_be_discarded(factory: Factory, tmp_path: Path) -> None:
+    project = factory.project(tmp_path, Language.PYTHON, Document.VOID_CLASS, Source.VOID_ARGUMENTS)
+    project.activate()
+    comparison = project.report()["comparison"]
+    assert comparison["conclusion"] == Conclusion.UNVERIFIED, comparison["findings"]
+    assert comparison["failed_count"] == 0
+    result = next(item for item in comparison["receipts"] if item["coordinate"]["facet"] == Facet.RESULT)
+    assert result["status"] == "unverified"
+    finding = next(item for item in comparison["findings"] if item["coordinate"]["facet"] == Facet.RESULT)
+    assert finding["reason"] == "rule_precondition_unproven"
+    assert finding["detail"]
+    assert finding["provenance"]["source_evidence"]
+    project.source(Source.VOID)
+    assert project.report()["comparison"]["conclusion"] == Conclusion.CONFORMS
+
+
 @pytest.mark.parametrize("language", (Language.PYTHON, Language.TYPESCRIPT, Language.PHP, Language.JAVA))
 @pytest.mark.parametrize(
     "document,source,declared_value",

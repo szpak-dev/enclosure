@@ -93,6 +93,7 @@ class Source(StrEnum):
     NESTED_OWNER = "nested_owner"
     SEQUENCE = "sequence"
     VOID = "void"
+    VOID_ARGUMENTS = "void_arguments"
     TOKEN = "token"
     TWO_PARAMETERS = "two_parameters"
     REORDERED_PARAMETERS = "reordered_parameters"

@@ -17,11 +17,7 @@ class CorrespondenceRevisionService:
             "reference": definition.reference.model_dump_json(),
             "version": definition.version,
             "configuration": definition.configuration,
-            "source": definition.source.model_dump_json(),
             "capabilities": sorted(definition.capabilities),
-            "projection_fidelity": definition.projection_fidelity,
-            "realization_fidelity": definition.realization_fidelity,
-            "round_trip": definition.round_trip,
         }
         return RuleRevision(reference=definition.reference, version=definition.version, digest=self.digest(payload))
 

@@ -105,7 +105,11 @@ class SignatureProjectionRule(ProjectionRule):
                             coordinate=result_coordinate,
                             observation=reference.observation,
                         )
-                        result_form = method.return_type.root.form
+                        result_node = method.return_type.root
+                        result_form = result_node.form
+                        no_result = (
+                            result_form.kind == SourceTypeKind.NAMED and result_form.name in self.no_result_names
+                        )
                         if result_form.kind in (SourceTypeKind.ABSENT, SourceTypeKind.UNSUPPORTED):
                             unresolved.append(
                                 UnresolvedFact(
@@ -115,10 +119,16 @@ class SignatureProjectionRule(ProjectionRule):
                                     provenance=self.provenance(result_reference, evidence, context),
                                 )
                             )
-                        else:
-                            no_result = (
-                                result_form.kind == SourceTypeKind.NAMED and result_form.name in self.no_result_names
+                        elif no_result and result_node.children:
+                            unresolved.append(
+                                UnresolvedFact(
+                                    coordinate=result_coordinate,
+                                    reason=UnverifiedReason.RULE_PRECONDITION_UNPROVEN,
+                                    detail="A no-result correspondence cannot discard source type arguments.",
+                                    provenance=self.provenance(result_reference, evidence, context),
+                                )
                             )
+                        else:
                             established.append(
                                 EstablishedFact(
                                     fact=UniversalFact(

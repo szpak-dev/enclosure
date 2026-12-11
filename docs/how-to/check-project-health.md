@@ -7,8 +7,12 @@ explicit class-to-file placements; see [Manage architecture contracts](manage-ar
 The report contains boundary and guidance findings plus a typed structural
 comparison, including contract and source digests. Use `read_project_health_findings`
 for general findings and `read_architecture_health_findings` for structural
-findings. Follow-up reads evaluate current health and require the resulting
-revision to match `expected_revision`.
+findings. Structural findings, receipts, and evidence are read from stored
+results using `read_architecture_health_findings`,
+`read_architecture_health_receipts`, and `read_architecture_health_evidence`.
+These pages require `expected_revision` and check freshness without rerunning
+analysis. If the stored result is stale, run project health again and use its
+new revision.
 
 A structural comparison conforms only when both failure and unverified counts
 are zero. Missing, duplicate, mismatched, and unexpected declarations fail the
