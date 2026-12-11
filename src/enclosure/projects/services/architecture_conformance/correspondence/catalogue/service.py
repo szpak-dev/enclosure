@@ -3,18 +3,20 @@ import json
 from dataclasses import dataclass
 from functools import cached_property
 
-from modwire.application import FactCapability, SourceTypeKind
+from modwire.application import FactCapability, SourceTupleElementMode
 from pydantic import JsonValue
 from wireup import injectable
 
 from ......shared.contracts.correspondence import (
     ArraySourceRepresentation,
+    ArraySourceTypeSelector,
     CorrespondenceLanguage,
     CorrespondenceRuleFamily,
     CorrespondenceVersion,
     ExactSourceNames,
     MappingFidelity,
     NamedSourceRepresentation,
+    NamedSourceTypeSelector,
     NominalCorrespondence,
     NominalRuleReference,
     NoResultSourceRepresentation,
@@ -29,9 +31,9 @@ from ......shared.contracts.correspondence import (
     SourceRepresentationKind,
     SourceTypeSelector,
     StructuralRuleReference,
+    TupleSourceTypeSelector,
     TypeArgumentSourceRepresentation,
     TypeRuleReference,
-    UnnamedSourceForm,
     UnsupportedSourceRepresentation,
     UnverifiedReason,
     VersionConstraint,
@@ -114,6 +116,7 @@ class CorrespondenceCatalogue:
         generic_names: dict[CorrespondenceLanguage, tuple[tuple[SourceBuiltinName, ConstructorKind], ...]] = {
             CorrespondenceLanguage.PYTHON: (
                 (SourceBuiltinName.LIST, ConstructorKind.SEQUENCE),
+                (SourceBuiltinName.SEQUENCE_CLASS, ConstructorKind.SEQUENCE),
                 (SourceBuiltinName.SET, ConstructorKind.SET),
                 (SourceBuiltinName.FROZENSET, ConstructorKind.SET),
                 (SourceBuiltinName.DICT, ConstructorKind.MAP),
@@ -138,7 +141,7 @@ class CorrespondenceCatalogue:
         rules: list[CorrespondenceRule] = []
         for name, primitive in scalar_names[language]:
             selector = SourceTypeSelector(
-                kind=SourceTypeKind.NAMED, names=SourceNameSelector(ExactSourceNames(names=frozenset((name,))))
+                NamedSourceTypeSelector(names=SourceNameSelector(ExactSourceNames(names=frozenset((name,)))))
             )
             target = ModelIdentity(namespace=UniversalNamespace.CORE, key=primitive)
             rules.append(
@@ -159,7 +162,7 @@ class CorrespondenceCatalogue:
         arities = {ConstructorKind.SEQUENCE: 1, ConstructorKind.SET: 1, ConstructorKind.MAP: 2}
         for name, constructor in generic_names[language]:
             selector = SourceTypeSelector(
-                kind=SourceTypeKind.NAMED, names=SourceNameSelector(ExactSourceNames(names=frozenset((name,))))
+                NamedSourceTypeSelector(names=SourceNameSelector(ExactSourceNames(names=frozenset((name,)))))
             )
             target = ModelIdentity(namespace=UniversalNamespace.CORE, key=constructor)
             source = SourceRepresentation(
@@ -186,8 +189,9 @@ class CorrespondenceCatalogue:
                     {"selector": selector.model_dump_json(), "target": target.model_dump_json()},
                 )
             )
-        array_selector = SourceTypeSelector(kind=SourceTypeKind.ARRAY, names=SourceNameSelector(UnnamedSourceForm()))
-        product_selector = SourceTypeSelector(kind=SourceTypeKind.TUPLE, names=SourceNameSelector(UnnamedSourceForm()))
+        array_selector = SourceTypeSelector(ArraySourceTypeSelector())
+        product_selector = SourceTypeSelector(TupleSourceTypeSelector(element_mode=SourceTupleElementMode.FIXED))
+        repeated_selector = SourceTypeSelector(TupleSourceTypeSelector(element_mode=SourceTupleElementMode.REPEATED))
         sequence = ModelIdentity(namespace=UniversalNamespace.CORE, key=ConstructorKind.SEQUENCE)
         product = ModelIdentity(namespace=UniversalNamespace.CORE, key=ConstructorKind.PRODUCT)
         unsupported = SourceRepresentation(
@@ -230,6 +234,13 @@ class CorrespondenceCatalogue:
                     product,
                     unsupported,
                     {"selector": product_selector.model_dump_json(), "target": product.model_dump_json()},
+                ),
+                self.type_rule(
+                    RuleReference(TypeRuleReference(language=language, selector=repeated_selector, target=sequence)),
+                    SequenceTypeProjectionRule(repeated_selector, sequence),
+                    sequence,
+                    unsupported,
+                    {"selector": repeated_selector.model_dump_json(), "target": sequence.model_dump_json()},
                 ),
             )
         )
@@ -282,11 +293,11 @@ class CorrespondenceCatalogue:
         )
         payload: JsonValue = {
             "language": language,
-            "version": CorrespondenceVersion.V1,
+            "version": CorrespondenceVersion.V2,
             "applicability": applicability.model_dump_json(),
             "rules": [item.revision.model_dump_json() for item in rules],
         }
-        revision = ProfileRevision(profile_id=language, version=CorrespondenceVersion.V1, digest=self.digest(payload))
+        revision = ProfileRevision(profile_id=language, version=CorrespondenceVersion.V2, digest=self.digest(payload))
         return CorrespondenceProfile(
             revision=revision, language=language, applicability=applicability, rules=tuple(rules)
         )
@@ -321,8 +332,7 @@ class CorrespondenceCatalogue:
 
     def nominal(self, binding: NominalCorrespondence, arity: int) -> CorrespondenceRule:
         selector = SourceTypeSelector(
-            kind=SourceTypeKind.NAMED,
-            names=SourceNameSelector(ExactSourceNames(names=frozenset((binding.source.name,)))),
+            NamedSourceTypeSelector(names=SourceNameSelector(ExactSourceNames(names=frozenset((binding.source.name,)))))
         )
         source = SourceRepresentation(
             NamedSourceRepresentation(
@@ -370,7 +380,7 @@ class CorrespondenceCatalogue:
     ) -> RuleRevision:
         payload: JsonValue = {
             "reference": reference.model_dump_json(),
-            "version": CorrespondenceVersion.V1,
+            "version": CorrespondenceVersion.V2,
             "configuration": configuration,
             "source": source.model_dump_json(),
             "capabilities": sorted(capabilities),
@@ -382,7 +392,7 @@ class CorrespondenceCatalogue:
         }
         return RuleRevision(
             reference=reference,
-            version=CorrespondenceVersion.V1,
+            version=CorrespondenceVersion.V2,
             digest=self.digest(payload),
         )
 

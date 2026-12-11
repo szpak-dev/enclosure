@@ -49,6 +49,7 @@ def test_unresolved_child_never_verifies_parent(
         (Language.PYTHON, Document.BYTES_CLASS, Source.BYTES),
         (Language.TYPESCRIPT, Document.SET_CLASS, Source.SET),
         (Language.TYPESCRIPT, Document.MAP_REAL_CLASS, Source.MAP),
+        (Language.PYTHON, Document.PRODUCT_CLASS, Source.PRODUCT),
         (Language.TYPESCRIPT, Document.PRODUCT_CLASS, Source.PRODUCT),
         (Language.TYPESCRIPT, Document.REAL_CLASS, Source.REAL),
         (Language.TYPESCRIPT, Document.BOOLEAN_CLASS, Source.BOOLEAN),
@@ -83,6 +84,7 @@ def test_scalar_and_constructor_mapping(
         (Language.PYTHON, Document.MAP_CLASS, Source.MAPPING, Source.MAPPING_REVERSED),
         (Language.PYTHON, Document.SET_CLASS, Source.SET, Source.SEQUENCE_SET),
         (Language.PYTHON, Document.SET_CLASS, Source.FROZENSET, Source.SEQUENCE_SET),
+        (Language.PYTHON, Document.PRODUCT_CLASS, Source.PRODUCT, Source.PRODUCT_REVERSED),
         (Language.TYPESCRIPT, Document.PRODUCT_CLASS, Source.PRODUCT, Source.PRODUCT_REVERSED),
     ),
 )

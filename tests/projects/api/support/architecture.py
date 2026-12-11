@@ -94,6 +94,7 @@ class ArchitectureContractFixture:
                     "key": "application",
                     "diagram_set_id": self.diagram_set_id,
                     "source_root": "src/example",
+                    "file_scan_policy": {"excluded_patterns": [], "follow_symlinks": False},
                     "coverage": coverage,
                     "authoring": context,
                     "correspondence": configuration,

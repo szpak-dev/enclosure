@@ -1,0 +1,9 @@
+from functools import cached_property
+
+class ExampleService:
+    @cached_property
+    def value(self) -> str:
+        return "example"
+
+    def execute(self, request: str) -> str:
+        return request

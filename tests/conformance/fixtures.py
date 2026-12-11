@@ -121,6 +121,17 @@ class Source(StrEnum):
     OVERLOADED = "overloaded"
     MANY_PROPERTIES = "many_properties"
     MANY_MISMATCHES = "many_mismatches"
+    REPEATED_TUPLE = "repeated_tuple"
+    FIXED_TUPLE = "fixed_tuple"
+    EMPTY_TUPLE = "empty_tuple"
+    NESTED_REPEATED = "nested_repeated"
+    REPEATED_UNKNOWN = "repeated_unknown"
+    REPEATED_UNION = "repeated_union"
+    COMPUTED = "computed"
+    CACHED = "cached"
+    ORDINARY_METHOD = "ordinary_method"
+    ENUM_STRING = "enum_string"
+    ENUM_INTEGER = "enum_integer"
 
 
 class Document(StrEnum):
@@ -150,6 +161,11 @@ class Document(StrEnum):
     BOOLEAN_CLASS = "boolean-class"
     BYTES_CLASS = "bytes-class"
     MANY_PROPERTIES_CLASS = "many-properties-class"
+    SINGLE_PRODUCT_CLASS = "single-product-class"
+    EMPTY_PRODUCT_CLASS = "empty-product-class"
+    ENUM_CLASS = "enum-class"
+    TEMPLATE_TREE = "template-tree"
+    SOURCE_TREE = "source-tree"
 
 
 @dataclass(frozen=True)
@@ -475,6 +491,7 @@ class Factory:
             "key": "example",
             "diagram_set_id": authoring.diagram_set_id,
             "source_root": "src/example",
+            "file_scan_policy": {"excluded_patterns": [], "follow_symlinks": False},
             "coverage": "declared",
             "diagrams": [
                 {"diagram_id": tree["id"], "expected_revision": tree["revision"], "kind": "treeView-beta"},

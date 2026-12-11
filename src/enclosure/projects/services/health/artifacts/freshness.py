@@ -51,5 +51,12 @@ class HealthFreshnessService:
         for observed in artifact.source_revision.scopes:
             if self.architecture.observe_scope(source, observed.scope).source_digest != observed.source_digest:
                 raise HealthArtifactStale("Conformance source changed; run a new health check before reading pages.")
+        for observed in artifact.source_revision.filesystems:
+            current = self.architecture.observe_files(source, observed.scope)
+            if (
+                current.identity().digest != observed.digest
+                or current.directories_pruned != observed.directories_pruned
+            ):
+                raise HealthArtifactStale("Conformance files changed; run a new health check before reading pages.")
         if self.capture(inputs.project.id, inputs.workspace.id) != inputs:
             raise HealthArtifactStale("Project health inputs changed while validating the stored result.")

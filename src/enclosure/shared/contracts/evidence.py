@@ -13,7 +13,7 @@ from modwire.application import (
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
 
 from .architecture import ArchitectureContractExclusionContract
-from .correspondence import LanguageScope, ProfileRevision, RuleRevision, UnverifiedReason
+from .correspondence import LanguageScope, ProfileRevision, RuleRevision, SourceScanPolicy, UnverifiedReason
 from .identity import ConformanceInputRevision, SourceCaptureRevision
 from .path import RelativeSourcePath
 from .universal import TypeReference
@@ -87,6 +87,15 @@ class FilesystemScope(BaseModel):
     kind: Literal[ObservationScopeKind.FILESYSTEMSCOPE] = Field(
         default=ObservationScopeKind.FILESYSTEMSCOPE, description="Selects the FilesystemScope variant."
     )
+    root: RelativeSourcePath = Field(description="Workspace-relative root of the file observation.")
+    scan_policy: SourceScanPolicy = Field(description="Exact traversal policy defining this file observation scope.")
+
+
+class FileObservationRevision(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    scope: FilesystemScope = Field(description="Exact root and policy observed by Modwire.")
+    digest: str = Field(description="Producer-owned content identity for this file observation.")
+    directories_pruned: int = Field(description="Producer pruning count affecting negative inventory proof.")
 
 
 class KnownContentDigest(BaseModel):
@@ -295,7 +304,7 @@ class InventoryEvidence(BaseModel):
 
 class FilesystemObservation(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    digest: str = Field(description="Digest carried by FilesystemObservation.")
+    revision: FileObservationRevision = Field(description="Exact scope and producer identity of this observation.")
     entries: tuple[FilesystemEntry, ...] = Field(description="Entries carried by FilesystemObservation.")
     inventories: tuple[InventoryEvidence, ...] = Field(description="Inventories carried by FilesystemObservation.")
 
@@ -303,13 +312,19 @@ class FilesystemObservation(BaseModel):
 class SourceEvidence(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     inputs: ConformanceInputRevision = Field(description="Inputs carried by SourceEvidence.")
-    filesystem: FilesystemObservation = Field(description="Filesystem carried by SourceEvidence.")
+    filesystems: tuple[FilesystemObservation, ...] = Field(
+        description="One file observation per distinct root and policy."
+    )
     captures: tuple[ScopedCodeMapObservation, ...] = Field(description="Captures carried by SourceEvidence.")
+
+    @cached_property
+    def filesystems_by_scope(self) -> dict[FilesystemScope, FilesystemObservation]:
+        return {observation.revision.scope: observation for observation in self.filesystems}
 
 
 class EvidencePayloadSchema(StrEnum):
     FILESYSTEM_ENTRY_V1 = "filesystem-entry-v1"
-    MODWIRE_SOURCE_FACT_V14 = "modwire-source-fact-v14"
+    MODWIRE_CODE_MAP_V18 = "modwire-code-map-v18"
 
 
 class SourceEvidenceRecord(BaseModel):

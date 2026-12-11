@@ -55,7 +55,7 @@ class TestHealthArchitectureAttacks:
         accept_health_architecture(client, tmp_path, resolution, coverage="closed")
         if change == "missing_file":
             (tmp_path / "src/example/models.py").unlink()
-            kind, coordinate, owners = "unverified", "src/example/models.py", []
+            kind, coordinate, owners = "missing", "src/example/models.py", []
         elif change == "extra_file":
             copyfile(
                 Path(__file__).parents[4] / "fixtures/source/conformance/python/missing_class/service.py",
@@ -72,7 +72,7 @@ class TestHealthArchitectureAttacks:
         assert response.status_code == 200, response.json()
         report = response.json()
         assert report["healthy"] is False
-        assert report["comparison"]["conclusion"] == ("unverified" if change == "missing_file" else "does_not_conform")
+        assert report["comparison"]["conclusion"] == "does_not_conform"
         assert any(
             item["kind"] == kind and item["coordinate"]["path"] == coordinate and item["coordinate"]["owners"] == owners
             for item in report["comparison"]["findings"]
@@ -262,7 +262,7 @@ class TestHealthArchitectureHappyPaths:
             assert rejected.status_code == 422, rejected.json()
 
     @pytest.mark.parametrize("coverage", ["declared", "closed"])
-    def test_aligned_project_reports_closed_inventory_limitations_explicitly(
+    def test_aligned_project_verifies_declared_and_complete_closed_inventory(
         self,
         client: Client,
         dependencies: dict[str, str],
@@ -288,15 +288,9 @@ class TestHealthArchitectureHappyPaths:
         assert response.status_code == 200, response.json()
         report = response.json()
         assert report["comparison"]["failed_count"] == 0
-        if coverage == "declared":
-            assert report["healthy"] is True, report
-            assert report["comparison"]["conclusion"] == "conforms"
-            assert report["comparison"]["findings"] == []
-        else:
-            assert report["healthy"] is False, report
-            assert report["comparison"]["conclusion"] == "unverified"
-            assert report["comparison"]["findings"]
-            assert all(item["reason"] == "incomplete_inventory" for item in report["comparison"]["findings"])
+        assert report["healthy"] is True, report
+        assert report["comparison"]["conclusion"] == "conforms"
+        assert report["comparison"]["findings"] == []
         assert len(report["comparison"]["digest"]) == len(report["revision"]) == 64
         exact = client.get(
             base + "/architecture-health-findings",

@@ -1,0 +1,43 @@
+{
+  "title": "Example files",
+  "kind": "treeView-beta",
+  "commands": [
+    {
+      "operation": "add_directory",
+      "arguments": {
+        "id": "src",
+        "label": "src"
+      }
+    },
+    {
+      "operation": "add_directory",
+      "arguments": {
+        "id": "example",
+        "label": "example"
+      }
+    },
+    {
+      "operation": "add_branch",
+      "arguments": {
+        "id": "branch-1",
+        "parent_id": "src",
+        "child_id": "example"
+      }
+    },
+    {
+      "operation": "add_file",
+      "arguments": {
+        "id": "example-file",
+        "label": "service.py"
+      }
+    },
+    {
+      "operation": "add_branch",
+      "arguments": {
+        "id": "branch-2",
+        "parent_id": "example",
+        "child_id": "example-file"
+      }
+    }
+  ]
+}

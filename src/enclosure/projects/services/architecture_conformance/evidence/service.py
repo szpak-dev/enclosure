@@ -2,7 +2,7 @@ import json
 from dataclasses import dataclass
 from hashlib import sha256
 
-from modwire.application import SourceClassMethod, SourceClassProperty, SourceDeclaration
+from modwire.application import FileObservation, SourceClassMethod, SourceClassProperty, SourceDeclaration
 from pydantic import JsonValue, TypeAdapter
 from wireup import injectable
 
@@ -14,6 +14,7 @@ from .....shared.contracts.evidence import (
     EvidencePayloadSchema,
     EvidenceReference,
     FactFacet,
+    FileObservationRevision,
     FilesystemEntry,
     FilesystemEntryKind,
     FilesystemObservation,
@@ -21,6 +22,7 @@ from .....shared.contracts.evidence import (
     InventoryCompleteness,
     InventoryEvidence,
     KnownContentDigest,
+    LanguageObservationScope,
     MemberCoordinate,
     ObservationIdentity,
     ObservationScope,
@@ -30,7 +32,7 @@ from .....shared.contracts.evidence import (
     StructuralCoordinate,
 )
 from .....shared.contracts.identity import ConformanceEngineRevision, ConformanceInputRevision, SourceCaptureRevision
-from .....shared.contracts.manifest import ArchitectureContractManifest
+from .....shared.contracts.manifest import ArchitectureContractManifest, ArchitectureContractManifestUnit
 from .....shared.contracts.path import RelativeSourcePath
 from ....errors import ProjectsError
 from ...reports.adapters.architecture import ArchitectureAdapter
@@ -79,7 +81,16 @@ class ArchitectureEvidenceService:
                     scope=scope, observation=observed.observation, code_map=code_map.code_map, revision=revision
                 )
             )
-        filesystem = self.inventory(manifest, tuple(captures))
+        file_units: dict[FilesystemScope, list[ArchitectureContractManifestUnit]] = {}
+        for unit in manifest.units:
+            if unit.file_scope not in file_units:
+                file_units[unit.file_scope] = []
+            file_units[unit.file_scope].append(unit)
+        filesystems = tuple(
+            self.inventory(scope, self.architecture.observe_files(source, scope), tuple(file_units[scope]))
+            for scope in sorted(file_units, key=FilesystemScope.model_dump_json)
+        )
+        filesystem_digest = self.digest([observation.revision.model_dump_json() for observation in filesystems])
         revisions = tuple(capture.revision for capture in captures)
         model_revision = manifest.units[0].authoring.model.revision
         configuration_digest = self.digest(sorted({unit.correspondence.digest for unit in manifest.units}))
@@ -87,23 +98,30 @@ class ArchitectureEvidenceService:
             manifest_digest=manifest.digest,
             model_revision=model_revision,
             configuration_digest=configuration_digest,
-            filesystem_digest=filesystem.digest,
+            filesystem_digest=filesystem_digest,
             captures=revisions,
-            engine_revision=ConformanceEngineRevision.UNIVERSAL_V1,
+            engine_revision=ConformanceEngineRevision.UNIVERSAL_V2,
             digest=self.digest(
                 {
                     "manifest_digest": manifest.digest,
                     "model_revision": model_revision,
                     "configuration_digest": configuration_digest,
-                    "filesystem_digest": filesystem.digest,
+                    "filesystem_digest": filesystem_digest,
                     "captures": [revision.model_dump_json() for revision in revisions],
-                    "engine_revision": ConformanceEngineRevision.UNIVERSAL_V1,
+                    "engine_revision": ConformanceEngineRevision.UNIVERSAL_V2,
                 }
             ),
         )
-        return SourceEvidence(inputs=inputs, filesystem=filesystem, captures=tuple(captures))
+        return SourceEvidence(inputs=inputs, filesystems=filesystems, captures=tuple(captures))
 
     def verify(self, source: ArchitectureSource, evidence: SourceEvidence) -> None:
+        for filesystem in evidence.filesystems:
+            observed = self.architecture.observe_files(source, filesystem.revision.scope)
+            if (
+                observed.identity().digest != filesystem.revision.digest
+                or observed.directories_pruned != filesystem.revision.directories_pruned
+            ):
+                raise ProjectsError("File inventory changed during conformance evaluation.")
         for capture in evidence.captures:
             observed = self.architecture.observe_scope(source, capture.scope)
             if observed.source_digest != capture.revision.source_digest:
@@ -111,46 +129,40 @@ class ArchitectureEvidenceService:
 
     def inventory(
         self,
-        manifest: ArchitectureContractManifest,
-        captures: tuple[ScopedCodeMapObservation, ...],
+        scope: FilesystemScope,
+        observation: FileObservation,
+        units: tuple[ArchitectureContractManifestUnit, ...],
     ) -> FilesystemObservation:
-        entries: dict[RelativeSourcePath, FilesystemEntry] = {}
-        for capture in captures:
-            for entry in capture.observation.entries:
-                path = capture.scope.root.join(RelativeSourcePath(entry.relative_path))
-                observed = FilesystemEntry(
-                    path=path,
-                    kind=FilesystemEntryKind.REGULAR_FILE,
-                    content_digest=ContentDigest(KnownContentDigest(value=entry.content_digest)),
-                )
-                if path in entries and entries[path] != observed:
-                    raise ProjectsError("Modwire captures disagree about the content of a shared source file.")
-                entries[path] = observed
-        ordered = tuple(sorted(entries.values(), key=lambda entry: entry.path.root))
+        entries = tuple(
+            FilesystemEntry(
+                path=scope.root.join(RelativeSourcePath(entry.relative_path)),
+                kind=FilesystemEntryKind.REGULAR_FILE,
+                content_digest=ContentDigest(KnownContentDigest(value=entry.content_digest)),
+            )
+            for entry in observation.entries
+        )
+        complete = not scope.scan_policy.excluded_patterns and not observation.directories_pruned
         inventories = tuple(
             InventoryEvidence(
                 root=unit.source_root,
                 coordinate=StructuralCoordinate(
-                    scope=ObservationScope(FilesystemScope()),
+                    scope=ObservationScope(scope),
                     path=unit.source_root,
                     owners=(),
                     member=MemberCoordinate(DeclarationCoordinate()),
                     facet=FactFacet.FILE,
                 ),
                 exclusions=unit.exclusions,
-                completeness=InventoryCompleteness.INCOMPLETE,
-                reasons=(UnverifiedReason.INCOMPLETE_INVENTORY,),
+                completeness=InventoryCompleteness.COMPLETE if complete else InventoryCompleteness.INCOMPLETE,
+                reasons=() if complete else (UnverifiedReason.INCOMPLETE_INVENTORY,),
             )
-            for unit in manifest.units
+            for unit in units
         )
         return FilesystemObservation(
-            digest=self.digest(
-                {
-                    "entries": [entry.model_dump_json() for entry in ordered],
-                    "inventories": [inventory.model_dump_json() for inventory in inventories],
-                }
+            revision=FileObservationRevision(
+                scope=scope, digest=observation.identity().digest, directories_pruned=observation.directories_pruned
             ),
-            entries=ordered,
+            entries=entries,
             inventories=inventories,
         )
 
@@ -163,21 +175,30 @@ class ArchitectureEvidenceService:
             elif document.root.kind == ArchitectureFindingKind.UNVERIFIED:
                 references.update(document.root.observations)
         payloads: dict[
-            tuple[str, ObservationIdentity],
+            tuple[str, ObservationScope, ObservationIdentity],
             tuple[EvidencePayloadSchema, FilesystemEntry | SourceDeclaration | SourceClassMethod | SourceClassProperty],
         ] = {
-            (evidence.filesystem.digest, ObservationIdentity(entry.path)): (
+            (
+                evidence.inputs.filesystem_digest,
+                ObservationScope(filesystem.revision.scope),
+                ObservationIdentity(entry.path),
+            ): (
                 EvidencePayloadSchema.FILESYSTEM_ENTRY_V1,
                 entry,
             )
-            for entry in evidence.filesystem.entries
+            for filesystem in evidence.filesystems
+            for entry in filesystem.entries
         }
         for capture in evidence.captures:
             for file in capture.code_map.code_map.extraction.files.values():
                 payloads.update(
                     (
-                        (capture.revision.digest, ObservationIdentity(item.declaration_id)),
-                        (EvidencePayloadSchema.MODWIRE_SOURCE_FACT_V14, item),
+                        (
+                            capture.revision.digest,
+                            ObservationScope(LanguageObservationScope(scope_key=capture.scope.key)),
+                            ObservationIdentity(item.declaration_id),
+                        ),
+                        (EvidencePayloadSchema.MODWIRE_CODE_MAP_V18, item),
                     )
                     for item in (
                         *file.declarations,
@@ -194,9 +215,13 @@ class ArchitectureEvidenceService:
         return tuple(
             SourceEvidenceRecord(
                 reference=reference,
-                producer_schema=payloads[(reference.capture_digest, reference.observation)][0],
+                producer_schema=payloads[(reference.capture_digest, reference.coordinate.scope, reference.observation)][
+                    0
+                ],
                 payload=document.validate_json(
-                    serializer.dump_json(payloads[(reference.capture_digest, reference.observation)][1])
+                    serializer.dump_json(
+                        payloads[(reference.capture_digest, reference.coordinate.scope, reference.observation)][1]
+                    )
                 ),
             )
             for reference in sorted(references, key=EvidenceReference.model_dump_json)

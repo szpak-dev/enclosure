@@ -10,6 +10,7 @@ from .architecture import (
 from .assertions import ArchitectureAssertionDocument, ArchitectureAssertionKind, ArchitectureAssertionReference
 from .authoring import DiagramAuthoringContext
 from .configuration import CorrespondenceConfiguration
+from .correspondence import SourceScanPolicy
 from .evidence import (
     DeclarationCoordinate,
     FactFacet,
@@ -37,6 +38,7 @@ class ArchitectureContractManifestUnit(BaseModel):
 
     key: str = Field(description="Stable contract-unit identifier within the publication.")
     source_root: RelativeSourcePath = Field(description="Normalized project-relative source root governed by the unit.")
+    file_scan_policy: SourceScanPolicy = Field(description="Explicit language-independent file observation policy.")
     coverage: ArchitectureContractCoverage = Field(
         description="Whether comparison verifies declared elements only or also rejects undeclared files and classes."
     )
@@ -62,6 +64,10 @@ class ArchitectureContractManifestUnit(BaseModel):
         return self.coordinates_by_assertion
 
     @cached_property
+    def file_scope(self) -> FilesystemScope:
+        return FilesystemScope(root=self.source_root, scan_policy=self.file_scan_policy)
+
+    @cached_property
     def coordinates_by_assertion(self) -> dict[ArchitectureAssertionReference, StructuralCoordinate]:
         coordinates: dict[ArchitectureAssertionReference, StructuralCoordinate] = {}
         files = {
@@ -74,7 +80,7 @@ class ArchitectureContractManifestUnit(BaseModel):
             assertion = document.root
             if assertion.kind == ArchitectureAssertionKind.FILE:
                 coordinates[assertion.reference()] = StructuralCoordinate(
-                    scope=ObservationScope(FilesystemScope()),
+                    scope=ObservationScope(self.file_scope),
                     path=assertion.path,
                     owners=(),
                     member=MemberCoordinate(DeclarationCoordinate()),
@@ -82,7 +88,7 @@ class ArchitectureContractManifestUnit(BaseModel):
                 )
             elif assertion.kind == ArchitectureAssertionKind.COVERAGE:
                 coordinates[assertion.reference()] = StructuralCoordinate(
-                    scope=ObservationScope(FilesystemScope()),
+                    scope=ObservationScope(self.file_scope),
                     path=assertion.root,
                     owners=(),
                     member=MemberCoordinate(DeclarationCoordinate()),

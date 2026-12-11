@@ -2,7 +2,7 @@ from enum import StrEnum
 from functools import cached_property
 from typing import Annotated, Literal
 
-from modwire.application import SourceTypeKind
+from modwire.application import SourceTupleElementMode, SourceTypeKind
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_serializer
 
 from .path import RelativeSourcePath
@@ -51,7 +51,6 @@ class VersionConstraintKind(StrEnum):
 class SourceNameSelectorKind(StrEnum):
     EXACTSOURCENAMES = "ExactSourceNames"
     ANYSOURCENAME = "AnySourceName"
-    UNNAMEDSOURCEFORM = "UnnamedSourceForm"
 
 
 class SourceRepresentationKind(StrEnum):
@@ -145,13 +144,6 @@ class UnknownSourceVersion(BaseModel):
     )
 
 
-class UnnamedSourceForm(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceNameSelectorKind.UNNAMEDSOURCEFORM] = Field(
-        default=SourceNameSelectorKind.UNNAMEDSOURCEFORM, description="Selects the UnnamedSourceForm variant."
-    )
-
-
 class UnsupportedSourceRepresentation(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     kind: Literal[SourceRepresentationKind.UNSUPPORTEDSOURCEREPRESENTATION] = Field(
@@ -216,16 +208,41 @@ class ProfileApplicability(BaseModel):
     dialects: VersionConstraint = Field(description="Dialects carried by ProfileApplicability.")
 
 
-class SourceNameSelector(
-    RootModel[Annotated[ExactSourceNames | AnySourceName | UnnamedSourceForm, Field(discriminator="kind")]]
-):
+class SourceNameSelector(RootModel[Annotated[ExactSourceNames | AnySourceName, Field(discriminator="kind")]]):
     model_config = ConfigDict(frozen=True)
 
 
-class SourceTypeSelector(BaseModel):
+class NamedSourceTypeSelector(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: SourceTypeKind = Field(description="Kind carried by SourceTypeSelector.")
-    names: SourceNameSelector = Field(description="Names carried by SourceTypeSelector.")
+    kind: Literal[SourceTypeKind.NAMED] = Field(
+        default=SourceTypeKind.NAMED, description="Selects a named source type and its generic arguments."
+    )
+    names: SourceNameSelector = Field(description="Source names selected by this rule.")
+
+
+class ArraySourceTypeSelector(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    kind: Literal[SourceTypeKind.ARRAY] = Field(
+        default=SourceTypeKind.ARRAY, description="Selects the producer's array type form."
+    )
+
+
+class TupleSourceTypeSelector(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    kind: Literal[SourceTypeKind.TUPLE] = Field(
+        default=SourceTypeKind.TUPLE, description="Selects the producer's tuple type form."
+    )
+    element_mode: SourceTupleElementMode = Field(description="Exact fixed or repeated tuple element mode.")
+
+
+class SourceTypeSelector(
+    RootModel[
+        Annotated[
+            NamedSourceTypeSelector | ArraySourceTypeSelector | TupleSourceTypeSelector, Field(discriminator="kind")
+        ]
+    ]
+):
+    model_config = ConfigDict(frozen=True)
 
 
 class CorrespondenceLanguage(StrEnum):
@@ -237,7 +254,7 @@ class CorrespondenceLanguage(StrEnum):
 
 
 class CorrespondenceVersion(StrEnum):
-    V1 = "1"
+    V2 = "2"
 
 
 class SourceBuiltinName(StrEnum):
@@ -259,6 +276,7 @@ class SourceBuiltinName(StrEnum):
     BYTES = "bytes"
     LIST = "list"
     LIST_CLASS = "List"
+    SEQUENCE_CLASS = "Sequence"
     SET = "set"
     FROZENSET = "frozenset"
     SET_CLASS = "Set"

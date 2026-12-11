@@ -139,7 +139,7 @@ class ArchitectureContractCoverageEvaluator:
                         coordinate=location,
                         provenance=provenance,
                         observed=EvidenceReference(
-                            capture_digest=filesystem.digest,
+                            capture_digest=provenance.inputs.filesystem_digest,
                             coordinate=location,
                             observation=ObservationIdentity(entry.path),
                         ),

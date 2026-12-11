@@ -9,7 +9,7 @@ from ..fixtures import Conclusion, Facet, Factory, Finding, Language, Project, S
 pytestmark = [pytest.mark.django_db, pytest.mark.health]
 
 
-def test_closed_coverage_reports_extras_and_unknowns(project: Project) -> None:
+def test_closed_coverage_reports_extras_from_complete_inventory(project: Project) -> None:
     unit = {**project.unit, "coverage": "closed"}
     project.accept(project.publish([unit]))
     project.source(Source.SAME_FILE)
@@ -19,10 +19,7 @@ def test_closed_coverage_reports_extras_and_unknowns(project: Project) -> None:
         item["kind"] == Finding.UNEXPECTED and item["coordinate"]["owners"] == ["ExampleRecord"]
         for item in comparison["findings"]
     )
-    assert any(
-        item["kind"] == Finding.UNVERIFIED and item["reason"] == "incomplete_inventory"
-        for item in comparison["findings"]
-    )
+    assert comparison["unverified_count"] == 0
 
 
 def test_coverage_exclusion_suppresses_extras_but_does_not_change_scan_capture(project: Project) -> None:
@@ -39,7 +36,7 @@ def test_coverage_exclusion_suppresses_extras_but_does_not_change_scan_capture(p
     excluded = {**closed, "exclusions": [{"path": "generated", "reason": "Example generated source."}]}
     project.accept(project.publish([excluded]))
     after = project.report()["comparison"]
-    assert after["conclusion"] == Conclusion.UNVERIFIED
+    assert after["conclusion"] == Conclusion.CONFORMS
     assert not any(item["kind"] == Finding.UNEXPECTED for item in after["findings"])
     assert after["inputs"]["captures"] == before["inputs"]["captures"]
     assert after["inputs"]["manifest_digest"] != before["inputs"]["manifest_digest"]
@@ -83,9 +80,14 @@ def test_scope_scan_policy_changes_capture_and_unavailability_is_explicit(projec
     assert after["conclusion"] == Conclusion.UNVERIFIED
     assert after["failed_count"] == 0
     assert len(after["receipts"]) == 9
-    assert all(item["status"] == "unverified" for item in after["receipts"])
+    assert all(
+        item["status"] == ("verified" if item["coordinate"]["facet"] == Facet.FILE else "unverified")
+        for item in after["receipts"]
+    )
     assert all(item["kind"] == Finding.UNVERIFIED and item["reason"] and item["detail"] for item in after["findings"])
-    assert {Facet.FILE, Facet.DECLARATION} <= {item["coordinate"]["facet"] for item in after["findings"]}
+    facets = {item["coordinate"]["facet"] for item in after["findings"]}
+    assert Facet.DECLARATION in facets
+    assert Facet.FILE not in facets
 
 
 def test_scope_symlink_policy_does_not_follow_unaccepted_external_source(project: Project, factory: Factory) -> None:

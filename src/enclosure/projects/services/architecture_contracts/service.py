@@ -93,6 +93,7 @@ class ArchitectureContractsService:
                     key=unit.key,
                     diagram_set_id=unit.diagram_set_id,
                     source_root=unit.source_root,
+                    file_scan_policy=unit.file_scan_policy,
                     coverage=unit.coverage,
                     correspondence=unit.correspondence,
                     authoring=unit.authoring,

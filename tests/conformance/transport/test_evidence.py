@@ -55,7 +55,7 @@ def test_evidence_resolves_each_claim_to_its_source(project: Project) -> None:
                 assert record["payload"]["path"] == coordinate["path"] == reference["observation"]
                 assert reference["capture_digest"] == comparison["inputs"]["filesystem_digest"]
             else:
-                assert record["producer_schema"] == "modwire-source-fact-v14"
+                assert record["producer_schema"] == "modwire-code-map-v18"
                 assert record["payload"]["declaration_id"] == reference["observation"]
                 assert reference["capture_digest"] in {
                     capture["digest"] for capture in comparison["inputs"]["captures"]

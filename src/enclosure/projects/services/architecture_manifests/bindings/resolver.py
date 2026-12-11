@@ -3,13 +3,12 @@ from dataclasses import dataclass
 from wireup import injectable
 
 from .....shared.contracts.assertions import ArchitectureAssertionKind
-from .....shared.contracts.comparison import ArchitectureFindingDocument, AssertionStatus
+from .....shared.contracts.comparison import ArchitectureFindingDocument, ArchitectureMissingFinding, AssertionStatus
 from .....shared.contracts.correspondence import UnverifiedReason
 from .....shared.contracts.evidence import (
-    ContentDigestKind,
     FactValue,
-    FilesystemEntryKind,
     FilesystemObservation,
+    InventoryCompleteness,
     NameFact,
     ProjectionResult,
 )
@@ -33,6 +32,7 @@ class ArchitectureBindingResolver:
         classes: list[ArchitectureClassBinding] = []
         findings: list[ArchitectureFindingDocument] = []
         entries = {entry.path: entry for entry in filesystem.entries}
+        inventory = next(item for item in filesystem.inventories if item.exclusions == unit.exclusions)
         coordinates = unit.coordinates()
         file_ids = {
             (item.diagram_id, item.element_id): item.reference()
@@ -45,24 +45,31 @@ class ArchitectureBindingResolver:
             if assertion.kind != ArchitectureAssertionKind.FILE:
                 continue
             if assertion.path in entries:
-                entry = entries[assertion.path]
-                if (
-                    entry.kind == FilesystemEntryKind.REGULAR_FILE
-                    and entry.content_digest.root.kind == ContentDigestKind.KNOWNCONTENTDIGEST
-                ):
-                    files.append(
-                        ArchitectureFileBinding(assertion_reference=assertion.reference(), observed_file=entry)
+                files.append(
+                    ArchitectureFileBinding(
+                        assertion_reference=assertion.reference(), observed_file=entries[assertion.path]
                     )
-                    continue
+                )
+                continue
+            if inventory.completeness == InventoryCompleteness.COMPLETE:
+                findings.append(
+                    ArchitectureFindingDocument(
+                        ArchitectureMissingFinding(
+                            assertion_reference=assertion.reference(),
+                            coordinate=coordinates[assertion.reference()],
+                            provenance=projection.provenance((), ()),
+                            inventory=inventory,
+                        )
+                    )
+                )
+                continue
             findings.extend(
                 self.types.unknown(
                     assertion.reference(),
                     coordinates[assertion.reference()],
                     projection.provenance((), ()),
-                    UnverifiedReason.PATH_UNAVAILABLE
-                    if assertion.path in entries
-                    else UnverifiedReason.INCOMPLETE_INVENTORY,
-                    "Modwire's language-scoped inventory does not establish this regular source file.",
+                    UnverifiedReason.INCOMPLETE_INVENTORY,
+                    "The accepted file scan policy does not establish absence of this regular file.",
                 ).findings
             )
         bound_files = {binding.assertion_reference for binding in files}

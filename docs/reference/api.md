@@ -208,6 +208,7 @@ The OpenAPI components define these named transport schemas:
 - `ArchitectureUnexpectedFinding`
 - `ArchitectureUnverifiedFinding`
 - `ArityLimit`
+- `ArraySourceTypeSelector`
 - `AssertedType`
 - `AssertionReceipt`
 - `AssertionScopeSummary`
@@ -318,6 +319,7 @@ The OpenAPI components define these named transport schemas:
 - `ModelIdentity`
 - `NameFact`
 - `NamedMemberCoordinate`
+- `NamedSourceTypeSelector`
 - `NoResultValue`
 - `NominalCorrespondence`
 - `NominalRuleReference`
@@ -404,7 +406,7 @@ The OpenAPI components define these named transport schemas:
 - `SourceNameReference`
 - `SourceNameSelector`
 - `SourceScanPolicy`
-- `SourceTypeKind`
+- `SourceTupleElementMode`
 - `SourceTypeSelector`
 - `SourceVersion`
 - `StructuralCoordinate`
@@ -415,6 +417,7 @@ The OpenAPI components define these named transport schemas:
 - `TagPage`
 - `TemplateManifest`
 - `TemplateManifestPage`
+- `TupleSourceTypeSelector`
 - `TypeArity`
 - `TypeDeclaration`
 - `TypeDeclarationKind`
@@ -427,7 +430,6 @@ The OpenAPI components define these named transport schemas:
 - `UnconfiguredOperatingContractBinding`
 - `UniversalContractModel`
 - `UnknownSourceVersion`
-- `UnnamedSourceForm`
 - `UnverifiedReason`
 - `UpdateCategory`
 - `UpdateCategoryContentSchema`

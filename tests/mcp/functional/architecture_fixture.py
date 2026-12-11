@@ -91,6 +91,7 @@ async def accept_architecture(client: httpx2.AsyncClient, root: Path, project_id
                     "key": "example",
                     "diagram_set_id": group_id,
                     "source_root": "src/example",
+                    "file_scan_policy": {"excluded_patterns": [], "follow_symlinks": False},
                     "coverage": "declared",
                     "diagrams": [
                         {"diagram_id": tree["id"], "expected_revision": tree["revision"], "kind": "treeView-beta"},

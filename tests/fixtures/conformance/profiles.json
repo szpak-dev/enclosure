@@ -1,27 +1,27 @@
 [
   {
     "profile_id": "python",
-    "version": "1",
-    "digest": "9e0223f5025639e0e2131463936e9226c265b7350da3460f3607527888249beb"
+    "version": "2",
+    "digest": "9a9e7ead525a77191578996afdb0eadeaefb62c5406b68aefd3594b2401091db"
   },
   {
     "profile_id": "typescript",
-    "version": "1",
-    "digest": "e746524b29df1ced5c3b5b080bad9ebd3c707f93dd43deca0ae6a9d3bd177814"
+    "version": "2",
+    "digest": "69e58733e9c930a4e64d65211fa3a1df12608a77eff780e64df0a6bf01b3b0f8"
   },
   {
     "profile_id": "php",
-    "version": "1",
-    "digest": "8f31aca7e4d73898c1ab4b5f8ca8cad06a31e7f774f1bbf4d89bcc26f1cedd29"
+    "version": "2",
+    "digest": "86a5ae8a77c25bf21da9a9a0df0a8dee9c7b2f3012b1687cd8fb33d970557d57"
   },
   {
     "profile_id": "java",
-    "version": "1",
-    "digest": "774395446cd1df9b350599a08fae47f7d51a516c9e7ce22e629b0a923f69e216"
+    "version": "2",
+    "digest": "7bf2b9ad6e3b94ba381b47480641ab2a9539420cfad658e5c7d84aa1048db45f"
   },
   {
     "profile_id": "ruby",
-    "version": "1",
-    "digest": "ccd31abcf1bdcbce6740e93be57dfb0606bbcc0562d6e078026e90327af42655"
+    "version": "2",
+    "digest": "fa826e6f45cfb27c39e44a670e771fe2b42c7e4754334441deb7ce4860fd6c14"
   }
 ]

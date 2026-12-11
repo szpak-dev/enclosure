@@ -9,6 +9,7 @@ from modwire.application import (
     CacheError,
     CacheOptions,
     ExtractionError,
+    FileObservation,
     ModwireApplication,
     ScanPolicy,
     SourceObservationInvalidatedError,
@@ -19,6 +20,7 @@ from yaml import YAMLError
 
 from .....diagnostics.services import CacheDiagnosticsContext
 from .....shared.contracts.correspondence import LanguageScope
+from .....shared.contracts.evidence import FilesystemScope
 from ....errors import ProjectsError
 from ..model import (
     ArchitectureCodeMapObservation,
@@ -32,6 +34,18 @@ from ..model import (
 @dataclass(frozen=True)
 class ArchitectureAdapter:
     cache_diagnostics: CacheDiagnosticsContext
+
+    def observe_files(self, source: ArchitectureSource, scope: FilesystemScope) -> FileObservation:
+        application = ModwireApplication.create()
+        root = Path(source.architecture_root) / scope.root.root
+        policy = ScanPolicy(
+            excluded_patterns=scope.scan_policy.excluded_patterns,
+            follow_symlinks=scope.scan_policy.follow_symlinks,
+        )
+        try:
+            return application.observe_files(str(root), policy)
+        except ExtractionError as error:
+            raise ProjectsError(f"Conformance files could not be observed: {error}") from error
 
     def observe_scope(
         self,

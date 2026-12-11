@@ -3,6 +3,7 @@ from enum import IntEnum, StrEnum
 from pydantic import BaseModel, ConfigDict, Field
 
 from .correspondence import LanguageScope
+from .evidence import FileObservationRevision
 
 
 class HealthArtifactCollection(StrEnum):
@@ -37,3 +38,6 @@ class HealthSourceRevision(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     report_digest: str = Field(description="Modwire inventory digest used by the architecture reports.")
     scopes: tuple[HealthScopeRevision, ...] = Field(description="Inventory pins for every conformance scope.")
+    filesystems: tuple[FileObservationRevision, ...] = Field(
+        description="Exact file observation pins captured by the worker."
+    )

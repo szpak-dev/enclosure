@@ -1,0 +1,7 @@
+class ExampleService:
+    @property
+    def value(self) -> str:
+        return "example"
+
+    def execute(self, request: str) -> str:
+        return request

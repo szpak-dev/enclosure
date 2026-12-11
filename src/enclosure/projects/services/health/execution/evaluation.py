@@ -50,6 +50,7 @@ class HealthWorkerEvaluationService:
                 evidence=self.evidence.records(evidence, comparison),
                 source_revision=HealthSourceRevision(
                     report_digest=source.source_digest,
+                    filesystems=tuple(filesystem.revision for filesystem in evidence.filesystems),
                     scopes=tuple(
                         HealthScopeRevision(scope=capture.scope, source_digest=capture.revision.source_digest)
                         for capture in evidence.captures

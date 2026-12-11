@@ -445,7 +445,7 @@ requires-dist = [
     { name = "markdown-it-py" },
     { name = "mcp", specifier = ">=2,<3" },
     { name = "mermaiden", specifier = "==15.1.1" },
-    { name = "modwire", specifier = "==14.0.1" },
+    { name = "modwire", specifier = "==15.0.0" },
     { name = "modwire-hex" },
     { name = "pgvector" },
     { name = "psycopg", extras = ["binary"] },
@@ -846,7 +846,7 @@ wheels = [
 
 [[package]]
 name = "modwire"
-version = "14.0.1"
+version = "15.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
@@ -854,9 +854,9 @@ dependencies = [
     { name = "rich" },
     { name = "wireup" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f3/7c/03258caae11358ff8bba2caa069770e9a37434b78adf7092c346e5e456e8/modwire-14.0.1.tar.gz", hash = "sha256:b0d26306f74ef4c2c462bb63fc0dfea22fba870ab74607ccfec32a40ae47fc74", size = 4730097, upload-time = "2026-12-02T11:50:01.011Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5a/d4/ae5bb19142389da545428c71452a5b89ffebaaa6e7a1962151cbaf5aeb65/modwire-15.0.0.tar.gz", hash = "sha256:ea6ae30b2d08a2ee05cdf671194fc2c62284eadabc0805efc2fa9f87889e37e4", size = 4789105, upload-time = "2026-12-10T14:56:30.625Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/39/35/f963f8869257e5e61ab2baafa01e35974b473a6569aba0fdb921d3bf8d2f/modwire-14.0.1-py3-none-any.whl", hash = "sha256:b86d6676e1e6b7006a7eeb5eaa12b76aa8c6b98af3921b21187d37e8966cddcd", size = 4602343, upload-time = "2026-12-02T11:49:59.119Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/11/2a6d234911a1ca5bb708885fe13666c70df655465cddb3fba78043313854/modwire-15.0.0-py3-none-any.whl", hash = "sha256:4ab8d3be92e2df3b794c96459060451c250813f702d80a288246adfffdf97ae1", size = 4628934, upload-time = "2026-12-10T14:56:28.8Z" },
 ]
 
 [[package]]

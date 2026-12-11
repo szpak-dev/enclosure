@@ -65,6 +65,7 @@ class ArchitectureContractCompiler:
                 ArchitectureContractManifestUnit(
                     key=unit.key,
                     source_root=unit.source_root,
+                    file_scan_policy=unit.file_scan_policy,
                     coverage=unit.coverage,
                     correspondence=unit.correspondence,
                     authoring=unit.authoring,

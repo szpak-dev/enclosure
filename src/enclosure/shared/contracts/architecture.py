@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from .authoring import DiagramAuthoringContext
 from .configuration import CorrespondenceConfiguration
+from .correspondence import SourceScanPolicy
 from .errors import ArchitectureContractError
 from .path import RelativeSourcePath
 from .selection import OmittedDiagramFacet
@@ -12,7 +13,7 @@ from .universal import StructuralDiagramKind
 
 
 class ArchitecturePublicationVersion(IntEnum):
-    UNIVERSAL_V1 = 3
+    UNIVERSAL_V1 = 4
 
 
 class ArchitectureClassPlacement(BaseModel):
@@ -60,6 +61,7 @@ class ArchitectureContractUnitInput(BaseModel):
     key: str = Field(pattern=r"^\S(?:[\s\S]*\S)?$", description="Unique normalized contract unit key.")
     diagram_set_id: str = Field(pattern=r"^\S(?:[\s\S]*\S)?$", description="Diagram set governed by this unit.")
     source_root: RelativeSourcePath = Field(description="Normalized workspace-relative root governed by the unit.")
+    file_scan_policy: SourceScanPolicy = Field(description="Explicit language-independent file observation policy.")
     coverage: ArchitectureContractCoverage = Field(description="Declared-only or closed inventory coverage.")
     diagrams: tuple[ArchitectureContractDiagramInput, ...] = Field(
         min_length=1, description="Exact diagram revisions comprising this unit."
@@ -97,6 +99,7 @@ class ArchitectureContractUnitContract(BaseModel):
     key: str = Field(description="Stable contract-unit identifier within this publication.")
     diagram_set_id: str = Field(description="Diagram set containing the accepted views.")
     source_root: RelativeSourcePath = Field(description="Normalized workspace-relative root governed by the unit.")
+    file_scan_policy: SourceScanPolicy = Field(description="Archived language-independent file observation policy.")
     coverage: ArchitectureContractCoverage = Field(description="Declared-only or closed inventory coverage.")
     diagrams: tuple[ArchitectureContractDiagramContract, ...] = Field(
         min_length=1, description="Exact diagram revisions comprising this unit."

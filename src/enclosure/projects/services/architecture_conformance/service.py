@@ -22,5 +22,9 @@ class ArchitectureConformanceService:
         for unit in manifest.units:
             if unit.correspondence not in projections:
                 projections[unit.correspondence] = self.projection.project(unit, observation)
-            evaluations.append(self.comparator.evaluate(unit, observation.filesystem, projections[unit.correspondence]))
+            evaluations.append(
+                self.comparator.evaluate(
+                    unit, observation.filesystems_by_scope[unit.file_scope], projections[unit.correspondence]
+                )
+            )
         return self.comparator.compare(manifest, observation.inputs, tuple(evaluations))

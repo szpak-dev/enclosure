@@ -53,14 +53,15 @@ class ProjectionRule(ABC):
     ) -> RuleProjectionResult: ...
 
     def selected(self, node: SourceTypeNode, selector: SourceTypeSelector) -> bool:
-        if node.form.kind != selector.kind:
-            return False
-        names = selector.names.root
-        if names.kind == SourceNameSelectorKind.UNNAMEDSOURCEFORM:
-            return node.form.kind != SourceTypeKind.NAMED
-        if node.form.kind != SourceTypeKind.NAMED:
-            return False
-        return names.kind == SourceNameSelectorKind.ANYSOURCENAME or node.form.name in names.names
+        selected = selector.root
+        if selected.kind == SourceTypeKind.ARRAY:
+            return node.form.kind == SourceTypeKind.ARRAY
+        if selected.kind == SourceTypeKind.TUPLE:
+            return node.form.kind == SourceTypeKind.TUPLE and node.form.element_mode == selected.element_mode
+        names = selected.names.root
+        return node.form.kind == SourceTypeKind.NAMED and (
+            names.kind == SourceNameSelectorKind.ANYSOURCENAME or node.form.name in names.names
+        )
 
     def provenance(
         self, reference: EvidenceReference, evidence: SourceEvidence, context: CorrespondenceContext
