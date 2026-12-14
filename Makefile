@@ -5,7 +5,9 @@ RUN := PATH="$(CURDIR)/node_modules/.bin:$(PATH)" PUPPETEER_CACHE_DIR="$(RENDERE
 NPM := NPM_CONFIG_CACHE="$(CURDIR)/.dev/npm-cache" npm
 NPX := NPM_CONFIG_CACHE="$(CURDIR)/.dev/npm-cache" PUPPETEER_CACHE_DIR="$(RENDERER_CACHE)" npx
 PYTEST_WORKERS ?= 6
-PYTEST := $(RUN) --locked pytest --durations=10
+PYTEST := $(RUN) --locked python -m pytest --durations=10
+FILE_TESTS := $(PYTEST) -p scripts.pytest_file_schedule -n $(PYTEST_WORKERS) --dist loadfile --no-loadscope-reorder
+FILE_HISTORY ?= .dev/test-timings
 
 dev:
 	$(RUN) manage.py runserver
@@ -83,7 +85,7 @@ ci-python-tests:
 	@$(MAKE) ci-python-tests-health-serial
 
 ci-python-tests-parallel:
-	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "not health_serial and not health_process"
+	@PYTEST_FILE_HISTORY="$(FILE_HISTORY)/parallel.json" $(FILE_TESTS) -m "not health_serial and not health_process"
 
 ci-python-tests-general:
 	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "not health and not health_serial and not health_process"
@@ -93,7 +95,7 @@ ci-python-tests-health:
 	@$(MAKE) ci-python-tests-health-serial
 
 ci-python-tests-health-parallel:
-	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "health and not health_serial and not health_process"
+	@PYTEST_FILE_HISTORY="$(FILE_HISTORY)/health-parallel.json" $(FILE_TESTS) -m "health and not health_serial and not health_process"
 
 ci-python-tests-health-serial:
 	@$(PYTEST) -n 0 -m "health_serial and not health_process"
@@ -147,11 +149,15 @@ runtime-up:
 	previous="$${image%:*}:previous"; \
 	current="$$(docker image inspect --format '{{.Id}}' "$$image" 2>/dev/null || true)"; \
 	docker compose pull mcp; \
-	pulled="$$(docker image inspect --format '{{.Id}}' "$$image")"; \
+	digest="$$(docker image inspect --format '{{.Descriptor.Digest}}' "$$image")"; \
+	pin="$$repository@$$digest"; \
+	pulled="$$(docker image inspect --format '{{.Id}}' "$$pin")"; \
 	if [ -n "$$current" ] && [ "$$current" != "$$pulled" ]; then docker image tag "$$current" "$$previous"; fi; \
-	docker compose run --rm --no-deps --user root --entrypoint chown migrate -R 10001:10001 /var/cache/enclosure /var/backups/enclosure; \
-	docker compose run --rm --no-deps migrate; \
-	docker compose up --detach mcp; \
+	ENCLOSURE_IMAGE="$$pin" docker compose run --pull never --rm --no-deps --user root --entrypoint chown migrate -R 10001:10001 /var/cache/enclosure /var/backups/enclosure; \
+	ENCLOSURE_IMAGE="$$pin" docker compose run --pull never --rm --no-deps migrate; \
+	ENCLOSURE_IMAGE="$$pin" docker compose up --pull never --detach --wait --wait-timeout 120 mcp; \
+	running="$$(docker compose ps -q mcp)"; \
+	test "$$(docker inspect --format '{{.Image}}' "$$running")" = "$$pulled"; \
 	stale="$$(docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}' | awk -v current="$$local_current" -v previous="$$local_previous" -v repository="$$local_repository" '$$1 != current && $$1 != previous && (index($$1, repository ":") == 1 || $$1 == "enclosure:mcp") { print $$2 }' | sort -u)"; \
 	if [ -n "$$stale" ]; then docker image rm $$stale; fi; \
 	docker image prune --force

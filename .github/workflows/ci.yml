@@ -14,12 +14,43 @@ env:
   NPM_CONFIG_CACHE: ${{ github.workspace }}/enclosure/.dev/npm-cache
 
 jobs:
+  timings:
+    name: Select health timing snapshot
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      history: ${{ steps.snapshot.outputs.history }}
+    steps:
+      - name: Read the most recent completed timing snapshot
+        id: snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run=$(gh api "repos/$GH_REPO/actions/artifacts?name=health-file-times&per_page=100" \
+            --jq "[.artifacts[] | select(.expired == false and .workflow_run.id < $GITHUB_RUN_ID
+              and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+              | max_by(.workflow_run.id).workflow_run.id // empty")
+          history='{}'
+          if [[ -n "$run" ]]; then
+            gh run download "$run" --name health-file-times --dir "$RUNNER_TEMP/history"
+            history=$(jq -ce . "$RUNNER_TEMP/history/health-parallel.json")
+          fi
+          echo "history=$history" >> "$GITHUB_OUTPUT"
+
   python:
-    name: Python ${{ matrix.lane }}
+    name: Python ${{ matrix.lane }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }}
+    needs: timings
     strategy:
       fail-fast: false
       matrix:
-        lane: [general, health-parallel, health-serial, health-process]
+        lane: [general, health-serial, health-process]
+        include:
+          - lane: health-parallel
+            shard: 1
+          - lane: health-parallel
+            shard: 2
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
@@ -91,8 +122,29 @@ jobs:
         if: matrix.lane == 'general'
         run: make ci-python-checks ci-static-prepare
 
+      - name: Prepare health shard
+        if: matrix.shard
+        env:
+          HISTORY: ${{ needs.timings.outputs.history }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p .dev/test-timings
+          printf '%s\n' "$HISTORY" > .dev/test-timings/health-parallel.json
+          echo "PYTEST_FILE_SHARD=$SHARD" >> "$GITHUB_ENV"
+          echo "PYTEST_FILE_SHARDS=2" >> "$GITHUB_ENV"
+          echo "PYTEST_FILE_RESULT=$RUNNER_TEMP/shard-$SHARD.json" >> "$GITHUB_ENV"
+
       - name: Run tests
         run: make ci-python-tests-${{ matrix.lane }}
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.shard
+        with:
+          name: health-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard-${{ matrix.shard }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
 
   browser_static:
     name: Browser and static
@@ -149,3 +201,22 @@ jobs:
         run: |
           test "$PYTHON_RESULT" = success
           test "$BROWSER_STATIC_RESULT" = success
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: health-shard-*
+          merge-multiple: true
+          path: timings
+
+      - name: Combine measured file durations
+        run: |
+          jq -es 'if ([.[] | keys[]] | length == (unique | length))
+            then add | select(length > 0) else error("file assigned twice") end' \
+            timings/shard-1.json timings/shard-2.json > health-parallel.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: health-file-times
+          path: health-parallel.json
+          overwrite: true
+          retention-days: 30
