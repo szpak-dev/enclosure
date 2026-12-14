@@ -12,6 +12,7 @@ class HealthArtifactCollection(StrEnum):
     EVIDENCE = "evidence"
     FAILURES = "failures"
     ADVISORIES = "advisories"
+    OMISSIONS = "omissions"
 
 
 class HealthArtifactLimit(IntEnum):

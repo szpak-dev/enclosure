@@ -24,7 +24,10 @@ class ArchitectureConformanceService:
                 projections[unit.correspondence] = self.projection.project(unit, observation)
             evaluations.append(
                 self.comparator.evaluate(
-                    unit, observation.filesystems_by_scope[unit.file_scope], projections[unit.correspondence]
+                    unit,
+                    observation.filesystems_by_scope[unit.file_scope],
+                    projections[unit.correspondence],
+                    observation,
                 )
             )
         return self.comparator.compare(manifest, observation.inputs, tuple(evaluations))

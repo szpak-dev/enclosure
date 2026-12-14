@@ -15,6 +15,7 @@ class Collection(StrEnum):
     FINDINGS = "findings"
     RECEIPTS = "receipts"
     EVIDENCE = "evidence"
+    OMISSIONS = "omissions"
     FAILURES = "failures"
     ADVISORIES = "advisories"
 

@@ -2,11 +2,18 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from .....shared.contracts.assertions import ArchitectureAssertionKind, ArchitectureAssertionReference
+from .....shared.contracts.assertions import (
+    ArchitectureAssertionKind,
+    ArchitectureAssertionReference,
+    ClassAssertionReference,
+    MethodAssertionReference,
+    PropertyAssertionReference,
+)
 from .....shared.contracts.comparison import (
     ArchitectureFindingDocument,
     AssertionReceipt,
     AssertionStatus,
+    OmittedAssertion,
     StructuralEvaluation,
 )
 from .....shared.contracts.correspondence import UnverifiedReason
@@ -23,6 +30,7 @@ from .....shared.contracts.evidence import (
     TypeFact,
 )
 from .....shared.contracts.manifest import ArchitectureContractManifest, ArchitectureContractManifestUnit
+from .....shared.contracts.selection import DiagramMemberKind
 from .....shared.contracts.structure import ResultRequirementKind, TypeRequirementKind
 from ..bindings.model import ArchitectureBindingResolution
 from .types import ArchitectureTypeComparator
@@ -112,36 +120,51 @@ class ArchitectureSignatureComparator:
                 findings.extend(evaluation.findings)
         return StructuralEvaluation(receipts=tuple(receipts), findings=tuple(findings))
 
-    def omitted(self, manifest: ArchitectureContractManifest) -> tuple[StructuralCoordinate, ...]:
-        omitted: list[StructuralCoordinate] = []
+    def omitted(self, manifest: ArchitectureContractManifest) -> tuple[OmittedAssertion, ...]:
+        omitted: list[OmittedAssertion] = []
         for unit in manifest.units:
             coordinates = unit.coordinates()
-            for document in unit.assertions:
-                assertion = document.root
-                coordinate = coordinates[assertion.reference()]
-                if (
-                    assertion.kind == ArchitectureAssertionKind.PROPERTY
-                    and assertion.type.root.kind == TypeRequirementKind.NOT_ASSERTED
-                ):
-                    omitted.append(coordinate.at(FactFacet.PROPERTY_TYPE, coordinate.member))
-                elif assertion.kind == ArchitectureAssertionKind.METHOD:
-                    for parameter in assertion.operation.parameters:
-                        if parameter.type.root.kind == TypeRequirementKind.NOT_ASSERTED:
-                            omitted.append(
-                                coordinate.at(
-                                    FactFacet.PARAMETER_TYPE,
-                                    MemberCoordinate(
-                                        ParameterCoordinate(
-                                            operation=assertion.operation.name, position=parameter.position
-                                        )
-                                    ),
-                                )
-                            )
-                    if assertion.operation.result.root.kind == ResultRequirementKind.NOT_ASSERTED:
-                        omitted.extend(
-                            (
-                                coordinate.at(FactFacet.RESULT, coordinate.member),
-                                coordinate.at(FactFacet.RESULT_TYPE, coordinate.member),
-                            )
-                        )
-        return tuple(sorted(omitted, key=lambda coordinate: coordinate.model_dump_json()))
+            operations = {
+                item.reference(): item.operation
+                for document in unit.assertions
+                if (item := document.root).kind == ArchitectureAssertionKind.METHOD
+            }
+            for omission in unit.omitted_facets:
+                facet = omission.coordinate
+                member = facet.member.root
+                owner = ClassAssertionReference(
+                    unit_key=unit.key, diagram_id=facet.diagram_id, element_id=facet.class_element_id
+                )
+                if member.kind == DiagramMemberKind.PROPERTY:
+                    reference = ArchitectureAssertionReference(
+                        PropertyAssertionReference(owner=owner, name=member.name)
+                    )
+                    coordinate = coordinates[reference]
+                    locations = (coordinate.at(FactFacet.PROPERTY_TYPE, coordinate.member),)
+                elif member.kind == DiagramMemberKind.PARAMETER:
+                    reference = ArchitectureAssertionReference(
+                        MethodAssertionReference(owner=owner, position=member.operation_position)
+                    )
+                    coordinate = coordinates[reference]
+                    locations = (
+                        coordinate.at(
+                            FactFacet.PARAMETER_TYPE,
+                            MemberCoordinate(
+                                ParameterCoordinate(operation=operations[reference].name, position=member.position)
+                            ),
+                        ),
+                    )
+                else:
+                    reference = ArchitectureAssertionReference(
+                        MethodAssertionReference(owner=owner, position=member.position)
+                    )
+                    coordinate = coordinates[reference]
+                    locations = (
+                        coordinate.at(FactFacet.RESULT, coordinate.member),
+                        coordinate.at(FactFacet.RESULT_TYPE, coordinate.member),
+                    )
+                omitted.extend(
+                    OmittedAssertion(assertion_reference=reference, coordinate=location, omission=omission)
+                    for location in locations
+                )
+        return tuple(sorted(omitted, key=OmittedAssertion.model_dump_json))

@@ -398,14 +398,14 @@ class ReadHealthFindings(StrictSchema):
     )
 
 
-class ReadArchitectureHealthFindings(StrictSchema):
+class ReadArchitectureHealthPage(StrictSchema):
     expected_revision: str = Field(description="Exact health report revision on which the page request is based.")
-    offset: int = Field(default=0, ge=0, description="Zero-based structural finding offset at which the page begins.")
+    offset: int = Field(default=0, ge=0, description="Zero-based collection offset at which the page begins.")
     limit: int = Field(
         default=HealthArtifactLimit.PAGE_DEFAULT,
         ge=1,
         le=HealthArtifactLimit.PAGE_MAXIMUM,
-        description="Maximum structural findings returned in this bounded page.",
+        description="Maximum collection entries returned in this bounded page.",
     )
 
 

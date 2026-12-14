@@ -321,6 +321,18 @@ class SourceEvidence(BaseModel):
     def filesystems_by_scope(self) -> dict[FilesystemScope, FilesystemObservation]:
         return {observation.revision.scope: observation for observation in self.filesystems}
 
+    @cached_property
+    def declarations_by_observation(self) -> dict[tuple[str, ObservationIdentity], tuple[str, DeclarationIdentity]]:
+        return {
+            (capture.revision.digest, ObservationIdentity(declaration.declaration_id)): (
+                capture.scope.language,
+                declaration.declaration_id,
+            )
+            for capture in self.captures
+            for file in capture.code_map.code_map.extraction.files.values()
+            for declaration in file.declarations
+        }
+
 
 class EvidencePayloadSchema(StrEnum):
     FILESYSTEM_ENTRY_V1 = "filesystem-entry-v1"

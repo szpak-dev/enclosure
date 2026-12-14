@@ -7,6 +7,7 @@ from .assertions import ArchitectureAssertionReference
 from .correspondence import UnverifiedReason
 from .evidence import CorrespondenceProvenance, EvidenceReference, FactValue, InventoryEvidence, StructuralCoordinate
 from .identity import ConformanceInputRevision, DigestAlgorithm, StructuralDocumentVersion
+from .selection import OmittedDiagramFacet
 
 
 class ArchitectureStructuralDifference(BaseModel):
@@ -128,9 +129,16 @@ class ExcludedCharacteristic(StrEnum):
     RUNTIME_BEHAVIOR = "runtime_behavior"
 
 
+class OmittedAssertion(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    assertion_reference: ArchitectureAssertionReference = Field(description="Independent view owning the omission.")
+    coordinate: StructuralCoordinate = Field(description="Exact source facet excluded from the comparison.")
+    omission: OmittedDiagramFacet = Field(description="Original revision-pinned diagram facet and accepted reason.")
+
+
 class AssertionScopeSummary(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    omitted_assertions: tuple[StructuralCoordinate, ...] = Field(
+    omitted_assertions: tuple[OmittedAssertion, ...] = Field(
         description="Explicitly omitted type and result facets; none is reported as verified."
     )
     excluded_characteristics: frozenset[ExcludedCharacteristic] = Field(

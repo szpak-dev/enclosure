@@ -4,6 +4,9 @@ Status: **{{ data.outcome }}**
 
 Structural conformance: **{{ data.comparison.conclusion }}** — {{ data.comparison.failed_count }} failures, {{ data.comparison.unverified_count }} unverified findings.
 
+Omitted assertion coordinates: **{{ data.comparison.scope.omitted_assertions | length }}**.
+Outside the asserted scope: {{ data.comparison.scope.excluded_characteristics | join(", ") }}.
+
 Comparison: `{{ data.comparison.digest }}` ({{ data.comparison.digest_algorithm }})
 
 {% if data.outcome == "healthy" %}All {{ data.reports | length }} gating reports passed.{% elif data.outcome == "advisory" %}Gating checks passed with {{ data.advisory_count }} advisory findings.{% else %}{{ data.failure_count }} gating failures require attention.{% endif %}
@@ -13,5 +16,5 @@ Comparison: `{{ data.comparison.digest }}` ({{ data.comparison.digest_algorithm 
 - {{ report.title }}: {{ report.failure_count }} failures, {{ report.advisory_count }} advisories
 {% endfor %}
 
-Use the typed follow-ups to read structural findings, other gating failures, or advisories.
+Use the typed follow-ups to read structural findings, omitted assertions and their reasons, other gating failures, or advisories.
 {% include "projects/partials/navigation.md.jinja" %}

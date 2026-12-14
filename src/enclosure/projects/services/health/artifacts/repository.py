@@ -27,6 +27,9 @@ class HealthArtifactRepository:
             HealthArtifactCollection.EVIDENCE: tuple(item.model_dump_json() for item in artifact.evidence),
             HealthArtifactCollection.FAILURES: tuple(item.model_dump_json() for item in report.failures),
             HealthArtifactCollection.ADVISORIES: tuple(item.model_dump_json() for item in report.advisories),
+            HealthArtifactCollection.OMISSIONS: tuple(
+                item.model_dump_json() for item in report.comparison.scope.omitted_assertions
+            ),
         }
         inputs = HealthArtifactInputs(
             evaluation=artifact.evaluation, source_revision=artifact.source_revision
@@ -35,7 +38,11 @@ class HealthArtifactRepository:
             exclude={
                 HealthArtifactCollection.FAILURES: True,
                 HealthArtifactCollection.ADVISORIES: True,
-                "comparison": {HealthArtifactCollection.FINDINGS, HealthArtifactCollection.RECEIPTS},
+                "comparison": {
+                    HealthArtifactCollection.FINDINGS: True,
+                    HealthArtifactCollection.RECEIPTS: True,
+                    "scope": {"omitted_assertions"},
+                },
             }
         )
         content = json.dumps((inputs, header, collections), sort_keys=True, ensure_ascii=False, separators=(",", ":"))

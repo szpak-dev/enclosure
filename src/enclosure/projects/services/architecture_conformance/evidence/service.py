@@ -31,18 +31,20 @@ from .....shared.contracts.evidence import (
     SourceEvidenceRecord,
     StructuralCoordinate,
 )
-from .....shared.contracts.identity import ConformanceEngineRevision, ConformanceInputRevision, SourceCaptureRevision
+from .....shared.contracts.identity import ConformanceInputRevision, SourceCaptureRevision
 from .....shared.contracts.manifest import ArchitectureContractManifest, ArchitectureContractManifestUnit
 from .....shared.contracts.path import RelativeSourcePath
 from ....errors import ProjectsError
 from ...reports.adapters.architecture import ArchitectureAdapter
 from ...reports.model import ArchitectureSource
+from ..correspondence.catalogue.runtime import ConformanceRuntimeIdentityService
 
 
 @injectable
 @dataclass(frozen=True)
 class ArchitectureEvidenceService:
     architecture: ArchitectureAdapter
+    runtime: ConformanceRuntimeIdentityService
 
     def digest(self, payload: JsonValue) -> str:
         return sha256(
@@ -50,6 +52,7 @@ class ArchitectureEvidenceService:
         ).hexdigest()
 
     def observe(self, source: ArchitectureSource, manifest: ArchitectureContractManifest) -> SourceEvidence:
+        runtime = self.runtime.capture()
         scopes = {scope for unit in manifest.units for scope in unit.correspondence.scopes}
         captures: list[ScopedCodeMapObservation] = []
         for scope in sorted(scopes, key=lambda item: item.model_dump_json()):
@@ -100,7 +103,7 @@ class ArchitectureEvidenceService:
             configuration_digest=configuration_digest,
             filesystem_digest=filesystem_digest,
             captures=revisions,
-            engine_revision=ConformanceEngineRevision.UNIVERSAL_V3,
+            runtime=runtime,
             digest=self.digest(
                 {
                     "manifest_digest": manifest.digest,
@@ -108,13 +111,15 @@ class ArchitectureEvidenceService:
                     "configuration_digest": configuration_digest,
                     "filesystem_digest": filesystem_digest,
                     "captures": [revision.model_dump_json() for revision in revisions],
-                    "engine_revision": ConformanceEngineRevision.UNIVERSAL_V3,
+                    "runtime": runtime.model_dump_json(),
                 }
             ),
         )
         return SourceEvidence(inputs=inputs, filesystems=filesystems, captures=tuple(captures))
 
     def verify(self, source: ArchitectureSource, evidence: SourceEvidence) -> None:
+        if self.runtime.capture() != evidence.inputs.runtime:
+            raise ProjectsError("Conformance runtime changed during evaluation.")
         for filesystem in evidence.filesystems:
             observed = self.architecture.observe_files(source, filesystem.revision.scope)
             if (

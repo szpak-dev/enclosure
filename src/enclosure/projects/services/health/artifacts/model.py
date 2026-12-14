@@ -3,6 +3,7 @@ from pydantic import BaseModel, ConfigDict
 from .....shared.contracts.evidence import SourceEvidenceRecord
 from .....shared.contracts.health import ProjectHealthReport
 from .....shared.contracts.health_storage import HealthSourceRevision
+from .....shared.contracts.identity import ConformanceRuntimeRevision
 from ...contracts.model import ConfiguredOperatingContractBinding
 from ...registry.model import ArchitectureConfiguration, Project
 from ...reports.model import ArchitectureSource
@@ -19,6 +20,7 @@ class HealthEvaluationInputs(BaseModel):
     guidance: GuidanceGraph
     runtime_version: str
     producer_version: str
+    conformance_runtime: ConformanceRuntimeRevision
 
     def source(self) -> ArchitectureSource:
         return ArchitectureSource(

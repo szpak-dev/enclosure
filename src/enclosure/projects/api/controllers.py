@@ -19,7 +19,7 @@ from ...shared.contracts.evidence import ArchitectureEvidencePage
 from ...shared.contracts.health import HealthFindingPage, ProjectHealthReport
 from ...shared.contracts.manifest import ArchitectureContractManifest
 from ...shared.contracts.operating import OperatingContractBindingState
-from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
+from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureOmissionPage, ArchitectureReceiptPage
 from ...shared.http.permissions import ReadSecurityPermission, SecurityPermission
 from ..services.facade import ProjectsService
 from . import schemas
@@ -741,6 +741,16 @@ class ProjectsController(ControllerBase):
                     "workspace_id": SirenSourceInput(location="path", name="workspace_id"),
                 },
             ),
+            "architecture_omissions": SirenFollowUp(
+                operation_id="read_architecture_health_omissions",
+                parameters={"query.expected_revision": "revision"},
+                rel="item",
+                scope=SirenScope.ENTITY,
+                source_inputs={
+                    "project_id": SirenSourceInput(location="path", name="project_id"),
+                    "workspace_id": SirenSourceInput(location="path", name="workspace_id"),
+                },
+            ),
         },
         status=200,
         summary="Check project health",
@@ -777,7 +787,7 @@ class ProjectsController(ControllerBase):
         request: HttpRequest,
         project_id: Annotated[str, Path(description="Project identifier.")],
         workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
-        query: Query[schemas.ReadArchitectureHealthFindings],
+        query: Query[schemas.ReadArchitectureHealthPage],
     ) -> ArchitectureFindingPage:
         page = DjangoRequest.resolve(request, ProjectsService).read_architecture_health_findings(
             project_id,
@@ -933,9 +943,39 @@ class ProjectsController(ControllerBase):
         request: HttpRequest,
         project_id: Annotated[str, Path(description="Project identifier.")],
         workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
-        query: Query[schemas.ReadArchitectureHealthFindings],
+        query: Query[schemas.ReadArchitectureHealthPage],
     ) -> ArchitectureReceiptPage:
         page = DjangoRequest.resolve(request, ProjectsService).read_architecture_health_receipts(
+            project_id,
+            workspace_id,
+            query.expected_revision,
+            query.offset,
+            query.limit,
+        )
+        return page
+
+    @SirenContinuation(
+        http_get,
+        "/{project_id}/workspaces/{workspace_id}/architecture-health-omissions",
+        response=ArchitectureOmissionPage,
+        operation_id="read_architecture_health_omissions",
+        continuation={"offset": "next_offset", "limit": "limit"},
+        source_inputs={
+            "project_id": SirenSourceInput(location="path", name="project_id"),
+            "workspace_id": SirenSourceInput(location="path", name="workspace_id"),
+            "expected_revision": SirenSourceInput(location="query", name="expected_revision"),
+        },
+        summary="Read architecture health omissions",
+        description="Read typed structural omissions for one exact project health revision.",
+    )
+    def read_architecture_health_omissions(
+        self,
+        request: HttpRequest,
+        project_id: Annotated[str, Path(description="Project identifier.")],
+        workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
+        query: Query[schemas.ReadArchitectureHealthPage],
+    ) -> ArchitectureOmissionPage:
+        page = DjangoRequest.resolve(request, ProjectsService).read_architecture_health_omissions(
             project_id,
             workspace_id,
             query.expected_revision,
@@ -963,7 +1003,7 @@ class ProjectsController(ControllerBase):
         request: HttpRequest,
         project_id: Annotated[str, Path(description="Project identifier.")],
         workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
-        query: Query[schemas.ReadArchitectureHealthFindings],
+        query: Query[schemas.ReadArchitectureHealthPage],
     ) -> ArchitectureEvidencePage:
         page = DjangoRequest.resolve(request, ProjectsService).read_architecture_health_evidence(
             project_id,

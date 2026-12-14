@@ -7,7 +7,7 @@ from ....shared.contracts.evidence import ArchitectureEvidencePage
 from ....shared.contracts.health import HealthFindingKind, HealthFindingPage, ProjectHealthReport
 from ....shared.contracts.health_storage import HealthArtifactCollection, HealthArtifactLimit
 from ....shared.contracts.manifest import ArchitectureContractManifest
-from ....shared.contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
+from ....shared.contracts.reporting import ArchitectureFindingPage, ArchitectureOmissionPage, ArchitectureReceiptPage
 from ..architecture_contracts.service import ArchitectureContractsService
 from ..architecture_manifests.service import ArchitectureManifestService
 from ..health.artifacts.freshness import HealthFreshnessService
@@ -74,6 +74,15 @@ class ArchitectureConformanceApplicationService:
         return self.architecture_health_reports.read_evidence(
             self.artifacts.read(
                 project_id, workspace_id, expected_revision, HealthArtifactCollection.EVIDENCE, offset, limit
+            )
+        )
+
+    def read_architecture_health_omissions(
+        self, project_id: str, workspace_id: str, expected_revision: str, offset: int, limit: int
+    ) -> ArchitectureOmissionPage:
+        return self.architecture_health_reports.read_omissions(
+            self.artifacts.read(
+                project_id, workspace_id, expected_revision, HealthArtifactCollection.OMISSIONS, offset, limit
             )
         )
 
