@@ -6,6 +6,7 @@ from wireup import injectable
 
 from .....shared.contracts.health import ProjectHealthReport
 from .....shared.contracts.health_storage import HealthArtifactCollection
+from ....errors import HealthArtifactStale
 from .freshness import HealthFreshnessService
 from .model import HealthArtifact, StoredHealthPage
 from .repository import HealthArtifactRepository
@@ -18,6 +19,8 @@ class HealthArtifactService:
     freshness: HealthFreshnessService
 
     def publish(self, artifact: HealthArtifact) -> ProjectHealthReport:
+        if artifact.report.comparison.inputs.runtime != artifact.evaluation.conformance_runtime:
+            raise HealthArtifactStale("Conformance worker runtime differs from the captured health inputs.")
         self.freshness.assert_current(artifact)
         revision = sha256(
             json.dumps(

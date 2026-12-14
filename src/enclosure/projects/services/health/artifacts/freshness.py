@@ -7,6 +7,7 @@ from wireup import injectable
 from .....shared.contracts.health_storage import HealthProducerPackage
 from .....shared.contracts.operating import OperatingContractBindingState
 from ....errors import HealthArtifactStale, ProjectsError
+from ...architecture_conformance.correspondence.catalogue.runtime import ConformanceRuntimeIdentityService
 from ...contracts.service import OperatingContractsService
 from ...registry.service import RegistryService
 from ...reports.adapters.architecture import ArchitectureAdapter
@@ -23,6 +24,7 @@ class HealthFreshnessService:
     contracts: OperatingContractsService
     graphs: GuidanceGraphService
     architecture: ArchitectureAdapter
+    runtime: ConformanceRuntimeIdentityService
 
     def capture(self, project_id: str, workspace_id: str) -> HealthEvaluationInputs:
         project = self.registry.get(project_id)
@@ -39,6 +41,7 @@ class HealthFreshnessService:
             guidance=self.graphs.build(project_id, binding),
             runtime_version=settings.RELEASE_VERSION,
             producer_version=version(HealthProducerPackage.MODWIRE),
+            conformance_runtime=self.runtime.capture(),
         )
 
     def assert_current(self, artifact: HealthArtifactInputs) -> None:

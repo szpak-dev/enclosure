@@ -79,7 +79,8 @@ def test_second_method_omission_is_local(
     project.accept(project.publish([{**project.unit, "omitted_facets": [omission]}]))
     comparison = project.report()["comparison"]
     assert comparison["conclusion"] == Conclusion.CONFORMS
-    assert {item["facet"] for item in comparison["scope"]["omitted_assertions"]} == set(omitted)
+    assert {item["coordinate"]["facet"] for item in comparison["scope"]["omitted_assertions"]} == set(omitted)
+    assert all(item["omission"] == omission for item in comparison["scope"]["omitted_assertions"])
     first = [
         item
         for item in comparison["receipts"]

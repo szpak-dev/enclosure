@@ -31,7 +31,7 @@ from ..provider import LanguageProfileProvider
 class FixtureIdentity(StrEnum):
     PROFILE = "example-independent"
     LANGUAGE = "python"
-    VERSION = "1"
+    VERSION = "$example_version"
     SOURCE_NAME = "str"
 
 

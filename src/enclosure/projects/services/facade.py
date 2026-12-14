@@ -9,7 +9,7 @@ from ...shared.contracts.architecture import ArchitectureContractPublication
 from ...shared.contracts.evidence import ArchitectureEvidencePage
 from ...shared.contracts.health import HealthFindingKind, HealthFindingPage, ProjectHealthReport
 from ...shared.contracts.manifest import ArchitectureContractManifest
-from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureReceiptPage
+from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureOmissionPage, ArchitectureReceiptPage
 from ..api import schemas
 from ..errors import ProjectsError
 from .adapters.scaffoldings import ScaffoldingsAdapter
@@ -487,5 +487,12 @@ class ProjectsService:
         self, project_id: str, workspace_id: str, expected_revision: str, offset: int, limit: int
     ) -> ArchitectureEvidencePage:
         return self.architecture_conformance.read_architecture_health_evidence(
+            project_id, workspace_id, expected_revision, offset, limit
+        )
+
+    def read_architecture_health_omissions(
+        self, project_id: str, workspace_id: str, expected_revision: str, offset: int, limit: int
+    ) -> ArchitectureOmissionPage:
+        return self.architecture_conformance.read_architecture_health_omissions(
             project_id, workspace_id, expected_revision, offset, limit
         )

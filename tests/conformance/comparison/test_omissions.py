@@ -59,7 +59,8 @@ def test_omission_removes_only_selected_type_and_does_not_claim_verification(
     project.source(Source.PROPERTY_INTEGER)
     comparison = project.report()["comparison"]
     assert comparison["conclusion"] == Conclusion.CONFORMS
-    assert [item["facet"] for item in comparison["scope"]["omitted_assertions"]] == [Facet.PROPERTY_TYPE]
+    assert [item["coordinate"]["facet"] for item in comparison["scope"]["omitted_assertions"]] == [Facet.PROPERTY_TYPE]
+    assert comparison["scope"]["omitted_assertions"][0]["omission"] == omission
     assert all(item["coordinate"]["facet"] != Facet.PROPERTY_TYPE for item in comparison["receipts"])
     project.source(Source.PARAMETER_INTEGER)
     assert project.report()["comparison"]["failed_count"] == 1
@@ -134,7 +135,8 @@ def test_member_omission_is_local_to_one_view(
     comparison = project.report()["comparison"]
     assert comparison["failed_count"] == 1
     assert comparison["findings"][0]["assertion_reference"]["owner"]["diagram_id"] == second["id"]
-    assert {item["facet"] for item in comparison["scope"]["omitted_assertions"]} == set(omitted)
+    assert {item["coordinate"]["facet"] for item in comparison["scope"]["omitted_assertions"]} == set(omitted)
+    assert all(item["omission"] == omission for item in comparison["scope"]["omitted_assertions"])
     first_receipts = [
         item
         for item in comparison["receipts"]

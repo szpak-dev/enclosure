@@ -12,6 +12,8 @@
     "conformance_conclusion": {{ data.comparison.conclusion | tojson }},
     "conformance_failed_count": {{ data.comparison.failed_count | tojson }},
     "conformance_unverified_count": {{ data.comparison.unverified_count | tojson }},
+    "omitted_assertion_count": {{ data.comparison.scope.omitted_assertions | length | tojson }},
+    "excluded_characteristics": {{ data.comparison.scope.excluded_characteristics | tojson }},
     "reports": {{ data.reports | tojson }},
     "failure_count": {{ data.failure_count | tojson }},
     "advisory_count": {{ data.advisory_count | tojson }},

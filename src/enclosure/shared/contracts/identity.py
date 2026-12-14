@@ -6,7 +6,15 @@ from .correspondence import ProfileRevision
 
 
 class ConformanceEngineRevision(StrEnum):
-    UNIVERSAL_V3 = "universal-structural-v3"
+    UNIVERSAL_V4 = "universal-structural-v4"
+
+
+class ConformanceRuntimeRevision(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    engine_revision: ConformanceEngineRevision = Field(description="Exact structural evaluator semantics.")
+    profiles: tuple[ProfileRevision, ...] = Field(
+        description="Deterministically ordered exact correspondence profiles available in this runtime."
+    )
 
 
 class SourceCaptureRevision(BaseModel):
@@ -27,12 +35,12 @@ class ConformanceInputRevision(BaseModel):
     configuration_digest: str = Field(description="Configuration digest carried by ConformanceInputRevision.")
     filesystem_digest: str = Field(description="Filesystem digest carried by ConformanceInputRevision.")
     captures: tuple[SourceCaptureRevision, ...] = Field(description="Captures carried by ConformanceInputRevision.")
-    engine_revision: str = Field(description="Engine revision carried by ConformanceInputRevision.")
+    runtime: ConformanceRuntimeRevision = Field(description="Evaluator and available catalogue used by this run.")
     digest: str = Field(description="Digest carried by ConformanceInputRevision.")
 
 
 class StructuralDocumentVersion(IntEnum):
-    UNIVERSAL_V1 = 7
+    UNIVERSAL_V1 = 8
 
 
 class DigestAlgorithm(StrEnum):

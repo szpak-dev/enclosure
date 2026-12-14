@@ -11,7 +11,7 @@ from .....shared.contracts.comparison import (
     ExcludedCharacteristic,
     StructuralEvaluation,
 )
-from .....shared.contracts.evidence import FilesystemObservation, ProjectionResult
+from .....shared.contracts.evidence import FilesystemObservation, ProjectionResult, SourceEvidence
 from .....shared.contracts.identity import ConformanceInputRevision, DigestAlgorithm, StructuralDocumentVersion
 from .....shared.contracts.manifest import ArchitectureContractManifest, ArchitectureContractManifestUnit
 from ..bindings.resolver import ArchitectureBindingResolver
@@ -31,13 +31,17 @@ class ArchitectureContractComparator:
     identity: ArchitectureComparisonIdentity
 
     def evaluate(
-        self, unit: ArchitectureContractManifestUnit, filesystem: FilesystemObservation, projection: ProjectionResult
+        self,
+        unit: ArchitectureContractManifestUnit,
+        filesystem: FilesystemObservation,
+        projection: ProjectionResult,
+        evidence: SourceEvidence,
     ) -> StructuralEvaluation:
         bindings = self.bindings.resolve(unit, filesystem, projection)
         evaluations = (
             self.signatures.compare(unit, bindings, projection),
             self.observation_coverage.evaluate(unit, bindings, projection),
-            self.contract_coverage.compare(unit, filesystem, projection),
+            self.contract_coverage.compare(unit, filesystem, projection, bindings, evidence),
         )
         return StructuralEvaluation(
             receipts=tuple(receipt for result in evaluations for receipt in result.receipts),

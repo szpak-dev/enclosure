@@ -43,7 +43,6 @@ class PhpProfileProvider(LanguageProfileProvider):
         for name, primitive in (
             (SourceName.STRING, PrimitiveKind.STRING),
             (SourceName.INT, PrimitiveKind.INTEGER),
-            (SourceName.INTEGER, PrimitiveKind.INTEGER),
             (SourceName.FLOAT, PrimitiveKind.REAL),
             (SourceName.BOOL, PrimitiveKind.BOOLEAN),
         ):

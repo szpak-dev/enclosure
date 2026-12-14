@@ -90,6 +90,7 @@ that operation.
 | `PUT` | `/api/projects/{project_id}/workspaces/{workspace_id}/agent-instructions` | `install_workspace_agent_instructions` | Install workspace agent instructions |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-evidence` | `read_architecture_health_evidence` | Read architecture health evidence |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-findings` | `read_architecture_health_findings` | Read architecture health findings |
+| `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-omissions` | `read_architecture_health_omissions` | Read architecture health omissions |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-receipts` | `read_architecture_health_receipts` | Read architecture health receipts |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/health-findings` | `read_project_health_findings` | Read project health findings |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/health-violations` | `check_project_health` | Check project health |
@@ -203,6 +204,7 @@ The OpenAPI components define these named transport schemas:
 - `ArchitectureFindingPage`
 - `ArchitectureMismatchFinding`
 - `ArchitectureMissingFinding`
+- `ArchitectureOmissionPage`
 - `ArchitectureReceiptPage`
 - `ArchitectureStructuralDifference`
 - `ArchitectureUnexpectedFinding`
@@ -224,7 +226,9 @@ The OpenAPI components define these named transport schemas:
 - `ClassAssertion`
 - `ClassAssertionReference`
 - `ConfiguredOperatingContractBinding`
+- `ConformanceEngineRevision`
 - `ConformanceInputRevision`
+- `ConformanceRuntimeRevision`
 - `ContextBudget`
 - `ContextCoverage`
 - `ContextOmission`
@@ -325,6 +329,7 @@ The OpenAPI components define these named transport schemas:
 - `NominalRuleReference`
 - `ObservationIdentity`
 - `ObservationScope`
+- `OmittedAssertion`
 - `OmittedDiagramFacet`
 - `OperatingContract`
 - `OperatingContractReference`
@@ -347,7 +352,7 @@ The OpenAPI components define these named transport schemas:
 - `PublishOperatingContractRevision`
 - `PublishUniversalModel`
 - `ReadArchitectureConfigurationContent`
-- `ReadArchitectureHealthFindings`
+- `ReadArchitectureHealthPage`
 - `ReadAuthoringContent`
 - `ReadAuthoringContextContent`
 - `ReadDiagramContent`

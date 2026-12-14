@@ -146,6 +146,7 @@ class Source(StrEnum):
     ORDINARY_METHOD = "ordinary_method"
     ENUM_STRING = "enum_string"
     ENUM_INTEGER = "enum_integer"
+    NOMINAL_INTEGER = "nominal_integer"
 
 
 class Document(StrEnum):
