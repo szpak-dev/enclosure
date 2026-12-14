@@ -5,7 +5,9 @@ RUN := PATH="$(CURDIR)/node_modules/.bin:$(PATH)" PUPPETEER_CACHE_DIR="$(RENDERE
 NPM := NPM_CONFIG_CACHE="$(CURDIR)/.dev/npm-cache" npm
 NPX := NPM_CONFIG_CACHE="$(CURDIR)/.dev/npm-cache" PUPPETEER_CACHE_DIR="$(RENDERER_CACHE)" npx
 PYTEST_WORKERS ?= 6
-PYTEST := $(RUN) --locked pytest --durations=10
+PYTEST := $(RUN) --locked python -m pytest --durations=10
+FILE_TESTS := $(PYTEST) -p scripts.pytest_file_schedule -n $(PYTEST_WORKERS) --dist loadfile --no-loadscope-reorder
+FILE_HISTORY ?= .dev/test-timings
 
 dev:
 	$(RUN) manage.py runserver
@@ -83,7 +85,7 @@ ci-python-tests:
 	@$(MAKE) ci-python-tests-health-serial
 
 ci-python-tests-parallel:
-	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "not health_serial and not health_process"
+	@PYTEST_FILE_HISTORY="$(FILE_HISTORY)/parallel.json" $(FILE_TESTS) -m "not health_serial and not health_process"
 
 ci-python-tests-general:
 	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "not health and not health_serial and not health_process"
@@ -93,7 +95,7 @@ ci-python-tests-health:
 	@$(MAKE) ci-python-tests-health-serial
 
 ci-python-tests-health-parallel:
-	@$(PYTEST) -n $(PYTEST_WORKERS) --dist worksteal -m "health and not health_serial and not health_process"
+	@PYTEST_FILE_HISTORY="$(FILE_HISTORY)/health-parallel.json" $(FILE_TESTS) -m "health and not health_serial and not health_process"
 
 ci-python-tests-health-serial:
 	@$(PYTEST) -n 0 -m "health_serial and not health_process"
