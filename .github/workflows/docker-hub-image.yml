@@ -32,7 +32,7 @@ on:
         value: ${{ jobs.publish.outputs.digest }}
       version:
         description: Canonical image version derived from the release tag.
-        value: ${{ jobs.publish.outputs.version }}
+        value: ${{ jobs.build.outputs.version }}
 
 permissions:
   contents: read
@@ -41,22 +41,37 @@ permissions:
   id-token: write
 
 jobs:
-  publish:
-    name: Publish ${{ inputs.image }}
-    runs-on: ubuntu-latest
+  build:
+    name: Build linux/${{ matrix.arch }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     outputs:
-      digest: ${{ steps.build.outputs.digest }}
       version: ${{ steps.metadata.outputs.version }}
+      tags: ${{ steps.metadata.outputs.tags }}
     steps:
-      - name: Check out release source
-        uses: actions/checkout@v6
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
+      - uses: actions/checkout@v6
+      - name: Derive release tags and labels
+        id: metadata
+        uses: docker/metadata-action@v6
+        with:
+          images: docker.io/${{ inputs.image }}
+          labels: org.opencontainers.image.created={{commit_date 'YYYY-MM-DDTHH:mm:ss.SSS[Z]'}}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ inputs.release-tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.release-tag }}
+            type=raw,value=latest,enable=${{ inputs.stable-release }}
+            type=sha,prefix=sha-
+      - uses: docker/setup-buildx-action@v4
+        with:
+          # GitHub discards each hosted VM after the job.
+          cleanup: false
       - name: Log in to Docker Hub
         uses: docker/login-action@v4
         with:
@@ -64,37 +79,72 @@ jobs:
           username: ${{ inputs.dockerhub-username }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Derive release tags and labels
-        id: metadata
-        uses: docker/metadata-action@v6
-        with:
-          images: docker.io/${{ inputs.image }}
-          flavor: latest=false
-          tags: |
-            type=semver,pattern={{version}},value=${{ inputs.release-tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.release-tag }}
-            type=raw,value=latest,enable=${{ inputs.stable-release }}
-            type=sha,prefix=sha-
-
-      - name: Build and push multi-platform image
+      - name: Build and push by digest
         id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ${{ inputs.dockerfile }}
-          platforms: linux/amd64,linux/arm64
-          push: true
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=true
           build-args: ENCLOSURE_RUNTIME_VERSION=${{ steps.metadata.outputs.version }}
-          tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
-          cache-from: type=gha,scope=${{ inputs.image }}
-          cache-to: type=gha,mode=max,scope=${{ inputs.image }},timeout=2m,ignore-error=true
+          cache-from: type=registry,ref=${{ inputs.image }}:buildcache-${{ matrix.arch }}
+          cache-to: type=registry,ref=${{ inputs.image }}:buildcache-${{ matrix.arch }},mode=max
           provenance: mode=max
           sbom: true
+
+      - name: Record platform digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/$ARCH.digest"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}.digest
+          retention-days: 1
+          overwrite: true
+
+  publish:
+    name: Publish ${{ inputs.image }}
+    needs: build
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.manifest.outputs.digest }}
+    steps:
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          registry: docker.io
+          username: ${{ inputs.dockerhub-username }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+
+      - name: Publish release manifest
+        id: manifest
+        shell: bash
+        env:
+          IMAGE: ${{ inputs.image }}
+          TAGS: ${{ needs.build.outputs.tags }}
+        run: |
+          mapfile -t tags <<< "$TAGS"
+          args=()
+          for tag in "${tags[@]}"; do args+=(--tag "$tag"); done
+          docker buildx imagetools create --metadata-file manifest.json "${args[@]}" \
+            "$IMAGE@$(cat digests/amd64.digest)" "$IMAGE@$(cat digests/arm64.digest)"
+          digest=$(jq -er '."containerimage.descriptor".digest' manifest.json)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Attest image provenance
         uses: actions/attest@v4
         with:
           subject-name: docker.io/${{ inputs.image }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-digest: ${{ steps.manifest.outputs.digest }}
           push-to-registry: true

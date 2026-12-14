@@ -147,11 +147,15 @@ runtime-up:
 	previous="$${image%:*}:previous"; \
 	current="$$(docker image inspect --format '{{.Id}}' "$$image" 2>/dev/null || true)"; \
 	docker compose pull mcp; \
-	pulled="$$(docker image inspect --format '{{.Id}}' "$$image")"; \
+	digest="$$(docker image inspect --format '{{.Descriptor.Digest}}' "$$image")"; \
+	pin="$$repository@$$digest"; \
+	pulled="$$(docker image inspect --format '{{.Id}}' "$$pin")"; \
 	if [ -n "$$current" ] && [ "$$current" != "$$pulled" ]; then docker image tag "$$current" "$$previous"; fi; \
-	docker compose run --rm --no-deps --user root --entrypoint chown migrate -R 10001:10001 /var/cache/enclosure /var/backups/enclosure; \
-	docker compose run --rm --no-deps migrate; \
-	docker compose up --detach mcp; \
+	ENCLOSURE_IMAGE="$$pin" docker compose run --pull never --rm --no-deps --user root --entrypoint chown migrate -R 10001:10001 /var/cache/enclosure /var/backups/enclosure; \
+	ENCLOSURE_IMAGE="$$pin" docker compose run --pull never --rm --no-deps migrate; \
+	ENCLOSURE_IMAGE="$$pin" docker compose up --pull never --detach --wait --wait-timeout 120 mcp; \
+	running="$$(docker compose ps -q mcp)"; \
+	test "$$(docker inspect --format '{{.Image}}' "$$running")" = "$$pulled"; \
 	stale="$$(docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}' | awk -v current="$$local_current" -v previous="$$local_previous" -v repository="$$local_repository" '$$1 != current && $$1 != previous && (index($$1, repository ":") == 1 || $$1 == "enclosure:mcp") { print $$2 }' | sort -u)"; \
 	if [ -n "$$stale" ]; then docker image rm $$stale; fi; \
 	docker image prune --force
