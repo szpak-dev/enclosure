@@ -16,6 +16,7 @@ from ......shared.contracts.evidence import (
     EstablishedFact,
     EvidenceReference,
     FactFacet,
+    FactValue,
     FactValueKind,
     InventoryCompleteness,
     InventoryEvidence,
@@ -25,9 +26,13 @@ from ......shared.contracts.evidence import (
     ProjectionResult,
     SourceEvidence,
     StructuralCoordinate,
+    TypeFact,
+    UniversalFact,
     UnresolvedFact,
 )
 from ......shared.contracts.path import RelativeSourcePath
+from ......shared.contracts.universal import TypeReference
+from ......shared.contracts.vocabulary import ConstructorKind
 from .....errors import ProjectsError, UnsupportedCorrespondenceProfile
 from ..catalogue.nominal import NominalRuleFactory
 from ..catalogue.service import CorrespondenceCatalogue
@@ -101,6 +106,8 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
                 UnverifiedReason.UNKNOWN_LANGUAGE_VERSION,
                 "The profile's language version or dialect precondition is not established.",
             )
+        if node.form.kind == SourceTypeKind.UNION and ConstructorKind.CHOICE.identity in context.model.by_identity:
+            return self.resolve_choice(node, reference, evidence, context)
         established: list[EstablishedFact] = []
         unresolved: list[UnresolvedFact] = []
         captures = tuple(
@@ -181,6 +188,48 @@ class RuleProjectionEvaluator(TypeProjectionResolver):
         return RuleProjectionResult(
             RuleProjected(
                 established=(EstablishedFact(fact=established[0].fact, provenance=provenance),), unresolved=()
+            )
+        )
+
+    def resolve_choice(
+        self,
+        node: SourceTypeNode,
+        reference: EvidenceReference,
+        evidence: SourceEvidence,
+        context: CorrespondenceContext,
+    ) -> RuleProjectionResult:
+        if len(node.children) < 2:
+            return self.unresolved(
+                reference,
+                evidence,
+                context,
+                UnverifiedReason.RULE_PRECONDITION_UNPROVEN,
+                "Union evidence requires at least two alternatives.",
+            )
+        alternatives: list[TypeReference] = []
+        provenances: list[CorrespondenceProvenance] = []
+        unresolved: list[UnresolvedFact] = []
+        for child in node.children:
+            result = self.resolve(child, reference, evidence, context).root
+            if result.kind == RuleProjectionKind.NOT_APPLICABLE:
+                raise ProjectsError("Type resolution must establish evidence or explain its uncertainty.")
+            unresolved.extend(result.unresolved)
+            for item in result.established:
+                value = item.fact.value.root
+                if value.kind != FactValueKind.TYPEFACT:
+                    raise ProjectsError("A type resolver returned a non-type fact.")
+                alternatives.append(value.reference)
+                provenances.append(item.provenance)
+        if unresolved:
+            return RuleProjectionResult(RuleProjected(established=(), unresolved=tuple(unresolved)))
+        fact = UniversalFact(
+            coordinate=reference.coordinate,
+            value=FactValue(TypeFact(reference=ConstructorKind.CHOICE.reference(tuple(alternatives)))),
+        )
+        return RuleProjectionResult(
+            RuleProjected(
+                established=(EstablishedFact(fact=fact, provenance=self.merge(tuple(provenances), evidence, context)),),
+                unresolved=(),
             )
         )
 

@@ -106,7 +106,16 @@ class ProjectionRule(ABC):
         children: tuple[CorrespondenceProvenance, ...] = (),
     ) -> RuleProjectionResult:
         value = TypeReference(declaration=target, arguments=arguments)
-        if not context.model.resolve(target).arity.accepts(len(arguments)):
+        declaration = context.model.resolve(target)
+        if declaration.alternatives:
+            return self.unresolved(
+                reference,
+                evidence,
+                context,
+                UnverifiedReason.RULE_PRECONDITION_UNPROVEN,
+                "A named source reference alone does not establish the alternatives of a closed choice.",
+            )
+        if not declaration.arity.accepts(len(arguments)):
             return self.unresolved(
                 reference,
                 evidence,

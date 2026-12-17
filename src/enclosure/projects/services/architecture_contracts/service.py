@@ -80,7 +80,9 @@ class ArchitectureContractsService:
                     member.expected_revision,
                 )
                 if resolved.draft:
-                    raise ProjectsError(f"Architecture diagram {member.diagram_id!r} is still a draft.")
+                    raise ProjectsError(
+                        f"Architecture diagram {member.diagram_id!r} in unit {unit.key!r} is still a draft."
+                    )
                 expected_kind = member.kind.value
                 if resolved.kind != expected_kind:
                     raise ProjectsError(

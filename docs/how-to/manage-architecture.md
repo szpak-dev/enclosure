@@ -37,6 +37,19 @@ Publications are immutable. To adopt changed diagrams or placements, publish a
 new contract version and explicitly update the project's operating-contract
 binding.
 
+## Declaring a closed choice
+
+For a named type that permits a fixed set of alternatives, include the
+`uml.core` constructor `Choice` in the published model with minimum arity
+two and an unbounded maximum. On the zero-arity nominal declaration, set
+`alternatives` to the identities of its permitted types. For example, a
+`Receipt` can list `Started` and `Finished`. Use `Receipt` in the ClassDiagram.
+
+Supply a scoped correspondence for each project-defined alternative at the
+property, parameter, or result where the choice is used. Conformance verifies
+the exact set in any order. An extra or missing mapped alternative is a
+mismatch. An alternative with insufficient evidence leaves the check unverified.
+
 ## Migrating an existing project
 
 Database migrations create storage for universal models, authoring contexts, and

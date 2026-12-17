@@ -32,6 +32,7 @@ from .....shared.contracts.universal import (
     UniversalContractModel,
     UniversalResultKeyword,
 )
+from .....shared.contracts.vocabulary import ConstructorKind
 from ....errors import DiagramsError
 
 
@@ -127,10 +128,11 @@ class UniversalContractCompiler:
         declaration = model.named(value.name)
         if not declaration.arity.accepts(len(value.arguments)):
             raise DiagramsError(f"Invalid generic arity for {value.name}.")
-        return TypeReference(
-            declaration=declaration.identity,
-            arguments=tuple(self.type_reference(argument, model) for argument in value.arguments),
-        )
+        arguments = tuple(self.type_reference(argument, model) for argument in value.arguments)
+        if declaration.identity == ConstructorKind.CHOICE.identity:
+            model.validate_choice(tuple(argument.declaration for argument in arguments))
+            return ConstructorKind.CHOICE.reference(arguments)
+        return TypeReference(declaration=declaration.identity, arguments=arguments)
 
     def result(self, value: ClassType, model: UniversalContractModel) -> ResultRequirement:
         if value.name == UniversalResultKeyword.VOID:

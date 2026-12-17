@@ -28,24 +28,43 @@ from .....shared.contracts.evidence import (
     TypeFact,
 )
 from .....shared.contracts.structure import TypeRequirement, TypeRequirementKind
+from .....shared.contracts.universal import TypeReference, UniversalContractModel
+from .....shared.contracts.vocabulary import ConstructorKind
 
 
 @injectable
 @dataclass(frozen=True)
 class ArchitectureTypeComparator:
+    def expected_type(self, reference: TypeReference, model: UniversalContractModel) -> TypeReference:
+        declaration = model.resolve(reference.declaration)
+        if declaration.alternatives:
+            return ConstructorKind.CHOICE.reference(
+                tuple(TypeReference(declaration=item, arguments=()) for item in declaration.alternatives)
+            )
+        if not reference.arguments:
+            return reference
+        arguments = tuple(self.expected_type(argument, model) for argument in reference.arguments)
+        if reference.declaration == ConstructorKind.CHOICE.identity:
+            return ConstructorKind.CHOICE.reference(arguments)
+        return TypeReference(declaration=reference.declaration, arguments=arguments)
+
+    def expected_fact(self, reference: TypeReference, model: UniversalContractModel) -> FactValue:
+        return FactValue(TypeFact(reference=self.expected_type(reference, model)))
+
     def compare(
         self,
         assertion_reference: ArchitectureAssertionReference,
         coordinate: StructuralCoordinate,
         expected: TypeRequirement,
         observed: ProjectionResult,
+        model: UniversalContractModel,
     ) -> StructuralEvaluation:
         if expected.root.kind == TypeRequirementKind.NOT_ASSERTED:
             return StructuralEvaluation(receipts=(), findings=())
         return self.fact(
             assertion_reference,
             coordinate,
-            FactValue(TypeFact(reference=expected.root.reference)),
+            self.expected_fact(expected.root.reference, model),
             observed,
         )
 

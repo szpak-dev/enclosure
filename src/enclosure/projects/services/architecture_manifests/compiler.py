@@ -50,6 +50,14 @@ class ArchitectureContractCompiler:
             for document in assertions:
                 if document.root.kind == ArchitectureAssertionKind.CLASS:
                     classes.append(document.root)
+            if not files:
+                raise ProjectsError(
+                    f"Architecture contract unit {unit.key!r} requires at least one declared TreeView file."
+                )
+            if not classes:
+                raise ProjectsError(
+                    f"Architecture contract unit {unit.key!r} requires at least one ClassDiagram declaration."
+                )
             placements = self.placements.compile(unit, tuple(files), tuple(classes))
             assertions.extend(ArchitectureAssertionDocument(file) for file in files)
             assertions.append(
