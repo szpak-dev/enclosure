@@ -6,7 +6,6 @@ from uuid import uuid4
 import structlog
 from wireup import injectable
 
-from ....shared.contracts.operating import OperatingContractReferenceKind
 from ...errors import ProjectHealthCanceled, ProjectHealthTimedOut, ProjectsError
 from ..architecture_manifests.service import ArchitectureManifestService
 from ..reports.architecture.service import ArchitectureHealthReportService
@@ -44,18 +43,9 @@ class ProjectHealthService:
             workspace_id=workspace.id,
         )
         try:
-            references = tuple(
-                reference
-                for reference in binding.effective_revision.references
-                if reference.kind == OperatingContractReferenceKind.ARCHITECTURE
-                and reference.authority == f"project:{project.id}:architecture-contract"
-            )
-            if len(references) != 1:
+            manifest = self.architecture_manifests.accepted(binding)
+            if manifest is None:
                 raise ProjectsError("Project health requires exactly one accepted architecture contract.")
-            reference = references[0]
-            manifest = self.architecture_manifests.compile(project.id, reference.id)
-            if manifest.publication_revision != reference.revision:
-                raise ProjectsError("The accepted architecture contract revision has drifted.")
             source = inputs.source()
             architecture = self.execution.execute(
                 run_id,

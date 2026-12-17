@@ -19,7 +19,7 @@ import type { ReactNode } from "react";
 
 export type ResourcePageProps = {
   children: ReactNode;
-  description: string;
+  description?: string;
   title: string;
 };
 
@@ -33,7 +33,7 @@ export function ResourcePage({
       <Stack gap="xl">
         <Stack gap={4}>
           <Title order={1}>{title}</Title>
-          <Text c="dimmed">{description}</Text>
+          {description && <Text c="dimmed">{description}</Text>}
         </Stack>
         {children}
       </Stack>

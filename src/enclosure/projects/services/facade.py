@@ -7,6 +7,7 @@ from wireup import injectable
 
 from ...shared.contracts.architecture import ArchitectureContractPublication
 from ...shared.contracts.evidence import ArchitectureEvidencePage
+from ...shared.contracts.explorer import ProjectConformanceOutline, WorkspaceConformanceResult
 from ...shared.contracts.health import HealthFindingKind, HealthFindingPage, ProjectHealthReport
 from ...shared.contracts.manifest import ArchitectureContractManifest
 from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureOmissionPage, ArchitectureReceiptPage
@@ -14,6 +15,7 @@ from ..api import schemas
 from ..errors import ProjectsError
 from .adapters.scaffoldings import ScaffoldingsAdapter
 from .architecture_conformance.application import ArchitectureConformanceApplicationService
+from .architecture_conformance.explorer import ConformanceExplorer
 from .context.model import WorkspaceContext
 from .context.service import WorkspaceContextService
 from .contracts.model import (
@@ -61,6 +63,7 @@ from .workspaces.service import WorkspaceService
 @injectable
 @dataclass(frozen=True)
 class ProjectsService:
+    explorer: ConformanceExplorer
     architecture: ArchitectureAdapter
     architecture_conformance: ArchitectureConformanceApplicationService
     contracts: OperatingContractsService
@@ -375,6 +378,13 @@ class ProjectsService:
             input.boundaries_yaml,
             input.shape_yaml,
         )
+
+    def conformance_outline(self, project_id: str) -> ProjectConformanceOutline:
+        self.registry.get(project_id)
+        return self.explorer.outline(project_id)
+
+    def workspace_conformance(self, project_id: str, workspace_id: str) -> WorkspaceConformanceResult:
+        return self.explorer.result(self.check_health(project_id, workspace_id).comparison)
 
     def check_health(self, project_id: str, workspace_id: str) -> ProjectHealthReport:
         return self.architecture_conformance.check_health(project_id, workspace_id)

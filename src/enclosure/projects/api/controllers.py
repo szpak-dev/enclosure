@@ -16,6 +16,7 @@ from sirenity import (
 
 from ...shared.contracts.architecture import ArchitectureContractPublication
 from ...shared.contracts.evidence import ArchitectureEvidencePage
+from ...shared.contracts.explorer import ProjectConformanceOutline, WorkspaceConformanceResult
 from ...shared.contracts.health import HealthFindingPage, ProjectHealthReport
 from ...shared.contracts.manifest import ArchitectureContractManifest
 from ...shared.contracts.operating import OperatingContractBindingState
@@ -546,6 +547,31 @@ class ProjectsController(ControllerBase):
         )
 
     @route.get(
+        "/{project_id}/conformance-outline",
+        response=ProjectConformanceOutline,
+        operation_id="get_project_conformance_outline",
+        summary="Read the project conformance outline",
+        description="Read accepted file and symbol placements for the project browser.",
+    )
+    def conformance_outline(self, request, project_id: Annotated[str, Path(description="Project identifier.")]):
+        return DjangoRequest.resolve(request, ProjectsService).conformance_outline(project_id)
+
+    @route.get(
+        "/{project_id}/workspaces/{workspace_id}/conformance-result",
+        response=WorkspaceConformanceResult,
+        operation_id="check_workspace_conformance",
+        summary="Check workspace conformance",
+        description="Run project health and return its structural findings, omissions and checked assertions.",
+    )
+    def workspace_conformance(
+        self,
+        request,
+        project_id: Annotated[str, Path(description="Project identifier.")],
+        workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
+    ):
+        return DjangoRequest.resolve(request, ProjectsService).workspace_conformance(project_id, workspace_id)
+
+    @route.get(
         "/{project_id}",
         response=schemas.Project,
         operation_id="get_project",
@@ -570,7 +596,7 @@ class ProjectsController(ControllerBase):
                 scope=SirenScope.ENTITY,
                 source_inputs={"project_id": SirenSourceInput(location="path", name="project_id")},
                 item_collection="items",
-            )
+            ),
         },
         status=200,
         summary="List project workspaces",
