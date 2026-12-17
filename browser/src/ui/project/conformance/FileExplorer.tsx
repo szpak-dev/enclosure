@@ -10,35 +10,35 @@ import {
   getTreeExpandedState,
   Tooltip,
 } from "@mantine/core";
+import { IconFolder, IconFolderOpen, IconFile } from "@tabler/icons-react";
+import { useMemo, useState } from "react";
 import {
-  IconAlertCircle,
-  IconHelpCircle,
-  IconCircleMinus,
-  IconFolder,
-  IconFolderOpen,
-  IconFile,
-} from "@tabler/icons-react";
-import { useMemo } from "react";
-import { Outcome, filterEvidence, evidenceIndex } from "./outcomes";
+  EvidenceCounts,
+  Outcome,
+  filterEvidence,
+  evidenceIndex,
+} from "./outcomes";
 import { fileTree, type indexOutline } from "./indexing";
+import { StatusMark } from "./StatusMark";
 import { Explanation, FileDetails } from "./FileDetails";
 
 export function FileExplorer({
   picked,
   setPicked,
   index,
-  markers,
+  evidence,
   filter,
   checked,
 }: {
   picked: string | undefined;
   setPicked: (path: string) => void;
   index: ReturnType<typeof indexOutline>;
-  markers: ReturnType<typeof evidenceIndex>["markers"];
+  evidence: ReturnType<typeof evidenceIndex>;
   filter: Outcome;
   checked: boolean;
 }) {
   const { signatures } = index;
+  const [focused, setFocused] = useState<string>();
   const { files, outside } = useMemo(
     () => filterEvidence(index.files, index.outside, filter),
     [index, filter],
@@ -80,11 +80,14 @@ export function FileExplorer({
               <Stack gap="sm">
                 {outside.map((note, index) => (
                   <Stack key={index} gap={2}>
-                    <Text fw={500} size="sm">
-                      {[note.coordinate.path, ...note.coordinate.owners].join(
-                        " · ",
-                      )}
-                    </Text>
+                    <Group gap="xs">
+                      <StatusMark facts={new EvidenceCounts().note(note)} />
+                      <Text fw={500} size="sm">
+                        {[note.coordinate.path, ...note.coordinate.owners].join(
+                          " · ",
+                        )}
+                      </Text>
+                    </Group>
                     <Explanation note={note} signatures={signatures} />
                   </Stack>
                 ))}
@@ -109,6 +112,15 @@ export function FileExplorer({
             >
               <Tree
                 aria-label="Conformance files"
+                onFocusCapture={(event) => {
+                  const node = event.target as HTMLElement;
+                  setFocused(
+                    node.matches(":focus-visible")
+                      ? node.dataset.value
+                      : undefined,
+                  );
+                }}
+                onBlurCapture={() => setFocused(undefined)}
                 data={data}
                 tree={tree}
                 withLines
@@ -133,22 +145,10 @@ export function FileExplorer({
                       ? IconFolderOpen
                       : IconFolder
                     : IconFile;
-                  const flags = markers.get(node.value);
-                  const visible =
-                    filter === Outcome.All
-                      ? [...(flags ?? [])]
-                      : flags?.has(filter)
-                        ? [filter]
-                        : [];
-                  const AlertIcon =
-                    visible.includes(Outcome.Files) ||
-                    visible.includes(Outcome.Symbols)
-                      ? IconAlertCircle
-                      : visible.includes(Outcome.Unverified)
-                        ? IconHelpCircle
-                        : IconCircleMinus;
-                  const description = visible.join(", ");
-                  return (
+                  const facts = checked
+                    ? evidence.markers.get(node.value)
+                    : undefined;
+                  const row = (
                     <Group {...elementProps} gap={6} wrap="nowrap">
                       <Icon size={14} aria-hidden="true" />
                       <Text
@@ -158,16 +158,18 @@ export function FileExplorer({
                       >
                         {node.label}
                       </Text>
-                      {description && (
-                        <Tooltip label={description}>
-                          <AlertIcon
-                            size={14}
-                            aria-label={description}
-                            role="img"
-                          />
-                        </Tooltip>
-                      )}
+                      {facts && <StatusMark facts={facts} />}
                     </Group>
+                  );
+                  return facts ? (
+                    <Tooltip
+                      label={facts.description}
+                      {...(focused === node.value ? { opened: true } : {})}
+                    >
+                      {row}
+                    </Tooltip>
+                  ) : (
+                    row
                   );
                 }}
               />
@@ -176,6 +178,7 @@ export function FileExplorer({
           <Grid.Col span={{ base: 12, sm: 8 }}>
             <FileDetails
               file={file}
+              symbols={evidence.symbols}
               signatures={signatures}
               matched={filter === Outcome.Matched}
               checked={checked}

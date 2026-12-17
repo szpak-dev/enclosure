@@ -48,6 +48,7 @@ it("keeps repeated class views independent and keeps coverage-only locations out
     ],
   };
   const result: CheckResult = {
+    revision: "report",
     manifest_digest: "design",
     verified: [],
     omissions: [

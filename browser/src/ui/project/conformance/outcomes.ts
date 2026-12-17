@@ -19,45 +19,112 @@ function outcome(note: Notice): Outcome {
     : Outcome.Symbols;
 }
 
-export function evidenceIndex(files: Map<string, FileView>, outside: Notice[]) {
-  const counts = new Map<Outcome, number>();
-  const markers = new Map<string, Set<Outcome>>();
-  function record(outcomes: Set<Outcome>, path?: string) {
-    for (const value of [Outcome.All, ...outcomes])
-      counts.set(value, (counts.get(value) ?? 0) + 1);
-    if (!path) return;
-    const nodes = [path];
-    for (let i = path.indexOf("/"); i >= 0; i = path.indexOf("/", i + 1))
-      nodes.push(path.slice(0, i + 1));
-    for (const node of nodes) {
-      const flags = markers.get(node) ?? new Set<Outcome>();
-      for (const value of outcomes)
-        if (value !== Outcome.Matched) flags.add(value);
-      markers.set(node, flags);
+const severity = [
+  Outcome.Files,
+  Outcome.Symbols,
+  Outcome.Unverified,
+  Outcome.Omitted,
+] as const;
+
+export class EvidenceCounts {
+  readonly counts = new Map<Outcome, number>();
+  unchecked = 0;
+
+  private increment(mode: Outcome, amount = 1) {
+    this.counts.set(mode, (this.counts.get(mode) ?? 0) + amount);
+  }
+
+  row(row: Row) {
+    this.increment(Outcome.All);
+    if (row.notices.length) {
+      for (const mode of new Set(row.notices.map(outcome)))
+        this.increment(mode);
+    } else if (row.verified) this.increment(Outcome.Matched);
+    else this.unchecked++;
+    return this;
+  }
+
+  note(note: Notice) {
+    this.increment(Outcome.All);
+    this.increment(outcome(note));
+    return this;
+  }
+
+  include(other: EvidenceCounts) {
+    for (const [mode, amount] of other.counts) this.increment(mode, amount);
+    this.unchecked += other.unchecked;
+  }
+
+  get status() {
+    return (
+      severity.find((mode) => this.counts.has(mode)) ??
+      (this.unchecked === 0 && this.counts.has(Outcome.Matched)
+        ? Outcome.Matched
+        : undefined)
+    );
+  }
+
+  get description() {
+    const labels = {
+      [Outcome.Files]: ["unmatched file", "unmatched files"],
+      [Outcome.Symbols]: ["unmatched symbol", "unmatched symbols"],
+      [Outcome.Unverified]: ["unverified", "unverified"],
+      [Outcome.Omitted]: ["omitted", "omitted"],
+    };
+    const details = [];
+    for (const mode of severity) {
+      const n = this.counts.get(mode);
+      if (n) details.push(`${n} ${labels[mode][n === 1 ? 0 : 1]}`);
     }
+    if (this.unchecked) details.push(`${this.unchecked} unchecked`);
+    return (
+      details.join(", ") || `${this.counts.get(Outcome.Matched) ?? 0} matched`
+    );
+  }
+
+  get failed() {
+    return this.counts.has(Outcome.Files) || this.counts.has(Outcome.Symbols);
+  }
+}
+
+export function evidenceIndex(files: Map<string, FileView>, outside: Notice[]) {
+  const total = new EvidenceCounts();
+  const markers = new Map<string, EvidenceCounts>();
+  const symbols = new Map<string, EvidenceCounts>();
+  function attach(path: string, facts: EvidenceCounts) {
+    const previous = markers.get(path);
+    if (previous) previous.include(facts);
+    else {
+      const counts = new EvidenceCounts();
+      counts.include(facts);
+      markers.set(path, counts);
+    }
+  }
+  function place(path: string, facts: EvidenceCounts) {
+    total.include(facts);
+    attach(path, facts);
+    for (let i = path.indexOf("/"); i >= 0; i = path.indexOf("/", i + 1))
+      attach(path.slice(0, i + 1), facts);
   }
   for (const file of files.values()) {
-    for (const row of [
-      ...file.requirements,
-      ...file.declarations.flatMap((view) => [view, ...view.members]),
-    ]) {
-      record(
-        new Set(
-          row.notices.length
-            ? row.notices.map(outcome)
-            : row.verified
-              ? [Outcome.Matched]
-              : [],
-        ),
-        file.path,
-      );
+    const facts = new EvidenceCounts();
+    for (const row of file.requirements) facts.row(row);
+    for (const view of file.declarations) {
+      const declaration = new EvidenceCounts().row(view);
+      for (const member of view.members) declaration.row(member);
+      symbols.set(view.key, declaration);
+      facts.include(declaration);
     }
-    for (const note of file.coverage)
-      record(new Set([outcome(note)]), file.path);
+    for (const note of file.coverage) facts.note(note);
+    place(file.path, facts);
   }
-  for (const note of outside)
-    record(new Set([outcome(note)]), note.coordinate.path);
-  return { counts, markers };
+  for (const note of outside) {
+    const facts = new EvidenceCounts().note(note);
+    place(note.coordinate.path, facts);
+    // A scope finding can name the directory itself.
+    markers.get(note.coordinate.path + "/")?.include(facts);
+  }
+  return { counts: total.counts, markers, symbols };
 }
 
 export function filterEvidence(

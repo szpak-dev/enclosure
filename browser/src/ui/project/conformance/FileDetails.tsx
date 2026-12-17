@@ -1,6 +1,8 @@
 import { Accordion, Group, Stack, Text, Title } from "@mantine/core";
 import type { FileView, Notice, Row } from "./indexing";
 import { SignatureCode } from "./SignatureCode";
+import { EvidenceCounts } from "./outcomes";
+import { StatusMark } from "./StatusMark";
 import { OriginLink } from "./AcceptedView";
 import { facet, label, type Signatures } from "./presentation";
 
@@ -51,6 +53,13 @@ export function Explanation({
   );
 }
 
+function failedFirst<T>(items: T[], isFailed: (item: T) => boolean) {
+  const failed: T[] = [];
+  const rest: T[] = [];
+  for (const item of items) (isFailed(item) ? failed : rest).push(item);
+  return [...failed, ...rest];
+}
+
 function SymbolRow({
   row,
   checked,
@@ -60,6 +69,8 @@ function SymbolRow({
   checked: boolean;
   signatures: Signatures;
 }) {
+  const facts = new EvidenceCounts().row(row);
+  const mark = checked && <StatusMark facts={facts} />;
   const signature = (
     <Text component="span" size="sm">
       <SignatureCode tokens={row.signature} />
@@ -68,6 +79,7 @@ function SymbolRow({
   if (!row.notices.length)
     return (
       <Group gap="sm" py={4}>
+        {mark}
         {signature}
         {checked && !row.verified && (
           <Text size="xs" c="dimmed">
@@ -84,10 +96,16 @@ function SymbolRow({
     ),
   ];
   return (
-    <Accordion variant="default" chevronSize={14}>
+    <Accordion
+      key={String(facts.failed)}
+      defaultValue={facts.failed ? "finding" : null}
+      variant="default"
+      chevronSize={14}
+    >
       <Accordion.Item value="finding">
         <Accordion.Control px={0}>
           <Group gap="sm">
+            {mark}
             {signature}
             <Text size="xs">{statuses.join(" · ")}</Text>
           </Group>
@@ -107,14 +125,19 @@ function SymbolRow({
 export function FileDetails({
   file,
   matched,
+  symbols,
   signatures,
   checked,
 }: {
   file: FileView;
   matched: boolean;
+  symbols: Map<string, EvidenceCounts>;
   signatures: Signatures;
   checked: boolean;
 }) {
+  const declarations = checked
+    ? failedFirst(file.declarations, (view) => symbols.get(view.key)!.failed)
+    : file.declarations;
   return (
     <Stack gap="md" aria-label="Expected symbols">
       {matched && file.requirements.length > 0 && (
@@ -139,13 +162,24 @@ export function FileDetails({
               />
             </Text>
           )}
-          <Explanation note={note} signatures={signatures} />
+          <Group align="flex-start" gap="xs">
+            <StatusMark facts={new EvidenceCounts().note(note)} />
+            <Explanation note={note} signatures={signatures} />
+          </Group>
         </Stack>
       ))}
-      {file.declarations.map((view) => {
+      {declarations.map((view) => {
+        const facts = symbols.get(view.key)!;
+        const members = checked
+          ? failedFirst(
+              view.members,
+              (member) => new EvidenceCounts().row(member).failed,
+            )
+          : view.members;
         return (
           <Stack gap={2} key={view.key}>
             <Group gap="sm">
+              {checked && <StatusMark facts={facts} />}
               <Title order={2} size="h5">
                 <SignatureCode tokens={view.signature} />
               </Title>
@@ -163,7 +197,7 @@ export function FileDetails({
                 signatures={signatures}
               />
             )}
-            {view.members.map((member) => (
+            {members.map((member) => (
               <SymbolRow
                 key={member.key}
                 row={member}

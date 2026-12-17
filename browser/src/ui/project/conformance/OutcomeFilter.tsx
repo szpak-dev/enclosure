@@ -5,12 +5,10 @@ import { Outcome } from "./outcomes";
 export function OutcomeFilter({
   value,
   counts,
-  disabled,
   onChange,
 }: {
   value: Outcome;
   counts: Map<Outcome, number>;
-  disabled: boolean;
   onChange: (value: Outcome) => void;
 }) {
   return (
@@ -19,12 +17,7 @@ export function OutcomeFilter({
         <ActionIcon
           size="sm"
           variant={value === Outcome.All ? "default" : "light"}
-          disabled={disabled}
-          title={
-            disabled
-              ? "Check a workspace to filter results"
-              : "Filter conformance"
-          }
+          title="Filter conformance"
           aria-label={`Filter conformance · ${value}`}
         >
           <IconFilter size={14} />

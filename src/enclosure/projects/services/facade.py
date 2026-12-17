@@ -397,7 +397,7 @@ class ProjectsService:
         return self.explorer.outline(project_id)
 
     def workspace_conformance(self, project_id: str, workspace_id: str) -> WorkspaceConformanceResult:
-        return self.explorer.result(self.check_health(project_id, workspace_id).comparison)
+        return self.explorer.result(self.check_health(project_id, workspace_id))
 
     def check_health(self, project_id: str, workspace_id: str) -> ProjectHealthReport:
         return self.architecture_conformance.check_health(project_id, workspace_id)

@@ -1,4 +1,5 @@
-import { Container } from "@mantine/core";
+import { useState } from "react";
+import { Button, Container } from "@mantine/core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { Entity, Target } from "@siren-js/client";
 import { expect, userEvent, waitFor, within } from "storybook/test";
@@ -92,6 +93,7 @@ const outline: Outline = {
   ],
 };
 const result: CheckResult = {
+  revision: "report",
   manifest_digest: "accepted",
   omissions: [],
   verified: [owner, file, { kind: "method", owner, position: 0 }],
@@ -125,25 +127,40 @@ const check = fixture.action(
   "GET",
   [],
 );
-const workspace = fixture.embeddedEntity(
-  ["workspace"],
-  ["item"],
-  "Workspace",
-  { root: "/work/catalog" },
-  [fixture.link("/workspace", ["item"], "WorkspaceBinding")],
+const history = fixture.action(
+  "read_architecture_health_findings",
+  "Read previous findings",
+  "/findings",
+  "GET",
+  [],
 );
-const staging = fixture.embeddedEntity(
-  ["workspace"],
-  ["item"],
-  "Workspace",
-  { root: "/work/staging/catalog" },
-  [fixture.link("/staging", ["item"], "WorkspaceBinding")],
-);
+const locations = [
+  { path: "/workspace", root: "/work/catalog" },
+  { path: "/staging", root: "/work/staging/catalog" },
+];
+function workspaceOptions(active: string | null) {
+  return locations.map(({ root, path }) =>
+    fixture.embeddedEntity(
+      ["workspace"],
+      ["item"],
+      "Workspace",
+      { root, active: path === active },
+      [fixture.link(path, ["item"], "WorkspaceBinding")],
+    ),
+  );
+}
 const document = (properties: object) =>
   fixture.entity(["resource"], "Resource", properties, [], [], []);
-function loader(design: Outline = outline, comparison: CheckResult = result) {
+function loader(
+  design: Outline = outline,
+  comparison: CheckResult = result,
+  initialActive: string | null = "/workspace",
+) {
+  let active = initialActive;
   return async (target: Target): Promise<Entity> => {
     const href = typeof target === "string" ? target : target.href.toString();
+    if (new URL(href, window.location.origin).pathname === "/findings")
+      return document({});
     switch (href) {
       case "/outline":
         return document(design);
@@ -153,13 +170,33 @@ function loader(design: Outline = outline, comparison: CheckResult = result) {
           "Workspaces",
           {},
           [],
-          [workspace, staging],
+          workspaceOptions(active),
           [],
         );
       case "/staging":
       case "/workspace":
-        return fixture.entity(["workspace"], "Workspace", {}, [], [], [check]);
+        return fixture.entity(
+          ["workspace"],
+          "Workspace",
+          {},
+          [],
+          [],
+          [
+            href === "/staging"
+              ? fixture.action(
+                  check.name,
+                  "Check workspace",
+                  "/stage-check",
+                  "GET",
+                  [],
+                )
+              : check,
+            history,
+          ],
+        );
+      case "/stage-check":
       case "/check":
+        active = href === "/check" ? "/workspace" : "/staging";
         return document(comparison);
       default:
         throw new Error("Unknown fixture resource.");
@@ -169,6 +206,10 @@ function loader(design: Outline = outline, comparison: CheckResult = result) {
 const meta = {
   title: "Browser/Projects/Conformance",
   component: ProjectConformance,
+  beforeEach() {
+    for (const key of Object.keys(sessionStorage))
+      if (key.includes('"/outline"')) sessionStorage.removeItem(key);
+  },
   decorators: [
     (Story) => (
       <Container fluid p="md">
@@ -287,7 +328,9 @@ export const ChangedDesign: Story = {
       await canvas.findByRole("button", { name: "Check workspace" }),
     );
     await expect(
-      await canvas.findByText(/accepted design changed during this check/),
+      await canvas.findByText(
+        /accepted design (has changed|changed during this check)/,
+      ),
     ).toBeVisible();
     await expect(
       canvas.queryByText(/No findings|1 unverified/),
@@ -384,8 +427,8 @@ export const FileFindings: Story = {
   play: async ({ canvasElement }) => {
     const view = within(canvasElement);
     await expect(
-      await view.findByRole("button", { name: /Filter conformance/ }),
-    ).toBeDisabled();
+      view.queryByRole("button", { name: /Filter conformance/ }),
+    ).not.toBeInTheDocument();
     await runCheck(canvasElement);
     await selectOutcome(canvasElement, "Unmatched files");
     await expect(view.getByText("tools/extra.ts")).toBeVisible();
@@ -396,7 +439,9 @@ export const FileFindings: Story = {
       "#/accepted-coverage?publication_id=publication&unit_key=domain",
     );
     await expect(view.queryByText("catalog.ts")).not.toBeInTheDocument();
-    await userEvent.click(view.getByRole("button", { name: /File Missing/i }));
+    await expect(
+      view.getByRole("button", { name: /File Missing/i }),
+    ).toHaveAttribute("aria-expanded", "true");
     await expect(
       await view.findByRole("link", { name: "Open TreeView" }),
     ).toHaveAttribute(
@@ -409,7 +454,7 @@ export const FileFindings: Story = {
     await userEvent.click(view.getByText("src"));
     await expect(
       within(view.getByText("src").parentElement!).getByRole("img", {
-        name: "Unmatched files",
+        name: /1 unmatched file, 2 unmatched symbols, 1 unverified, 1 omitted/,
       }),
     ).toBeVisible();
   },
@@ -423,9 +468,9 @@ export const SymbolFindings: Story = {
     await expect(view.getByText("View 2")).toBeVisible();
     await expect(view.queryByText("View 1")).not.toBeInTheDocument();
     await expect(view.getByText("Legacy")).toBeVisible();
-    await userEvent.click(
+    await expect(
       view.getByRole("button", { name: /title.*Mismatched/ }),
-    );
+    ).toHaveAttribute("aria-expanded", "true");
     await expect(
       await view.findByRole("link", { name: "Open ClassDiagram" }),
     ).toHaveAttribute(
@@ -469,9 +514,17 @@ export const MixedEvidence: Story = {
       }),
     );
     await expect(
-      view.getByRole("button", { name: /Filter conformance · All/ }),
-    ).toBeDisabled();
+      view.queryByRole("button", { name: /Filter conformance/ }),
+    ).not.toBeInTheDocument();
     await expect(view.queryByText(/4 failed/)).not.toBeInTheDocument();
+    await userEvent.click(view.getByRole("combobox", { name: "Workspace" }));
+    await userEvent.click(
+      await within(canvasElement.ownerDocument.body).findByRole("option", {
+        name: "/work/catalog · Active",
+      }),
+    );
+    await expect(await view.findByText(/4 failed/)).toBeVisible();
+    await expect(view.getByText(/Last checked/)).toBeVisible();
   },
 };
 export const NarrowFindings: Story = {
@@ -514,8 +567,8 @@ export const CheckFailure: Story = {
     );
     await expect(await view.findByText("Workspace unavailable.")).toBeVisible();
     await expect(
-      view.getByRole("button", { name: /Filter conformance/ }),
-    ).toBeDisabled();
+      view.queryByRole("button", { name: /Filter conformance/ }),
+    ).not.toBeInTheDocument();
   },
 };
 
@@ -565,5 +618,159 @@ export const CleanCheck: Story = {
     await expect(view.getByText("No findings")).toBeVisible();
     await selectOutcome(canvasElement, "Matched");
     await expect(view.getByText("File matched")).toBeVisible();
+    await expect(
+      within(view.getByText("catalog.ts").parentElement!).getByRole("img", {
+        name: "1 matched",
+      }),
+    ).toBeVisible();
+  },
+};
+
+export const RestoredAfterSourceChange: Story = {
+  render: function Example(args) {
+    const [opened, setOpened] = useState(true);
+    return (
+      <>
+        <Button onClick={() => setOpened(!opened)}>
+          {opened ? "Leave view" : "Return to view"}
+        </Button>
+        {opened && <ProjectConformance {...args} />}
+      </>
+    );
+  },
+  args: {
+    onLoad: async (target) => {
+      const href = typeof target === "string" ? target : target.href.toString();
+      if (new URL(href, window.location.origin).pathname === "/findings")
+        throw new Error("Conformance source changed.");
+      return loader()(target);
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const view = within(canvasElement);
+    await runCheck(canvasElement);
+    const checkedAt = view.getByText(/Last checked/).getAttribute("datetime");
+    await userEvent.click(view.getByRole("button", { name: "Leave view" }));
+    await userEvent.click(view.getByRole("button", { name: "Return to view" }));
+    await expect(
+      await view.findByText(/Conformance source changed/),
+    ).toBeVisible();
+    await expect(view.getByText(/Last checked/)).toHaveAttribute(
+      "datetime",
+      checkedAt,
+    );
+    await userEvent.click(view.getByRole("button", { name: "Check again" }));
+    await waitFor(() =>
+      expect(
+        view.queryByText(/Conformance source changed/),
+      ).not.toBeInTheDocument(),
+    );
+    await expect(view.getByText("1 unverified")).toBeVisible();
+  },
+};
+
+export const StatusMarkers: Story = {
+  args: mixedArgs,
+  play: async ({ canvasElement }) => {
+    const view = within(canvasElement);
+    await runCheck(canvasElement);
+    const folder = view
+      .getByText("src")
+      .closest('[role="treeitem"]') as HTMLElement;
+    await userEvent.click(view.getByText("src"));
+    folder.focus();
+    await userEvent.keyboard("{ArrowDown}{ArrowUp}");
+    const details =
+      "1 unmatched file, 2 unmatched symbols, 1 unverified, 1 omitted";
+    const tip = await within(canvasElement.ownerDocument.body).findByRole(
+      "tooltip",
+    );
+    await expect(tip).toHaveTextContent(details);
+    await expect(
+      within(folder).getByRole("img", { name: details }),
+    ).toBeVisible();
+    await userEvent.click(view.getByText("src"));
+    await userEvent.click(view.getByText("catalog.ts"));
+    const symbols = within(view.getByLabelText("Expected symbols"));
+    const failed = symbols.getByRole("button", { name: /title.*Mismatched/ });
+    await expect(failed).toHaveAttribute("aria-expanded", "true");
+    const markers = [
+      within(failed).getByRole("img"),
+      within(
+        symbols.getByRole("button", { name: /title.*Unverified/ }),
+      ).getByRole("img"),
+      within(
+        symbols.getByRole("button", { name: /refresh.*Omitted/ }),
+      ).getByRole("img"),
+    ];
+    await expect(
+      new Set(markers.map((item) => getComputedStyle(item).color)).size,
+    ).toBe(3);
+    const unchecked = view.getByText("VERSION").parentElement!;
+    await expect(within(unchecked).queryByRole("img")).not.toBeInTheDocument();
+  },
+};
+
+export const LastCheckedWorkspace: Story = {
+  render: function Example(args) {
+    const [onLoad] = useState(() => loader(outline, result, "/staging"));
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <Button onClick={() => setOpen(!open)}>
+          {open ? "Leave view" : "Return to view"}
+        </Button>
+        {open && <ProjectConformance {...args} onLoad={onLoad} />}
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const view = within(canvasElement);
+    const selector = () => view.getByRole("combobox", { name: "Workspace" });
+    await expect(
+      await view.findByRole("combobox", { name: "Workspace" }),
+    ).toHaveValue("/work/staging/catalog · Active");
+    await userEvent.click(selector());
+    await userEvent.click(
+      await within(canvasElement.ownerDocument.body).findByRole("option", {
+        name: "/work/catalog",
+      }),
+    );
+    await userEvent.click(view.getByRole("button", { name: "Leave view" }));
+    await userEvent.click(view.getByRole("button", { name: "Return to view" }));
+    await expect(
+      await view.findByRole("combobox", { name: "Workspace" }),
+    ).toHaveValue("/work/staging/catalog · Active");
+    await userEvent.click(selector());
+    await userEvent.click(
+      await within(canvasElement.ownerDocument.body).findByRole("option", {
+        name: "/work/catalog",
+      }),
+    );
+    await runCheck(canvasElement);
+    await waitFor(() =>
+      expect(selector()).toHaveValue("/work/catalog · Active"),
+    );
+    await userEvent.click(selector());
+    await expect(
+      await within(canvasElement.ownerDocument.body).findByRole("option", {
+        name: "/work/staging/catalog",
+      }),
+    ).toBeVisible();
+  },
+};
+export const NoActiveWorkspace: Story = {
+  render: function Example(args) {
+    const [onLoad] = useState(() => loader(outline, result, null));
+    return <ProjectConformance {...args} onLoad={onLoad} />;
+  },
+  play: async ({ canvasElement }) => {
+    const view = within(canvasElement);
+    await expect(
+      await view.findByRole("combobox", { name: "Workspace" }),
+    ).toHaveValue("");
+    await expect(
+      view.getByRole("button", { name: "Check workspace" }),
+    ).toBeDisabled();
   },
 };

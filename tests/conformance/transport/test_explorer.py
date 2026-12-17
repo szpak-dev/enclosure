@@ -1,3 +1,5 @@
+from pathlib import Path
+from shutil import copytree
 from urllib.parse import urlsplit
 
 import pytest
@@ -38,6 +40,13 @@ def test_project_explorer_follows_accepted_design_and_workspace_evidence(project
     assert difference["expected"] != difference["observed"]
     assert result["verified"]
 
+    findings = next(action for action in workspace["actions"] if action["name"] == "read_architecture_health_findings")
+    path = urlsplit(findings["href"]).path
+    pin = {"expected_revision": result["revision"], "offset": 0, "limit": 1}
+    assert client.get(path, pin).status_code == 200
+    project.source(Source.BASELINE)
+    assert client.get(path, pin).status_code == 422
+
 
 @pytest.mark.django_db
 def test_project_without_accepted_architecture_has_empty_outline(fresh_project: Project) -> None:
@@ -68,3 +77,28 @@ def test_archived_finding_destinations(project: Project, client: Client) -> None
     assert coverage == {field: project.unit[field] for field in ("source_root", "coverage", "exclusions")}
     assert client.get(diagram_path, {**coordinates, "diagram_id": "absent"}).status_code == 422
     assert client.get(coverage_path, {**coordinates, "unit_key": "absent"}).status_code == 422
+
+
+@pytest.mark.django_db
+@pytest.mark.health
+def test_active_workspace_follows_completed_checks(project: Project, tmp_path: Path, client: Client) -> None:
+    project.activate()
+    listing = f"/api/projects/{project.resolution['project']['id']}/workspaces"
+    main = project.resolution["workspace"]["id"]
+    path = tmp_path / "second"
+    second = project.api.post(listing, {"root": str(path), "architecture_root": str(path)})["id"]
+
+    def active() -> list[str]:
+        return [item["id"] for item in project.api.get(listing)["items"] if item["active"]]
+
+    assert active() == []
+    project.report()
+    assert active() == [main]
+    check = f"{listing}/{second}/conformance-result"
+    assert client.get(check).status_code >= 400
+    assert active() == [main]
+    copytree(project.root, path)
+    project.api.get(check)
+    assert active() == [second]
+    project.report()
+    assert active() == [main]

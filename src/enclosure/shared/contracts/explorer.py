@@ -54,6 +54,7 @@ class ExplorerFinding(BaseModel):
 
 
 class WorkspaceConformanceResult(BaseModel):
+    revision: str = Field(description="Exact health report revision for freshness-checked evidence reads.")
     manifest_digest: str = Field(description="Exact accepted manifest evaluated by this workspace check.")
     notices: tuple[ExplorerFinding, ...] = Field(description="Every structural finding in this completed check.")
     omissions: tuple[OmittedAssertion, ...] = Field(description="Every explicitly omitted facet and its reason.")

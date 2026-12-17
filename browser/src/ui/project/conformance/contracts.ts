@@ -53,6 +53,7 @@ export type Omission = {
   omission: { reason: string };
 };
 export type CheckResult = {
+  revision: string;
   manifest_digest: string;
   verified: Reference[];
   notices: Finding[];

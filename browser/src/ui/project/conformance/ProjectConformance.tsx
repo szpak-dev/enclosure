@@ -8,11 +8,12 @@ import {
   Text,
 } from "@mantine/core";
 import { type Action, type Link, type Target } from "@siren-js/client";
-import { useMutation } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useWorkspaceCheck } from "./useWorkspaceCheck";
 import { useEffect, useMemo, useState } from "react";
 import type { SirenEntityProps } from "../../siren/SirenEntity";
 import { projectPresentation } from "../ProjectPresentation";
-import type { CheckResult, Outline } from "./contracts";
+import type { Outline } from "./contracts";
 import { indexOutline } from "./indexing";
 import { evidenceIndex, Outcome } from "./outcomes";
 import { OutcomeFilter } from "./OutcomeFilter";
@@ -20,7 +21,11 @@ import { AcceptedSources } from "./AcceptedView";
 import { FileExplorer } from "./FileExplorer";
 
 type Load = SirenEntityProps["onLoad"];
-type Workspace = { label: string; target: Target };
+type Workspace = { root: string; active: boolean; target: Target };
+
+function workspaceLabel(workspace: Workspace) {
+  return workspace.active ? `${workspace.root} · Active` : workspace.root;
+}
 type Loaded<T> =
   | { kind: "ready"; value: T }
   | { kind: "loading" }
@@ -35,14 +40,12 @@ async function workspaces(link: Link | undefined, load: Load) {
     const page = await load(pageLink);
     for (const item of page.entities) {
       const location = projectPresentation.itemTarget(item);
-      if (location.kind === "present")
-        options.push({
-          label: projectPresentation.text(
-            projectPresentation.itemProperties(item),
-            "root",
-          ),
-          target: location.target,
-        });
+      if (location.kind === "present") {
+        const { root, active } = projectPresentation.itemProperties(
+          item,
+        ) as Pick<Workspace, "root" | "active">;
+        options.push({ root, active, target: location.target });
+      }
     }
     pageLink = page.links.find((next) => next.rel.includes("next"));
   }
@@ -50,10 +53,16 @@ async function workspaces(link: Link | undefined, load: Load) {
 }
 
 function WorkspaceView({
+  project,
+  reloadOutline,
+  reloadChoices,
   outline,
   choices,
   onLoad,
 }: {
+  project: string;
+  reloadOutline: () => void;
+  reloadChoices: () => void;
   outline: Outline;
   choices: Loaded<Workspace[]>;
   onLoad: Load;
@@ -61,28 +70,20 @@ function WorkspaceView({
   const [selected, setSelected] = useState<string | null>(null);
   const options = choices.kind === "ready" ? choices.value : [];
   const workspace =
-    options.find((item) => item.label === selected) ?? options[0];
-  const check = useMutation({
-    mutationFn: async (target: Target) => {
-      const binding = await onLoad(target);
-      const action = binding.actions.find(
-        (action) => action.name === "check_workspace_conformance",
-      );
-      if (!action)
-        throw new Error(
-          "This workspace does not advertise a conformance check.",
-        );
-      const response = await onLoad(action.href);
-      const value = response.properties as CheckResult;
-      if (value.manifest_digest !== outline.manifest_digest)
-        throw new Error(
-          "The accepted design changed during this check. Reload the conformance view.",
-        );
-      return value;
-    },
-  });
+    options.find((item) => item.root === selected) ??
+    options.find((item) => item.active) ??
+    (options.length === 1 ? options[0] : undefined);
+  const { check, freshness } = useWorkspaceCheck(
+    project,
+    workspace?.target,
+    outline.manifest_digest,
+    onLoad,
+  );
+  const completed = check.data;
+  const stale =
+    !!completed && completed.result.manifest_digest !== outline.manifest_digest;
+  const result = stale ? undefined : completed?.result;
   const [picked, setPicked] = useState<string>();
-  const result = check.data;
   const [selectedFilter, setFilter] = useState(Outcome.All);
   const filter = result ? selectedFilter : Outcome.All;
   const index = useMemo(() => indexOutline(outline, result), [outline, result]);
@@ -105,7 +106,7 @@ function WorkspaceView({
   return (
     <Stack gap="md">
       <Group gap="xs">
-        {workspace && (
+        {options.length > 0 && (
           <Group gap="xs" wrap="nowrap" maw="100%">
             {options.length > 1 && (
               <Select
@@ -113,44 +114,94 @@ function WorkspaceView({
                 size="xs"
                 miw={0}
                 w="20rem"
-                data={options.map((item) => item.label)}
-                value={workspace.label}
+                data={options.map((item) => ({
+                  value: item.root,
+                  label: workspaceLabel(item),
+                }))}
+                value={workspace?.root ?? null}
+                placeholder="Select workspace"
                 onChange={(value) => {
-                  check.reset();
                   setFilter(Outcome.All);
                   setSelected(value);
+                  setPicked(undefined);
                 }}
                 allowDeselect={false}
               />
+            )}
+            {options.length === 1 && workspace && (
+              <Text size="xs" truncate="start" title={workspace.root}>
+                {workspaceLabel(workspace)}
+              </Text>
             )}
             <Button
               variant="default"
               size="xs"
               flex="0 0 auto"
-              loading={check.isPending}
-              onClick={() => check.mutate(workspace.target)}
+              disabled={!workspace}
+              loading={check.isFetching}
+              onClick={async () => {
+                const response = await check.refetch({ cancelRefetch: false });
+                if (response.isSuccess) reloadChoices();
+                if (
+                  response.isSuccess &&
+                  response.data.result.manifest_digest !==
+                    outline.manifest_digest
+                )
+                  reloadOutline();
+              }}
             >
-              {result ? "Check again" : "Check workspace"}
+              {completed ? "Check again" : "Check workspace"}
             </Button>
-            <OutcomeFilter
-              value={filter}
-              counts={evidence.counts}
-              disabled={!result}
-              onChange={setFilter}
-            />
+            {result && (
+              <OutcomeFilter
+                value={filter}
+                counts={evidence.counts}
+                onChange={setFilter}
+              />
+            )}
           </Group>
+        )}
+        {completed && (
+          <Text
+            component="time"
+            dateTime={completed.completedAt}
+            size="xs"
+            c="dimmed"
+            title={new Date(completed.completedAt).toLocaleString()}
+          >
+            Last checked{" "}
+            {new Date(completed.completedAt).toLocaleString(undefined, {
+              dateStyle: "short",
+              timeStyle: "short",
+            })}
+          </Text>
         )}
         {result && (
           <Text role="status" size="sm" c="dimmed">
             {summary || "No findings"}
           </Text>
         )}
-        {choices.kind === "ready" && !workspace && (
+        {choices.kind === "ready" && options.length === 0 && (
           <Text size="sm" c="dimmed">
             No workspace check available
           </Text>
         )}
       </Group>
+      {freshness.isFetching && (
+        <Text role="status" size="xs" c="dimmed">
+          Checking saved result…
+        </Text>
+      )}
+      {freshness.isError && !stale && (
+        <Alert variant="default" title="Saved check could not be confirmed">
+          {message(freshness.error)} Check again to update the result.
+        </Alert>
+      )}
+      {stale && (
+        <Alert variant="default" title="Previous check is stale">
+          The accepted design has changed. Check again to compare this design.
+        </Alert>
+      )}
       {check.isError && (
         <Alert color="red" title="Check unavailable">
           {message(check.error)}
@@ -161,7 +212,7 @@ function WorkspaceView({
         picked={picked}
         setPicked={setPicked}
         index={index}
-        markers={evidence.markers}
+        evidence={evidence}
         filter={filter}
         checked={!!result}
       />
@@ -183,14 +234,26 @@ export function ProjectConformance({
   onLoad: Load;
 }) {
   const [outline, setOutline] = useState<Loaded<Outline>>({ kind: "loading" });
-  const [choices, setChoices] = useState<Loaded<Workspace[]>>({
-    kind: "loading",
+  const client = useQueryClient();
+  const choicesKey = [
+    "project-workspaces",
+    outlineLink.href.toString(),
+    workspaceLink?.href.toString(),
+  ];
+  const bindings = useQuery({
+    queryKey: choicesKey,
+    queryFn: () => workspaces(workspaceLink, onLoad),
+    retry: false,
   });
+  const choices: Loaded<Workspace[]> = bindings.isError
+    ? { kind: "error", message: message(bindings.error) }
+    : bindings.isSuccess
+      ? { kind: "ready", value: bindings.data }
+      : { kind: "loading" };
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     let current = true;
     setOutline({ kind: "loading" });
-    setChoices({ kind: "loading" });
     void onLoad(outlineLink.href)
       .then((response) => {
         if (current)
@@ -199,17 +262,10 @@ export function ProjectConformance({
       .catch((error) => {
         if (current) setOutline({ kind: "error", message: message(error) });
       });
-    void workspaces(workspaceLink, onLoad)
-      .then((value) => {
-        if (current) setChoices({ kind: "ready", value });
-      })
-      .catch((error) => {
-        if (current) setChoices({ kind: "error", message: message(error) });
-      });
     return () => {
       current = false;
     };
-  }, [outlineLink, workspaceLink, onLoad, retry]);
+  }, [outlineLink, onLoad, retry]);
   if (outline.kind === "loading")
     return <Skeleton role="status" aria-label="Loading conformance" h={32} />;
   if (outline.kind === "error")
@@ -244,7 +300,12 @@ export function ProjectConformance({
         }}
       >
         <WorkspaceView
-          key={outline.value.manifest_digest}
+          key={outlineLink.href.toString()}
+          project={outlineLink.href.toString()}
+          reloadOutline={() => setRetry((value) => value + 1)}
+          reloadChoices={() =>
+            void client.invalidateQueries({ queryKey: choicesKey })
+          }
           outline={outline.value}
           choices={choices}
           onLoad={onLoad}

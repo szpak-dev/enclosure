@@ -13,12 +13,15 @@ from wireup import injectable
 from .....shared.contracts.health_storage import HealthArtifactBudgetKey, HealthArtifactCollection
 from .... import models
 from ....errors import HealthArtifactConflict, HealthArtifactTooLarge, HealthArtifactUnavailable, ProjectsError
+from ...workspaces.repository import WorkspaceRepository
 from .model import HealthArtifact, HealthArtifactInputs, StoredHealthArtifact, StoredHealthPage
 
 
 @injectable
 @dataclass(frozen=True)
 class HealthArtifactRepository:
+    workspaces: WorkspaceRepository
+
     def publish(self, artifact: HealthArtifact) -> None:
         report = artifact.report
         collections = {
@@ -88,6 +91,7 @@ class HealthArtifactRepository:
                     if used + required <= budget:
                         break
                 models.HealthArtifact.objects.filter(pk__in=evicted).delete()
+            self.workspaces.activate(artifact.evaluation.project.id, artifact.evaluation.workspace.id)
             if existing is not None:
                 existing.published_at = now
                 existing.expires_at = expires_at

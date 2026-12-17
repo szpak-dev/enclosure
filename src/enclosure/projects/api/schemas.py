@@ -341,8 +341,12 @@ class ArchitectureConfigurationPage(StrictSchema):
     limit: int = Field(description="Maximum items requested for this page.", ge=1, le=100)
 
 
+class ListedWorkspace(WorkspaceBinding):
+    active: bool = Field(description="Whether this workspace completed the project's most recent health check.")
+
+
 class WorkspacePage(StrictSchema):
-    items: list[WorkspaceBinding] = Field(description="Workspace bindings in this bounded page.")
+    items: list[ListedWorkspace] = Field(description="Workspace bindings in this bounded page.")
     has_more: bool = Field(description="Whether another page of workspaces remains.")
     next_offset: int = Field(description="Item offset for the next page.", ge=0)
     limit: int = Field(description="Maximum items requested for this page.", ge=1, le=100)

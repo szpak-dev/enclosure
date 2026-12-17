@@ -327,6 +327,7 @@ The OpenAPI components define these named transport schemas:
 - `LanguageObservationScope`
 - `LanguageRuleReference`
 - `LanguageScope`
+- `ListedWorkspace`
 - `MemberCoordinate`
 - `MethodAssertion`
 - `MethodAssertionReference`

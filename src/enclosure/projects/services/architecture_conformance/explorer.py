@@ -4,7 +4,7 @@ from wireup import injectable
 
 from ....shared.contracts.architecture import ArchitectureContractUnitContract
 from ....shared.contracts.assertions import ArchitectureAssertionKind
-from ....shared.contracts.comparison import ArchitectureComparison, ArchitectureFindingKind, AssertionStatus
+from ....shared.contracts.comparison import ArchitectureFindingKind, AssertionStatus
 from ....shared.contracts.evidence import ObservationScopeKind
 from ....shared.contracts.explorer import (
     AcceptedCoverageView,
@@ -15,6 +15,7 @@ from ....shared.contracts.explorer import (
     ProjectConformanceOutline,
     WorkspaceConformanceResult,
 )
+from ....shared.contracts.health import ProjectHealthReport
 from ....shared.contracts.operating import OperatingContractBindingState
 from ...errors import ProjectsError
 from ..adapters.diagrams import DiagramStructureAdapter
@@ -88,8 +89,10 @@ class ConformanceExplorer:
             ),
         )
 
-    def result(self, comparison: ArchitectureComparison) -> WorkspaceConformanceResult:
+    def result(self, report: ProjectHealthReport) -> WorkspaceConformanceResult:
+        comparison = report.comparison
         return WorkspaceConformanceResult(
+            revision=report.revision,
             manifest_digest=comparison.inputs.manifest_digest,
             notices=tuple(
                 ExplorerFinding(
