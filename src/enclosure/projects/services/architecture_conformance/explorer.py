@@ -2,10 +2,13 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
+from ....shared.contracts.architecture import ArchitectureContractUnitContract
 from ....shared.contracts.assertions import ArchitectureAssertionKind
 from ....shared.contracts.comparison import ArchitectureComparison, ArchitectureFindingKind, AssertionStatus
 from ....shared.contracts.evidence import ObservationScopeKind
 from ....shared.contracts.explorer import (
+    AcceptedCoverageView,
+    AcceptedDiagramView,
     ExplorerAssertion,
     ExplorerFinding,
     ExplorerTypeName,
@@ -13,6 +16,9 @@ from ....shared.contracts.explorer import (
     WorkspaceConformanceResult,
 )
 from ....shared.contracts.operating import OperatingContractBindingState
+from ...errors import ProjectsError
+from ..adapters.diagrams import DiagramStructureAdapter
+from ..architecture_contracts.service import ArchitectureContractsService
 from ..architecture_manifests.service import ArchitectureManifestService
 from ..contracts.service import OperatingContractsService
 
@@ -22,6 +28,30 @@ from ..contracts.service import OperatingContractsService
 class ConformanceExplorer:
     contracts: OperatingContractsService
     manifests: ArchitectureManifestService
+    publications: ArchitectureContractsService
+    diagrams: DiagramStructureAdapter
+
+    def _accepted_unit(self, project_id: str, publication_id: str, unit_key: str) -> ArchitectureContractUnitContract:
+        for unit in self.publications.get(project_id, publication_id).units:
+            if unit.key == unit_key:
+                return unit
+        raise ProjectsError("The requested unit does not belong to this publication.")
+
+    def coverage_view(self, project_id: str, publication_id: str, unit_key: str) -> AcceptedCoverageView:
+        unit = self._accepted_unit(project_id, publication_id, unit_key)
+        return AcceptedCoverageView(source_root=unit.source_root, coverage=unit.coverage, exclusions=unit.exclusions)
+
+    def diagram_view(self, project_id: str, publication_id: str, unit_key: str, diagram_id: str) -> AcceptedDiagramView:
+        unit = self._accepted_unit(project_id, publication_id, unit_key)
+        for diagram in unit.diagrams:
+            if diagram.diagram_id == diagram_id:
+                return AcceptedDiagramView(
+                    diagram_id=diagram_id,
+                    diagram_revision=diagram.diagram_revision,
+                    diagram_kind=diagram.kind,
+                    source=self.diagrams.archived_source(diagram),
+                )
+        raise ProjectsError("The requested diagram does not belong to this accepted unit.")
 
     def outline(self, project_id: str) -> ProjectConformanceOutline:
         binding = self.contracts.get_binding(project_id)
@@ -29,7 +59,7 @@ class ConformanceExplorer:
             self.manifests.accepted(binding) if binding.state == OperatingContractBindingState.CONFIGURED else None
         )
         if manifest is None:
-            return ProjectConformanceOutline(manifest_digest=None, assertions=(), types=())
+            return ProjectConformanceOutline(publication_id=None, manifest_digest=None, assertions=(), types=())
         assertions = []
         for unit in manifest.units:
             coordinates = unit.coordinates()
@@ -49,6 +79,7 @@ class ConformanceExplorer:
                     )
                 )
         return ProjectConformanceOutline(
+            publication_id=manifest.publication_id,
             manifest_digest=manifest.digest,
             assertions=tuple(assertions),
             types=tuple(

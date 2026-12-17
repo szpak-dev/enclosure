@@ -9,10 +9,14 @@ import {
 } from "@mantine/core";
 import { type Action, type Link, type Target } from "@siren-js/client";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SirenEntityProps } from "../../siren/SirenEntity";
 import { projectPresentation } from "../ProjectPresentation";
 import type { CheckResult, Outline } from "./contracts";
+import { indexOutline } from "./indexing";
+import { evidenceIndex, Outcome } from "./outcomes";
+import { OutcomeFilter } from "./OutcomeFilter";
+import { AcceptedSources } from "./AcceptedView";
 import { FileExplorer } from "./FileExplorer";
 
 type Load = SirenEntityProps["onLoad"];
@@ -77,7 +81,15 @@ function WorkspaceView({
       return value;
     },
   });
+  const [picked, setPicked] = useState<string>();
   const result = check.data;
+  const [selectedFilter, setFilter] = useState(Outcome.All);
+  const filter = result ? selectedFilter : Outcome.All;
+  const index = useMemo(() => indexOutline(outline, result), [outline, result]);
+  const evidence = useMemo(
+    () => evidenceIndex(index.files, index.outside),
+    [index],
+  );
   const unverified =
     result?.notices.filter((note) => note.kind === "unverified").length ?? 0;
   const summary =
@@ -105,6 +117,7 @@ function WorkspaceView({
                 value={workspace.label}
                 onChange={(value) => {
                   check.reset();
+                  setFilter(Outcome.All);
                   setSelected(value);
                 }}
                 allowDeselect={false}
@@ -119,6 +132,12 @@ function WorkspaceView({
             >
               {result ? "Check again" : "Check workspace"}
             </Button>
+            <OutcomeFilter
+              value={filter}
+              counts={evidence.counts}
+              disabled={!result}
+              onChange={setFilter}
+            />
           </Group>
         )}
         {result && (
@@ -137,17 +156,29 @@ function WorkspaceView({
           {message(check.error)}
         </Alert>
       )}
-      <FileExplorer outline={outline} result={result} />
+      <FileExplorer
+        key={filter}
+        picked={picked}
+        setPicked={setPicked}
+        index={index}
+        markers={evidence.markers}
+        filter={filter}
+        checked={!!result}
+      />
     </Stack>
   );
 }
 
 export function ProjectConformance({
   outlineLink,
+  diagramAction,
+  coverageAction,
   workspaceLink,
   onLoad,
 }: {
   outlineLink: Action;
+  diagramAction?: Action | undefined;
+  coverageAction?: Action | undefined;
   workspaceLink: Link | undefined;
   onLoad: Load;
 }) {
@@ -205,12 +236,20 @@ export function ProjectConformance({
       {choices.kind === "error" && (
         <Alert title="Workspaces unavailable">{choices.message}</Alert>
       )}
-      <WorkspaceView
-        key={outline.value.manifest_digest}
-        outline={outline.value}
-        choices={choices}
-        onLoad={onLoad}
-      />
+      <AcceptedSources.Provider
+        value={{
+          publication: outline.value.publication_id,
+          diagram: diagramAction,
+          coverage: coverageAction,
+        }}
+      >
+        <WorkspaceView
+          key={outline.value.manifest_digest}
+          outline={outline.value}
+          choices={choices}
+          onLoad={onLoad}
+        />
+      </AcceptedSources.Provider>
     </Stack>
   );
 }

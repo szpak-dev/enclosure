@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pydantic import JsonValue
 from wireup import injectable
 
+from .....shared.contracts.architecture import ArchitectureContractDiagramContract
 from .....shared.contracts.authoring import DiagramAuthoringContext
 from .....shared.contracts.structure import ClassStructureContract, TreeStructureContract
 from .....shared.contracts.universal import StructuralDiagramKind
@@ -16,6 +17,10 @@ from .compiler import UniversalContractCompiler
 class DiagramStructureService:
     mermaiden: MermaidenService
     compiler: UniversalContractCompiler
+
+    def archived_source(self, diagram: ArchitectureContractDiagramContract) -> str:
+        self.validate_identity(diagram.snapshot, diagram.snapshot_version, diagram.registry_fingerprint, diagram.kind)
+        return self.mermaiden.render_source(self.mermaiden.restore(diagram.snapshot))
 
     def tree_structure(
         self, snapshot: dict[str, JsonValue], snapshot_version: int, registry_fingerprint: str

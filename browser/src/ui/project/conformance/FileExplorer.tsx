@@ -7,43 +7,58 @@ import {
   Text,
   Tree,
   useTree,
+  getTreeExpandedState,
+  Tooltip,
 } from "@mantine/core";
 import {
   IconAlertCircle,
+  IconHelpCircle,
+  IconCircleMinus,
   IconFolder,
   IconFolderOpen,
   IconFile,
 } from "@tabler/icons-react";
-import { useMemo, useState } from "react";
-import type { CheckResult, Outline } from "./contracts";
-import { fileTree, indexOutline } from "./indexing";
+import { useMemo } from "react";
+import { Outcome, filterEvidence, evidenceIndex } from "./outcomes";
+import { fileTree, type indexOutline } from "./indexing";
 import { Explanation, FileDetails } from "./FileDetails";
 
 export function FileExplorer({
-  outline,
-  result,
+  picked,
+  setPicked,
+  index,
+  markers,
+  filter,
+  checked,
 }: {
-  outline: Outline;
-  result?: CheckResult | undefined;
+  picked: string | undefined;
+  setPicked: (path: string) => void;
+  index: ReturnType<typeof indexOutline>;
+  markers: ReturnType<typeof evidenceIndex>["markers"];
+  filter: Outcome;
+  checked: boolean;
 }) {
-  const { files, signatures, outside } = useMemo(
-    () => indexOutline(outline, result),
-    [outline, result],
+  const { signatures } = index;
+  const { files, outside } = useMemo(
+    () => filterEvidence(index.files, index.outside, filter),
+    [index, filter],
   );
   const data = useMemo(() => fileTree(files.keys()), [files]);
   let firstNode = data[0];
   while (firstNode?.children) firstNode = firstNode.children[0];
   const first = firstNode?.value;
-  const [picked, setPicked] = useState(first);
   const path = picked && files.has(picked) ? picked : first;
   const file = path ? files.get(path) : undefined;
   const tree = useTree({
-    initialExpandedState: Object.fromEntries(
-      (first?.split("/").slice(0, -1) ?? []).map((_, index, parts) => [
-        parts.slice(0, index + 1).join("/") + "/",
-        true,
-      ]),
-    ),
+    initialExpandedState:
+      filter !== Outcome.All
+        ? getTreeExpandedState(data, "*")
+        : Object.fromEntries(
+            (path?.split("/").slice(0, -1) ?? []).map((_, index, parts) => [
+              parts.slice(0, index + 1).join("/") + "/",
+              true,
+            ]),
+          ),
     selectedState: path ? [path] : [],
     onSelectedStateChange: (selection) => {
       const next = selection[0];
@@ -53,7 +68,10 @@ export function FileExplorer({
   return (
     <Stack gap="md">
       {outside.length > 0 && (
-        <Accordion variant="default">
+        <Accordion
+          variant="default"
+          defaultValue={filter === Outcome.All ? null : "coverage"}
+        >
           <Accordion.Item value="coverage">
             <Accordion.Control>
               Findings outside declared files ({outside.length})
@@ -75,11 +93,13 @@ export function FileExplorer({
           </Accordion.Item>
         </Accordion>
       )}
-      {!file ? (
+      {!file && !outside.length ? (
         <Text size="sm" c="dimmed">
-          No files declared.
+          {filter === Outcome.All
+            ? "No files declared."
+            : "No results for this filter."}
         </Text>
-      ) : (
+      ) : file ? (
         <Grid gap={{ base: "md", sm: "xl" }}>
           <Grid.Col span={{ base: 12, sm: 4 }}>
             <ScrollArea.Autosize
@@ -113,16 +133,21 @@ export function FileExplorer({
                       ? IconFolderOpen
                       : IconFolder
                     : IconFile;
-                  const entry = files.get(node.value);
-                  const flagged =
-                    entry &&
-                    (entry.coverage.length > 0 ||
-                      entry.requirements.some((row) => row.notices.length) ||
-                      entry.declarations.some(
-                        (view) =>
-                          view.notices.length ||
-                          view.members.some((row) => row.notices.length),
-                      ));
+                  const flags = markers.get(node.value);
+                  const visible =
+                    filter === Outcome.All
+                      ? [...(flags ?? [])]
+                      : flags?.has(filter)
+                        ? [filter]
+                        : [];
+                  const AlertIcon =
+                    visible.includes(Outcome.Files) ||
+                    visible.includes(Outcome.Symbols)
+                      ? IconAlertCircle
+                      : visible.includes(Outcome.Unverified)
+                        ? IconHelpCircle
+                        : IconCircleMinus;
+                  const description = visible.join(", ");
                   return (
                     <Group {...elementProps} gap={6} wrap="nowrap">
                       <Icon size={14} aria-hidden="true" />
@@ -133,12 +158,14 @@ export function FileExplorer({
                       >
                         {node.label}
                       </Text>
-                      {flagged && (
-                        <IconAlertCircle
-                          size={14}
-                          aria-label="Has findings or omissions"
-                          role="img"
-                        />
+                      {description && (
+                        <Tooltip label={description}>
+                          <AlertIcon
+                            size={14}
+                            aria-label={description}
+                            role="img"
+                          />
+                        </Tooltip>
                       )}
                     </Group>
                   );
@@ -150,11 +177,12 @@ export function FileExplorer({
             <FileDetails
               file={file}
               signatures={signatures}
-              checked={!!result}
+              matched={filter === Outcome.Matched}
+              checked={checked}
             />
           </Grid.Col>
         </Grid>
-      )}
+      ) : null}
     </Stack>
   );
 }

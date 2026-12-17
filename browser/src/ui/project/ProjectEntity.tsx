@@ -8,6 +8,10 @@ import {
   Section,
 } from "../resource/ResourcePrimitives";
 import type { SirenEntityProps } from "../siren/SirenEntity";
+import {
+  acceptedDiagramAction,
+  acceptedCoverageAction,
+} from "./conformance/AcceptedView";
 import { ProjectConformance } from "./conformance/ProjectConformance";
 import { ProjectActions } from "./ProjectActions";
 import { projectPresentation } from "./ProjectPresentation";
@@ -109,7 +113,12 @@ export function ProjectEntity({
       <ProjectActions
         actions={actions}
         dangerNames={[]}
-        omitNames={["get_project", "get_project_conformance_outline"]}
+        omitNames={[
+          "get_project",
+          "get_project_conformance_outline",
+          acceptedDiagramAction,
+          acceptedCoverageAction,
+        ]}
         onRefresh={onRefresh}
         primaryName="update_project"
         values={
@@ -177,6 +186,12 @@ export function ProjectEntity({
           <Tabs.Panel value="conformance" pt="md">
             <ProjectConformance
               outlineLink={outlineLink}
+              diagramAction={entity.actions.find(
+                (action) => action.name === acceptedDiagramAction,
+              )}
+              coverageAction={entity.actions.find(
+                (action) => action.name === acceptedCoverageAction,
+              )}
               workspaceLink={runtime[0]}
               onLoad={onLoad}
             />

@@ -69,6 +69,8 @@ that operation.
 | `POST` | `/api/projects/workspace-resolutions` | `resolve_workspace` | Resolve a workspace |
 | `GET` | `/api/projects/{project_id}` | `get_project` | Get a project |
 | `PUT` | `/api/projects/{project_id}` | `update_project` | Update a project |
+| `GET` | `/api/projects/{project_id}/accepted-coverage` | `get_accepted_coverage` | Read accepted coverage |
+| `GET` | `/api/projects/{project_id}/accepted-diagram` | `get_accepted_diagram` | Read accepted diagram |
 | `GET` | `/api/projects/{project_id}/architecture-configurations` | `find_project_architecture_configurations` | List project architecture configurations |
 | `GET` | `/api/projects/{project_id}/architecture-configurations/{configuration_id}` | `get_project_architecture_configuration` | Get project architecture configuration |
 | `GET` | `/api/projects/{project_id}/architecture-configurations/{configuration_id}/content` | `read_project_architecture_configuration_content` | Read architecture configuration content |
@@ -179,6 +181,8 @@ that operation.
 
 The OpenAPI components define these named transport schemas:
 
+- `AcceptedCoverageView`
+- `AcceptedDiagramView`
 - `AnySourceName`
 - `ApplyDiagramCommand`
 - `ApplyDiagramCommandBatch`

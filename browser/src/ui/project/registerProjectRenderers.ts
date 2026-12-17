@@ -1,3 +1,4 @@
+import { AcceptedDiagram, AcceptedCoverage } from "./conformance/AcceptedView";
 import { sirenRegistry } from "../siren/SirenRegistry";
 import {
   ArchitectureConfigurationCollection,
@@ -46,5 +47,21 @@ export function registerProjectRenderers(): void {
     ProjectArtifactEntity,
   );
   sirenRegistry.entities.register("comparison", ProjectArtifactEntity);
+  sirenRegistry.entities.registerWhen(
+    "accepted-diagram",
+    (entity) =>
+      Object.hasOwn(entity.properties, "diagram_kind") &&
+      Object.hasOwn(entity.properties, "diagram_revision") &&
+      Object.hasOwn(entity.properties, "source"),
+    AcceptedDiagram,
+  );
+  sirenRegistry.entities.registerWhen(
+    "accepted-coverage",
+    (entity) =>
+      Object.hasOwn(entity.properties, "source_root") &&
+      Object.hasOwn(entity.properties, "coverage") &&
+      Object.hasOwn(entity.properties, "exclusions"),
+    AcceptedCoverage,
+  );
   registered = true;
 }

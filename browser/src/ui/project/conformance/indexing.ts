@@ -1,4 +1,4 @@
-import type { Signature } from "./languages/signature";
+import { signatureText, type Signature } from "./languages/signature";
 import {
   referenceKey,
   type CheckResult,
@@ -15,12 +15,17 @@ export type Row = {
   verified: boolean;
   notices: Notice[];
 };
-export type ClassView = Row & { members: Row[] };
+export type ClassView = Row & {
+  members: Row[];
+  contextOnly?: boolean;
+  occurrence?: number;
+};
 export type FileView = {
   path: string;
   declarations: ClassView[];
   requirements: Row[];
   coverage: Notice[];
+  hasSymbols: boolean;
 };
 
 function append<T>(map: Map<string, T[]>, key: string, value: T) {
@@ -43,6 +48,7 @@ export function indexOutline(outline: Outline, result?: CheckResult) {
       declarations: [],
       requirements: [],
       coverage: [],
+      hasSymbols: false,
     };
     files.set(path, file);
     return file;
@@ -77,6 +83,7 @@ export function indexOutline(outline: Outline, result?: CheckResult) {
         file.requirements.push(row);
         break;
       case "class":
+        file.hasSymbols = true;
         file.declarations.push({
           ...row,
           signature: signatures.owners(coordinate.owners),
@@ -88,8 +95,16 @@ export function indexOutline(outline: Outline, result?: CheckResult) {
     }
   }
   for (const file of files.values()) {
-    for (const view of file.declarations)
+    const names = new Map<string, ClassView[]>();
+    for (const view of file.declarations) {
       view.members = members.get(view.key) ?? [];
+      append(names, signatureText(view.signature), view);
+    }
+    for (const group of names.values())
+      if (group.length > 1)
+        group.forEach((view, index) => {
+          view.occurrence = index + 1;
+        });
   }
   for (const note of coverage) {
     const file = files.get(note.coordinate.path);

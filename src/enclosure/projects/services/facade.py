@@ -7,7 +7,12 @@ from wireup import injectable
 
 from ...shared.contracts.architecture import ArchitectureContractPublication
 from ...shared.contracts.evidence import ArchitectureEvidencePage
-from ...shared.contracts.explorer import ProjectConformanceOutline, WorkspaceConformanceResult
+from ...shared.contracts.explorer import (
+    AcceptedCoverageView,
+    AcceptedDiagramView,
+    ProjectConformanceOutline,
+    WorkspaceConformanceResult,
+)
 from ...shared.contracts.health import HealthFindingKind, HealthFindingPage, ProjectHealthReport
 from ...shared.contracts.manifest import ArchitectureContractManifest
 from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureOmissionPage, ArchitectureReceiptPage
@@ -378,6 +383,14 @@ class ProjectsService:
             input.boundaries_yaml,
             input.shape_yaml,
         )
+
+    def accepted_diagram(
+        self, project_id: str, publication_id: str, unit_key: str, diagram_id: str
+    ) -> AcceptedDiagramView:
+        return self.explorer.diagram_view(project_id, publication_id, unit_key, diagram_id)
+
+    def accepted_coverage(self, project_id: str, publication_id: str, unit_key: str) -> AcceptedCoverageView:
+        return self.explorer.coverage_view(project_id, publication_id, unit_key)
 
     def conformance_outline(self, project_id: str) -> ProjectConformanceOutline:
         self.registry.get(project_id)

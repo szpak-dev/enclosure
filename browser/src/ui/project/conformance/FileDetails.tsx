@@ -1,7 +1,7 @@
 import { Accordion, Group, Stack, Text, Title } from "@mantine/core";
 import type { FileView, Notice, Row } from "./indexing";
 import { SignatureCode } from "./SignatureCode";
-import { signatureText } from "./languages/signature";
+import { OriginLink } from "./AcceptedView";
 import { facet, label, type Signatures } from "./presentation";
 
 export function Explanation({
@@ -14,9 +14,12 @@ export function Explanation({
   const subject = facet(note.coordinate);
   if ("omission" in note)
     return (
-      <Text size="sm">
-        {subject} — {note.omission.reason}
-      </Text>
+      <Stack gap={2}>
+        <Text size="sm">
+          {subject} — {note.omission.reason}
+        </Text>
+        <OriginLink reference={note.assertion_reference} />
+      </Stack>
     );
   return (
     <Stack gap={2}>
@@ -43,6 +46,7 @@ export function Explanation({
           </Text>
         </Stack>
       ))}
+      <OriginLink reference={note.assertion_reference} />
     </Stack>
   );
 }
@@ -102,21 +106,20 @@ function SymbolRow({
 
 export function FileDetails({
   file,
+  matched,
   signatures,
   checked,
 }: {
   file: FileView;
+  matched: boolean;
   signatures: Signatures;
   checked: boolean;
 }) {
-  const counts = new Map<string, number>();
-  for (const view of file.declarations) {
-    const name = signatureText(view.signature);
-    counts.set(name, (counts.get(name) ?? 0) + 1);
-  }
-  const views = new Map<string, number>();
   return (
     <Stack gap="md" aria-label="Expected symbols">
+      {matched && file.requirements.length > 0 && (
+        <Text size="sm">File matched</Text>
+      )}
       {file.requirements
         .filter((row) => row.notices.length || (checked && !row.verified))
         .map((row) => (
@@ -140,23 +143,20 @@ export function FileDetails({
         </Stack>
       ))}
       {file.declarations.map((view) => {
-        const name = signatureText(view.signature);
-        const occurrence = (views.get(name) ?? 0) + 1;
-        views.set(name, occurrence);
-        const repeated = (counts.get(name) ?? 0) > 1;
         return (
           <Stack gap={2} key={view.key}>
             <Group gap="sm">
               <Title order={2} size="h5">
                 <SignatureCode tokens={view.signature} />
               </Title>
-              {repeated && (
+              {view.occurrence && (
                 <Text size="xs" c="dimmed">
-                  View {occurrence}
+                  View {view.occurrence}
                 </Text>
               )}
             </Group>
-            {(view.notices.length > 0 || (checked && !view.verified)) && (
+            {(view.notices.length > 0 ||
+              (checked && !view.verified && !view.contextOnly)) && (
               <SymbolRow
                 row={{ ...view, signature: ["Declaration"] }}
                 checked={checked}
@@ -174,7 +174,7 @@ export function FileDetails({
           </Stack>
         );
       })}
-      {!file.declarations.length && file.requirements.length > 0 && (
+      {!file.hasSymbols && file.requirements.length > 0 && (
         <Text c="dimmed" size="sm">
           No symbols declared in this file.
         </Text>

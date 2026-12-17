@@ -80,9 +80,11 @@ class MermaidenService:
         snapshot = self._application.snapshot(diagram).to_dict()
         if snapshot["draft"] is True:
             return DiagramState(snapshot=snapshot, source="")
+        return DiagramState(snapshot=snapshot, source=self.render_source(diagram))
+
+    def render_source(self, diagram: domain.DiagramModel) -> str:
         self.validate_render(diagram)
-        source = self._application.render(diagram)
-        return DiagramState(snapshot=snapshot, source=source)
+        return self._application.render(diagram)
 
     def validate_render(self, diagram: domain.DiagramModel) -> None:
         report = self._application.validate_render(diagram)

@@ -18,6 +18,7 @@ it("keeps repeated class views independent and keeps coverage-only locations out
   const second = { ...first, diagram_id: "ledger" };
   const price = { kind: "property", owner: first, name: "price" } as const;
   const outline: Outline = {
+    publication_id: "publication",
     manifest_digest: "design",
     types: [],
     assertions: [

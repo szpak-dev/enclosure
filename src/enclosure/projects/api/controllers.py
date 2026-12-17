@@ -16,7 +16,12 @@ from sirenity import (
 
 from ...shared.contracts.architecture import ArchitectureContractPublication
 from ...shared.contracts.evidence import ArchitectureEvidencePage
-from ...shared.contracts.explorer import ProjectConformanceOutline, WorkspaceConformanceResult
+from ...shared.contracts.explorer import (
+    AcceptedCoverageView,
+    AcceptedDiagramView,
+    ProjectConformanceOutline,
+    WorkspaceConformanceResult,
+)
 from ...shared.contracts.health import HealthFindingPage, ProjectHealthReport
 from ...shared.contracts.manifest import ArchitectureContractManifest
 from ...shared.contracts.operating import OperatingContractBindingState
@@ -545,6 +550,41 @@ class ProjectsController(ControllerBase):
             query.offset,
             query.limit,
         )
+
+    @route.get(
+        "/{project_id}/accepted-diagram",
+        response=AcceptedDiagramView,
+        operation_id="get_accepted_diagram",
+        summary="Read accepted diagram",
+        description="Read the diagram pinned by an immutable project architecture publication.",
+    )
+    def accepted_diagram(
+        self,
+        request,
+        project_id: Annotated[str, Path(description="Project identifier.")],
+        publication_id: Annotated[str, Query(description="Immutable architecture publication identifier.")],
+        unit_key: Annotated[str, Query(description="Unit within the publication.")],
+        diagram_id: Annotated[str, Query(description="Archived diagram identifier.")],
+    ):
+        return DjangoRequest.resolve(request, ProjectsService).accepted_diagram(
+            project_id, publication_id, unit_key, diagram_id
+        )
+
+    @route.get(
+        "/{project_id}/accepted-coverage",
+        response=AcceptedCoverageView,
+        operation_id="get_accepted_coverage",
+        summary="Read accepted coverage",
+        description="Read the coverage pinned by an immutable project architecture publication.",
+    )
+    def accepted_coverage(
+        self,
+        request,
+        project_id: Annotated[str, Path(description="Project identifier.")],
+        publication_id: Annotated[str, Query(description="Immutable architecture publication identifier.")],
+        unit_key: Annotated[str, Query(description="Unit within the publication.")],
+    ):
+        return DjangoRequest.resolve(request, ProjectsService).accepted_coverage(project_id, publication_id, unit_key)
 
     @route.get(
         "/{project_id}/conformance-outline",

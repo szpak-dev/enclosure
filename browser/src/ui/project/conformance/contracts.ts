@@ -59,6 +59,7 @@ export type CheckResult = {
   omissions: Omission[];
 };
 export type Outline = {
+  publication_id: string | null;
   manifest_digest: string | null;
   types: { identity: Identity; name: string }[];
   assertions: {
