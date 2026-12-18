@@ -10,6 +10,7 @@ from ...shared.contracts.evidence import ArchitectureEvidencePage
 from ...shared.contracts.explorer import (
     AcceptedCoverageView,
     AcceptedDiagramView,
+    LatestWorkspaceCheck,
     ProjectConformanceOutline,
     WorkspaceConformanceResult,
 )
@@ -397,7 +398,11 @@ class ProjectsService:
         return self.explorer.outline(project_id)
 
     def workspace_conformance(self, project_id: str, workspace_id: str) -> WorkspaceConformanceResult:
-        return self.explorer.result(self.check_health(project_id, workspace_id))
+        return self.architecture_conformance.workspace_conformance(project_id, workspace_id)
+
+    def latest_workspace_check(self, project_id: str, workspace_id: str) -> LatestWorkspaceCheck:
+        self.workspaces.get(project_id, workspace_id)
+        return LatestWorkspaceCheck(completed=self.architecture_conformance.checks.latest(project_id, workspace_id))
 
     def check_health(self, project_id: str, workspace_id: str) -> ProjectHealthReport:
         return self.architecture_conformance.check_health(project_id, workspace_id)

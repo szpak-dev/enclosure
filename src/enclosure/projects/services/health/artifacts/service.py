@@ -1,5 +1,6 @@
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from hashlib import sha256
 
 from wireup import injectable
@@ -8,7 +9,7 @@ from .....shared.contracts.health import ProjectHealthReport
 from .....shared.contracts.health_storage import HealthArtifactCollection
 from ....errors import HealthArtifactStale
 from .freshness import HealthFreshnessService
-from .model import HealthArtifact, StoredHealthPage
+from .model import HealthArtifact, StoredHealthArtifact, StoredHealthPage
 from .repository import HealthArtifactRepository
 
 
@@ -39,6 +40,14 @@ class HealthArtifactService:
         self.repository.publish(artifact.model_copy(update={"report": report}))
         return report
 
+    def _current(self, project_id: str, workspace_id: str, revision: str) -> StoredHealthArtifact:
+        artifact = self.repository.get(project_id, workspace_id, revision)
+        self.freshness.assert_current(artifact)
+        return artifact
+
+    def confirm(self, project_id: str, workspace_id: str, revision: str) -> datetime:
+        return self.repository.confirm(self._current(project_id, workspace_id, revision))
+
     def read(
         self,
         project_id: str,
@@ -48,6 +57,4 @@ class HealthArtifactService:
         offset: int,
         limit: int,
     ) -> StoredHealthPage:
-        artifact = self.repository.get(project_id, workspace_id, revision)
-        self.freshness.assert_current(artifact)
-        return self.repository.read(artifact, collection, offset, limit)
+        return self.repository.read(self._current(project_id, workspace_id, revision), collection, offset, limit)

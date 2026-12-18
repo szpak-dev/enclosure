@@ -96,6 +96,7 @@ that operation.
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-omissions` | `read_architecture_health_omissions` | Read architecture health omissions |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-receipts` | `read_architecture_health_receipts` | Read architecture health receipts |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/conformance-result` | `check_workspace_conformance` | Check workspace conformance |
+| `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/conformance-result/latest` | `get_latest_workspace_check` | Read the last completed workspace check |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/health-findings` | `read_project_health_findings` | Read project health findings |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/health-violations` | `check_project_health` | Check project health |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/insights` | `read_project_insights` | Read project insights |
@@ -327,6 +328,7 @@ The OpenAPI components define these named transport schemas:
 - `LanguageObservationScope`
 - `LanguageRuleReference`
 - `LanguageScope`
+- `LatestWorkspaceCheck`
 - `ListedWorkspace`
 - `MemberCoordinate`
 - `MethodAssertion`

@@ -48,6 +48,7 @@ it("keeps repeated class views independent and keeps coverage-only locations out
     ],
   };
   const result: CheckResult = {
+    checked_at: "2026-01-15T12:00:00Z",
     revision: "report",
     manifest_digest: "design",
     verified: [],

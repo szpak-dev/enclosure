@@ -1,6 +1,6 @@
 import json
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from hashlib import sha256
 
 from django.conf import settings
@@ -113,6 +113,15 @@ class HealthArtifactRepository:
                 for collection, items in collections.items()
                 for position, item in enumerate(items)
             )
+
+    @transaction.atomic
+    def confirm(self, artifact: StoredHealthArtifact) -> datetime:
+        models.HealthArtifactBudget.objects.select_for_update().get(pk=HealthArtifactBudgetKey.GLOBAL)
+        now = timezone.now()
+        if not models.HealthArtifact.objects.filter(pk=artifact.id, expires_at__gt=now).update(published_at=now):
+            raise HealthArtifactUnavailable("The workspace check expired during verification.")
+        self.workspaces.activate(artifact.evaluation.project.id, artifact.evaluation.workspace.id)
+        return now
 
     def get(self, project_id: str, workspace_id: str, revision: str) -> StoredHealthArtifact:
         try:

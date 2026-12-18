@@ -19,6 +19,7 @@ from ...shared.contracts.evidence import ArchitectureEvidencePage
 from ...shared.contracts.explorer import (
     AcceptedCoverageView,
     AcceptedDiagramView,
+    LatestWorkspaceCheck,
     ProjectConformanceOutline,
     WorkspaceConformanceResult,
 )
@@ -597,11 +598,26 @@ class ProjectsController(ControllerBase):
         return DjangoRequest.resolve(request, ProjectsService).conformance_outline(project_id)
 
     @route.get(
+        "/{project_id}/workspaces/{workspace_id}/conformance-result/latest",
+        response=LatestWorkspaceCheck,
+        operation_id="get_latest_workspace_check",
+        summary="Read the last completed workspace check",
+        description="Read retained structural evidence and its timestamp without scanning or activating the workspace.",
+    )
+    def latest_workspace_check(
+        self,
+        request,
+        project_id: Annotated[str, Path(description="Project identifier.")],
+        workspace_id: Annotated[str, Path(description="Workspace-binding identifier.")],
+    ):
+        return DjangoRequest.resolve(request, ProjectsService).latest_workspace_check(project_id, workspace_id)
+
+    @route.get(
         "/{project_id}/workspaces/{workspace_id}/conformance-result",
         response=WorkspaceConformanceResult,
         operation_id="check_workspace_conformance",
         summary="Check workspace conformance",
-        description="Run project health and return its structural findings, omissions and checked assertions.",
+        description="Validate retained evidence or run project health when a fresh comparison is required.",
     )
     def workspace_conformance(
         self,

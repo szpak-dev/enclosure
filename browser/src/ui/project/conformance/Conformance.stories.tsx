@@ -93,6 +93,7 @@ const outline: Outline = {
   ],
 };
 const result: CheckResult = {
+  checked_at: "2026-01-15T12:00:00Z",
   revision: "report",
   manifest_digest: "accepted",
   omissions: [],
@@ -151,6 +152,7 @@ function workspaceOptions(active: string | null) {
 }
 const document = (properties: object) =>
   fixture.entity(["resource"], "Resource", properties, [], [], []);
+const savedChecks = new Map<string, CheckResult>();
 function loader(
   design: Outline = outline,
   comparison: CheckResult = result,
@@ -191,12 +193,26 @@ function loader(
                   [],
                 )
               : check,
+            fixture.action(
+              "get_latest_workspace_check",
+              "Last check",
+              href === "/workspace" ? "/latest" : "/stage-latest",
+              "GET",
+              [],
+            ),
             history,
           ],
         );
+      case "/stage-latest":
+      case "/latest":
+        return document({ completed: savedChecks.get(href) ?? null });
       case "/stage-check":
       case "/check":
         active = href === "/check" ? "/workspace" : "/staging";
+        savedChecks.set(
+          href === "/check" ? "/latest" : "/stage-latest",
+          comparison,
+        );
         return document(comparison);
       default:
         throw new Error("Unknown fixture resource.");
@@ -207,8 +223,7 @@ const meta = {
   title: "Browser/Projects/Conformance",
   component: ProjectConformance,
   beforeEach() {
-    for (const key of Object.keys(sessionStorage))
-      if (key.includes('"/outline"')) sessionStorage.removeItem(key);
+    savedChecks.clear();
   },
   decorators: [
     (Story) => (
@@ -627,45 +642,37 @@ export const CleanCheck: Story = {
 };
 
 export const RestoredAfterSourceChange: Story = {
-  render: function Example(args) {
-    const [opened, setOpened] = useState(true);
-    return (
-      <>
-        <Button onClick={() => setOpened(!opened)}>
-          {opened ? "Leave view" : "Return to view"}
-        </Button>
-        {opened && <ProjectConformance {...args} />}
-      </>
-    );
-  },
   args: {
     onLoad: async (target) => {
       const href = typeof target === "string" ? target : target.href.toString();
+      if (href === "/latest") return document({ completed: result });
       if (new URL(href, window.location.origin).pathname === "/findings")
         throw new Error("Conformance source changed.");
+      if (href === "/check")
+        return document({ ...result, checked_at: "2026-01-16T13:00:00Z" });
       return loader()(target);
     },
   },
   play: async ({ canvasElement }) => {
     const view = within(canvasElement);
-    await runCheck(canvasElement);
-    const checkedAt = view.getByText(/Last checked/).getAttribute("datetime");
-    await userEvent.click(view.getByRole("button", { name: "Leave view" }));
-    await userEvent.click(view.getByRole("button", { name: "Return to view" }));
+    await expect(await view.findByText("1 unverified")).toBeVisible();
+    await expect(view.getByText(/Last checked/)).toHaveAttribute(
+      "datetime",
+      result.checked_at,
+    );
     await expect(
       await view.findByText(/Conformance source changed/),
     ).toBeVisible();
-    await expect(view.getByText(/Last checked/)).toHaveAttribute(
-      "datetime",
-      checkedAt,
-    );
     await userEvent.click(view.getByRole("button", { name: "Check again" }));
     await waitFor(() =>
       expect(
         view.queryByText(/Conformance source changed/),
       ).not.toBeInTheDocument(),
     );
-    await expect(view.getByText("1 unverified")).toBeVisible();
+    await expect(view.getByText(/Last checked/)).toHaveAttribute(
+      "datetime",
+      "2026-01-16T13:00:00Z",
+    );
   },
 };
 

@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 from .architecture import ArchitectureContractCoverage, ArchitectureContractExclusionContract
@@ -48,14 +50,23 @@ class ExplorerFinding(BaseModel):
     )
     kind: ArchitectureFindingKind = Field(description="Verdict reported for this finding.")
     coordinate: StructuralCoordinate = Field(description="Location and facet involved in the finding.")
-    reason: UnverifiedReason | None = Field(description="Reported reason when a facet could not be verified.")
-    detail: str | None = Field(description="Concrete explanation provided by the evaluator.")
-    differences: tuple[ArchitectureStructuralDifference, ...] = Field(description="Expected and observed facts.")
+    reason: UnverifiedReason | None = Field(
+        default=None, description="Reported reason when a facet could not be verified."
+    )
+    detail: str | None = Field(default=None, description="Concrete explanation provided by the evaluator.")
+    differences: tuple[ArchitectureStructuralDifference, ...] = Field(
+        default=(), description="Expected and observed facts."
+    )
 
 
 class WorkspaceConformanceResult(BaseModel):
+    checked_at: datetime = Field(description="Server time of the last successful check of this result.")
     revision: str = Field(description="Exact health report revision for freshness-checked evidence reads.")
     manifest_digest: str = Field(description="Exact accepted manifest evaluated by this workspace check.")
     notices: tuple[ExplorerFinding, ...] = Field(description="Every structural finding in this completed check.")
     omissions: tuple[OmittedAssertion, ...] = Field(description="Every explicitly omitted facet and its reason.")
     verified: tuple[ArchitectureAssertionReference, ...] = Field(description="Assertions with positive receipts.")
+
+
+class LatestWorkspaceCheck(BaseModel):
+    completed: WorkspaceConformanceResult | None = Field(description="Latest retained workspace check, when available.")

@@ -4,18 +4,14 @@ from wireup import injectable
 
 from ....shared.contracts.architecture import ArchitectureContractUnitContract
 from ....shared.contracts.assertions import ArchitectureAssertionKind
-from ....shared.contracts.comparison import ArchitectureFindingKind, AssertionStatus
 from ....shared.contracts.evidence import ObservationScopeKind
 from ....shared.contracts.explorer import (
     AcceptedCoverageView,
     AcceptedDiagramView,
     ExplorerAssertion,
-    ExplorerFinding,
     ExplorerTypeName,
     ProjectConformanceOutline,
-    WorkspaceConformanceResult,
 )
-from ....shared.contracts.health import ProjectHealthReport
 from ....shared.contracts.operating import OperatingContractBindingState
 from ...errors import ProjectsError
 from ..adapters.diagrams import DiagramStructureAdapter
@@ -87,32 +83,4 @@ class ConformanceExplorer:
                 ExplorerTypeName(identity=item.identity, name=item.name)
                 for item in manifest.units[0].authoring.model.types
             ),
-        )
-
-    def result(self, report: ProjectHealthReport) -> WorkspaceConformanceResult:
-        comparison = report.comparison
-        return WorkspaceConformanceResult(
-            revision=report.revision,
-            manifest_digest=comparison.inputs.manifest_digest,
-            notices=tuple(
-                ExplorerFinding(
-                    assertion_reference=item.assertion_reference,
-                    coordinate=item.coordinate,
-                    kind=item.kind,
-                    reason=item.reason if item.kind == ArchitectureFindingKind.UNVERIFIED else None,
-                    detail=item.detail if item.kind == ArchitectureFindingKind.UNVERIFIED else None,
-                    differences=tuple(difference.root for difference in item.differences)
-                    if item.kind == ArchitectureFindingKind.MISMATCHED
-                    else (),
-                )
-                for item in (document.root for document in comparison.findings)
-            ),
-            verified=tuple(
-                dict.fromkeys(
-                    receipt.assertion_reference
-                    for receipt in comparison.receipts
-                    if receipt.status == AssertionStatus.VERIFIED
-                )
-            ),
-            omissions=comparison.scope.omitted_assertions,
         )

@@ -3,7 +3,7 @@ from shutil import copytree
 from urllib.parse import urlsplit
 
 import pytest
-from django.test import Client
+from django.test import Client, override_settings
 
 from ..fixtures import Facet, Finding, Project, Source
 
@@ -39,6 +39,12 @@ def test_project_explorer_follows_accepted_design_and_workspace_evidence(project
     (difference,) = notice["differences"]
     assert difference["expected"] != difference["observed"]
     assert result["verified"]
+    latest = next(action for action in workspace["actions"] if action["name"] == "get_latest_workspace_check")
+    assert read(latest["href"])["properties"]["completed"] == result
+    with override_settings(PROJECT_HEALTH_CACHE_MAX_BYTES=1):
+        reused = read(check_link["href"])["properties"]
+    assert reused["revision"] == result["revision"]
+    assert reused["checked_at"] >= result["checked_at"]
 
     findings = next(action for action in workspace["actions"] if action["name"] == "read_architecture_health_findings")
     path = urlsplit(findings["href"]).path
@@ -46,6 +52,10 @@ def test_project_explorer_follows_accepted_design_and_workspace_evidence(project
     assert client.get(path, pin).status_code == 200
     project.source(Source.BASELINE)
     assert client.get(path, pin).status_code == 422
+    assert read(latest["href"])["properties"]["completed"] == reused
+    refreshed = read(check_link["href"])["properties"]
+    assert refreshed["revision"] != result["revision"]
+    assert not refreshed["notices"]
 
 
 @pytest.mark.django_db
@@ -95,6 +105,7 @@ def test_active_workspace_follows_completed_checks(project: Project, tmp_path: P
     project.report()
     assert active() == [main]
     check = f"{listing}/{second}/conformance-result"
+    assert project.api.get(f"{check}/latest") == {"completed": None}
     assert client.get(check).status_code >= 400
     assert active() == [main]
     copytree(project.root, path)
@@ -102,3 +113,22 @@ def test_active_workspace_follows_completed_checks(project: Project, tmp_path: P
     assert active() == [second]
     project.report()
     assert active() == [main]
+    assert project.api.get(f"{check}/latest")["completed"]
+    assert active() == [main]
+    with override_settings(PROJECT_HEALTH_CACHE_MAX_BYTES=1):
+        project.api.get(check)
+    assert active() == [second]
+
+
+@pytest.mark.django_db
+@pytest.mark.health
+def test_expired_result_requires_a_new_workspace_check(fresh_project: Project) -> None:
+    fresh_project.activate()
+    project_id = fresh_project.resolution["project"]["id"]
+    workspace_id = fresh_project.resolution["workspace"]["id"]
+    check = f"/api/projects/{project_id}/workspaces/{workspace_id}/conformance-result"
+    with override_settings(PROJECT_HEALTH_CACHE_TTL_SECONDS=0):
+        fresh_project.report()
+    assert fresh_project.api.get(f"{check}/latest") == {"completed": None}
+    checked = fresh_project.api.get(check)
+    assert fresh_project.api.get(f"{check}/latest") == {"completed": checked}

@@ -53,36 +53,26 @@ async function workspaces(link: Link | undefined, load: Load) {
 }
 
 function WorkspaceView({
-  project,
   reloadOutline,
   reloadChoices,
   outline,
-  choices,
-  onLoad,
+  options,
+  workspace,
+  setSelected,
+  workspaceCheck,
 }: {
-  project: string;
   reloadOutline: () => void;
   reloadChoices: () => void;
   outline: Outline;
-  choices: Loaded<Workspace[]>;
-  onLoad: Load;
+  options: Workspace[] | undefined;
+  workspace: Workspace | undefined;
+  setSelected: (root: string | null) => void;
+  workspaceCheck: ReturnType<typeof useWorkspaceCheck>;
 }) {
-  const [selected, setSelected] = useState<string | null>(null);
-  const options = choices.kind === "ready" ? choices.value : [];
-  const workspace =
-    options.find((item) => item.root === selected) ??
-    options.find((item) => item.active) ??
-    (options.length === 1 ? options[0] : undefined);
-  const { check, freshness } = useWorkspaceCheck(
-    project,
-    workspace?.target,
-    outline.manifest_digest,
-    onLoad,
-  );
-  const completed = check.data;
+  const { check, completed, freshness, ready, restoreError } = workspaceCheck;
   const stale =
-    !!completed && completed.result.manifest_digest !== outline.manifest_digest;
-  const result = stale ? undefined : completed?.result;
+    !!completed && completed.manifest_digest !== outline.manifest_digest;
+  const result = stale ? undefined : completed;
   const [picked, setPicked] = useState<string>();
   const [selectedFilter, setFilter] = useState(Outcome.All);
   const filter = result ? selectedFilter : Outcome.All;
@@ -106,7 +96,7 @@ function WorkspaceView({
   return (
     <Stack gap="md">
       <Group gap="xs">
-        {options.length > 0 && (
+        {!!options?.length && (
           <Group gap="xs" wrap="nowrap" maw="100%">
             {options.length > 1 && (
               <Select
@@ -137,15 +127,14 @@ function WorkspaceView({
               variant="default"
               size="xs"
               flex="0 0 auto"
-              disabled={!workspace}
+              disabled={!ready}
               loading={check.isFetching}
               onClick={async () => {
                 const response = await check.refetch({ cancelRefetch: false });
                 if (response.isSuccess) reloadChoices();
                 if (
                   response.isSuccess &&
-                  response.data.result.manifest_digest !==
-                    outline.manifest_digest
+                  response.data.manifest_digest !== outline.manifest_digest
                 )
                   reloadOutline();
               }}
@@ -164,13 +153,13 @@ function WorkspaceView({
         {completed && (
           <Text
             component="time"
-            dateTime={completed.completedAt}
+            dateTime={completed.checked_at}
             size="xs"
             c="dimmed"
-            title={new Date(completed.completedAt).toLocaleString()}
+            title={new Date(completed.checked_at).toLocaleString()}
           >
             Last checked{" "}
-            {new Date(completed.completedAt).toLocaleString(undefined, {
+            {new Date(completed.checked_at).toLocaleString(undefined, {
               dateStyle: "short",
               timeStyle: "short",
             })}
@@ -181,7 +170,7 @@ function WorkspaceView({
             {summary || "No findings"}
           </Text>
         )}
-        {choices.kind === "ready" && options.length === 0 && (
+        {options?.length === 0 && (
           <Text size="sm" c="dimmed">
             No workspace check available
           </Text>
@@ -200,6 +189,11 @@ function WorkspaceView({
       {stale && (
         <Alert variant="default" title="Previous check is stale">
           The accepted design has changed. Check again to compare this design.
+        </Alert>
+      )}
+      {restoreError && !completed && (
+        <Alert color="red" title="Saved check unavailable">
+          {message(restoreError)}
         </Alert>
       )}
       {check.isError && (
@@ -245,11 +239,18 @@ export function ProjectConformance({
     queryFn: () => workspaces(workspaceLink, onLoad),
     retry: false,
   });
-  const choices: Loaded<Workspace[]> = bindings.isError
-    ? { kind: "error", message: message(bindings.error) }
-    : bindings.isSuccess
-      ? { kind: "ready", value: bindings.data }
-      : { kind: "loading" };
+  const [selected, setSelected] = useState<string | null>(null);
+  const options = bindings.data;
+  const workspace =
+    options?.find((item) => item.root === selected) ??
+    options?.find((item) => item.active) ??
+    (options?.length === 1 ? options[0] : undefined);
+  const workspaceCheck = useWorkspaceCheck(
+    outlineLink.href.toString(),
+    workspace?.target,
+    outline.kind === "ready" ? outline.value.manifest_digest : null,
+    onLoad,
+  );
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     let current = true;
@@ -289,8 +290,8 @@ export function ProjectConformance({
     );
   return (
     <Stack gap="sm">
-      {choices.kind === "error" && (
-        <Alert title="Workspaces unavailable">{choices.message}</Alert>
+      {bindings.isError && (
+        <Alert title="Workspaces unavailable">{message(bindings.error)}</Alert>
       )}
       <AcceptedSources.Provider
         value={{
@@ -301,14 +302,15 @@ export function ProjectConformance({
       >
         <WorkspaceView
           key={outlineLink.href.toString()}
-          project={outlineLink.href.toString()}
+          workspace={workspace}
+          setSelected={setSelected}
+          workspaceCheck={workspaceCheck}
           reloadOutline={() => setRetry((value) => value + 1)}
           reloadChoices={() =>
             void client.invalidateQueries({ queryKey: choicesKey })
           }
           outline={outline.value}
-          choices={choices}
-          onLoad={onLoad}
+          options={options}
         />
       </AcceptedSources.Provider>
     </Stack>
