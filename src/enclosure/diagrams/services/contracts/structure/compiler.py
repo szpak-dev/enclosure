@@ -68,8 +68,6 @@ class UniversalContractCompiler:
             if path.is_root():
                 raise DiagramsError("A declared file must identify a path below the workspace root.")
             files.append(FileContract(element_id=item.id, path=path))
-        if len({file.path for file in files}) != len(files):
-            raise DiagramsError("TreeView declares the same file path more than once.")
         return TreeStructureContract(files=tuple(sorted(files, key=lambda item: (item.path.root, item.element_id))))
 
     def classes(

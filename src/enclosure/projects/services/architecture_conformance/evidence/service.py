@@ -203,7 +203,7 @@ class ArchitectureEvidenceService:
                             ObservationScope(LanguageObservationScope(scope_key=capture.scope.key)),
                             ObservationIdentity(item.declaration_id),
                         ),
-                        (EvidencePayloadSchema.MODWIRE_CODE_MAP_V19, item),
+                        (EvidencePayloadSchema.MODWIRE_CODE_MAP_V20, item),
                     )
                     for item in (
                         *file.declarations,

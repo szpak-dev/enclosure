@@ -1,0 +1,45 @@
+{
+  "types": [
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Choice"
+      },
+      "name": "Choice",
+      "kind": "constructor",
+      "parameters": [],
+      "arity": {
+        "minimum": 2,
+        "maximum": {
+          "kind": "unbounded"
+        }
+      }
+    },
+    {
+      "identity": {
+        "namespace": "example",
+        "key": "TextOrFlag"
+      },
+      "name": "TextOrFlag",
+      "kind": "nominal",
+      "parameters": [],
+      "arity": {
+        "minimum": 0,
+        "maximum": {
+          "kind": "finite",
+          "value": 0
+        }
+      },
+      "alternatives": [
+        {
+          "namespace": "uml.core",
+          "key": "String"
+        },
+        {
+          "namespace": "uml.core",
+          "key": "Boolean"
+        }
+      ]
+    }
+  ]
+}

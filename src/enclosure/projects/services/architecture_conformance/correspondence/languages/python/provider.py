@@ -32,6 +32,7 @@ from ...rules.projection.sequence import SequenceTypeProjectionRule
 from ...rules.projection.signature import SignatureProjectionRule
 from ..provider import LanguageProfileProvider
 from .annotated import AnnotatedTypeProjectionRule
+from .enum_member import EnumMemberProjectionRule
 from .model import LanguageRuleKey, ProfileIdentity, ProfileVersion, RuleVersion, SourceName
 
 
@@ -40,6 +41,11 @@ from .model import LanguageRuleKey, ProfileIdentity, ProfileVersion, RuleVersion
 class PythonProfileProvider(LanguageProfileProvider):
     rules: CorrespondenceRuleFactory
     revisions: CorrespondenceRevisionService
+
+    def named_selector(self, *names: SourceName) -> SourceTypeSelector:
+        return SourceTypeSelector(
+            NamedSourceTypeSelector(names=SourceNameSelector(ExactSourceNames(names=frozenset(names))))
+        )
 
     def profile(self) -> CorrespondenceProfile:
         rules: list[CorrespondenceRule] = []
@@ -50,9 +56,7 @@ class PythonProfileProvider(LanguageProfileProvider):
             (SourceName.BOOL, PrimitiveKind.BOOLEAN),
             (SourceName.BYTES, PrimitiveKind.BYTES),
         ):
-            selector = SourceTypeSelector(
-                NamedSourceTypeSelector(names=SourceNameSelector(ExactSourceNames(names=frozenset((name,)))))
-            )
+            selector = self.named_selector(name)
             target = ModelIdentity(namespace=UniversalNamespace.CORE, key=primitive)
             rules.append(
                 self.rules.create(
@@ -75,9 +79,7 @@ class PythonProfileProvider(LanguageProfileProvider):
             (SourceName.DICT, ConstructorKind.MAP),
             (SourceName.MAPPING_CLASS, ConstructorKind.MAP),
         ):
-            selector = SourceTypeSelector(
-                NamedSourceTypeSelector(names=SourceNameSelector(ExactSourceNames(names=frozenset((name,)))))
-            )
+            selector = self.named_selector(name)
             target = ModelIdentity(namespace=UniversalNamespace.CORE, key=constructor)
             rules.append(
                 self.rules.create(
@@ -115,30 +117,25 @@ class PythonProfileProvider(LanguageProfileProvider):
                     projection,
                 )
             )
-        annotated_selector = SourceTypeSelector(
-            NamedSourceTypeSelector(
-                names=SourceNameSelector(
-                    ExactSourceNames(
-                        names=frozenset(
-                            (SourceName.ANNOTATED, SourceName.TYPING_ANNOTATED, SourceName.EXTENSIONS_ANNOTATED)
-                        )
-                    )
+        annotated = self.named_selector(
+            SourceName.ANNOTATED, SourceName.TYPING_ANNOTATED, SourceName.EXTENSIONS_ANNOTATED
+        )
+        literal = self.named_selector(SourceName.LITERAL, SourceName.TYPING_LITERAL, SourceName.EXTENSIONS_LITERAL)
+        for key, projection in (
+            (LanguageRuleKey.ANNOTATED, AnnotatedTypeProjectionRule(annotated)),
+            (LanguageRuleKey.ENUM_MEMBER, EnumMemberProjectionRule(literal)),
+        ):
+            rules.append(
+                self.rules.create(
+                    CorrespondenceRuleDefinition(
+                        reference=RuleReference(LanguageRuleReference(language=ProfileIdentity.LANGUAGE, key=key)),
+                        version=RuleVersion.CURRENT,
+                        configuration={"selector": projection.selector.model_dump_json()},
+                        capabilities=(FactCapability.TYPE_REFERENCES,),
+                    ),
+                    projection,
                 )
             )
-        )
-        rules.append(
-            self.rules.create(
-                CorrespondenceRuleDefinition(
-                    reference=RuleReference(
-                        LanguageRuleReference(language=ProfileIdentity.LANGUAGE, key=LanguageRuleKey.ANNOTATED)
-                    ),
-                    version=RuleVersion.CURRENT,
-                    configuration={"selector": annotated_selector.model_dump_json()},
-                    capabilities=(FactCapability.TYPE_REFERENCES,),
-                ),
-                AnnotatedTypeProjectionRule(annotated_selector),
-            )
-        )
         no_result_names = frozenset((SourceName.NONE, SourceName.NONE_TYPE))
         for family, projection in (
             (CorrespondenceRuleFamily.DECLARATIONS, DeclarationProjectionRule()),

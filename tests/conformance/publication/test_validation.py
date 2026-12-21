@@ -37,8 +37,10 @@ def test_warm_manifest_preserves_project_ownership(project: Project, fresh_proje
 )
 def test_invalid_diagram_members_do_not_consume_a_version(project: Project, change: dict[str, JsonValue]) -> None:
     unit = deepcopy(project.unit)
+    unit["key"] = "broken-diagram"
     unit["diagrams"][0].update(change)
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    error = project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    assert unit["key"] in error["detail"] and unit["diagrams"][0]["diagram_id"] in error["detail"]
     assert project.publish([project.unit])["version"] == 1
 
 
@@ -47,8 +49,10 @@ def test_invalid_diagram_members_do_not_consume_a_version(project: Project, chan
 )
 def test_unresolved_placement_is_rejected(project: Project, field: str) -> None:
     unit = deepcopy(project.unit)
+    unit["key"] = "broken-placement"
     unit["placements"][0][field] = "example-missing"
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    error = project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    assert unit["key"] in error["detail"] and "example-missing" in error["detail"]
     assert project.publish([project.unit])["version"] == 1
 
 
@@ -56,7 +60,8 @@ def test_unresolved_placement_is_rejected(project: Project, field: str) -> None:
 def test_each_class_view_requires_exactly_one_placement(project: Project, count: int) -> None:
     unit = deepcopy(project.unit)
     unit["placements"] *= count
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    error = project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    assert project.classes["id"] in error["detail"] and "example-service" in error["detail"]
     assert project.publish([project.unit])["version"] == 1
 
 
