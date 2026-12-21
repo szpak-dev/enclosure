@@ -247,15 +247,17 @@ class TestWorkspaceHappyPaths:
         assert resolved.status_code == 200
         assert resolved.json() == {"project": project, "workspace": bound.json()}
         assert workspaces.json()["items"] == [
-            bound.json(),
-            resolution["workspace"],
+            {**bound.json(), "active": False},
+            {**resolution["workspace"], "active": False},
         ]
         assert fetched.json() == bound.json()
         assert generated.status_code == 200
         assert (feature / "generated" / "src" / "package" / "__init__.py").is_file()
         assert not (main / "generated").exists()
         assert deleted.status_code == 204
-        assert client.get(f"/api/projects/{project['id']}/workspaces").json()["items"] == [resolution["workspace"]]
+        assert client.get(f"/api/projects/{project['id']}/workspaces").json()["items"] == [
+            {**resolution["workspace"], "active": False}
+        ]
 
     @pytest.mark.django_db
     def test_gets_ready_workspace_context_from_linked_records(

@@ -48,6 +48,10 @@ class UniversalModelService:
                 ConstructorKind.MAP: 2,
                 ConstructorKind.PRODUCT: 0,
             }
+            if ConstructorKind.CHOICE in core:
+                arities[ConstructorKind.CHOICE] = 2
+            elif any(item.alternatives for item in ordered):
+                raise DiagramsError("Closed declarations require the universal Choice constructor.")
             if set(core) != set(arities):
                 raise DiagramsError("The uml.core v1 vocabulary must be complete and cannot be extended.")
             for name, count in arities.items():
@@ -67,9 +71,9 @@ class UniversalModelService:
                 if item.name != name or item.kind != kind or item.parameters or item.arity.minimum != count:
                     raise DiagramsError(f"Invalid core vocabulary declaration {name}.")
                 maximum = item.arity.maximum.root
-                if name == ConstructorKind.PRODUCT:
+                if name in (ConstructorKind.PRODUCT, ConstructorKind.CHOICE):
                     if maximum.kind != ArityLimitKind.UNBOUNDED:
-                        raise DiagramsError("Product requires unbounded arity.")
+                        raise DiagramsError(f"{name} requires unbounded arity.")
                 elif maximum.kind != ArityLimitKind.FINITE or maximum.value != count:
                     raise DiagramsError(f"Invalid core arity for {name}.")
         except ValidationError as error:

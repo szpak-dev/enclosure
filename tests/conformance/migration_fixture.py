@@ -7,17 +7,17 @@ from .server_fixture import Server
 
 
 class MigrationTarget(StrEnum):
-    BEFORE = "0011_clear_obsolete_health_artifacts"
-    CURRENT = "0012_conformance_runtime_and_omissions"
+    BEFORE_OMISSIONS = "0011_clear_obsolete_health_artifacts"
+    BEFORE_ACTIVE_WORKSPACE = "0012_conformance_runtime_and_omissions"
 
 
 @dataclass(frozen=True)
 class MigrationFixture:
     server: Server
 
-    def apply(self, target: MigrationTarget) -> None:
+    def apply(self, *targets: MigrationTarget) -> None:
         result = subprocess.run(
-            [sys.executable, "manage.py", "migrate", "projects", target, "--noinput"],
+            [sys.executable, "manage.py", "migrate", "projects", *targets, "--noinput"],
             cwd=self.server.root,
             env=self.server.environment,
             capture_output=True,

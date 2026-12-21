@@ -4,6 +4,7 @@ from django.db.models import QuerySet
 from pydantic import JsonValue
 from wireup import injectable
 
+from ...shared.contracts.architecture import ArchitectureContractDiagramContract
 from ...shared.contracts.authoring import (
     AuthoringContentPage,
     BindAuthoringModel,
@@ -51,6 +52,9 @@ class DiagramsService:
     diagram_sets: DiagramSetService
     editing: DiagramEditingService
     png: DiagramPngService
+
+    def archived_source(self, diagram: ArchitectureContractDiagramContract) -> str:
+        return self.structure.archived_source(diagram)
 
     def download_png(self, diagram_id: str, expected_revision: int) -> DiagramPng:
         return self.png.read(diagram_id, expected_revision)

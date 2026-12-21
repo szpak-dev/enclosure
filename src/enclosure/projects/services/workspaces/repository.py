@@ -14,6 +14,11 @@ from .model import WorkspaceLocation
 class WorkspaceRepository:
     model: type[models.WorkspaceBinding] = field(default=models.WorkspaceBinding, init=False)
 
+    def activate(self, project_id: str, workspace_id: str) -> None:
+        bindings = self.model.objects.filter(project_id=project_id)
+        bindings.filter(active=True).exclude(pk=workspace_id).update(active=False)
+        bindings.filter(pk=workspace_id, active=False).update(active=True)
+
     def get_by_root(self, root: str) -> models.WorkspaceBinding:
         return self.model.objects.select_related("project").get(root=root)
 

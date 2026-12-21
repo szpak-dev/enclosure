@@ -4,12 +4,15 @@ from wireup import injectable
 
 from ....shared.contracts.architecture import ArchitectureContractPublication, ArchitectureContractUnitInput
 from ....shared.contracts.evidence import ArchitectureEvidencePage
+from ....shared.contracts.explorer import WorkspaceConformanceResult
 from ....shared.contracts.health import HealthFindingKind, HealthFindingPage, ProjectHealthReport
 from ....shared.contracts.health_storage import HealthArtifactCollection, HealthArtifactLimit
 from ....shared.contracts.manifest import ArchitectureContractManifest
 from ....shared.contracts.reporting import ArchitectureFindingPage, ArchitectureOmissionPage, ArchitectureReceiptPage
+from ...errors import HealthArtifactStale, HealthArtifactUnavailable
 from ..architecture_contracts.service import ArchitectureContractsService
 from ..architecture_manifests.service import ArchitectureManifestService
+from ..health.artifacts.explorer import WorkspaceCheckReader
 from ..health.artifacts.freshness import HealthFreshnessService
 from ..health.artifacts.service import HealthArtifactService
 from ..health.service import ProjectHealthService
@@ -20,6 +23,7 @@ from ..reports.architecture.service import ArchitectureHealthReportService
 @injectable
 @dataclass(frozen=True)
 class ArchitectureConformanceApplicationService:
+    checks: WorkspaceCheckReader
     registry: RegistryService
     architecture_contracts: ArchitectureContractsService
     architecture_manifests: ArchitectureManifestService
@@ -49,6 +53,20 @@ class ArchitectureConformanceApplicationService:
     def check_health(self, project_id: str, workspace_id: str) -> ProjectHealthReport:
         inputs = self.freshness.capture(project_id, workspace_id)
         return self.artifacts.publish(self.health.check(inputs))
+
+    def workspace_conformance(self, project_id: str, workspace_id: str) -> WorkspaceConformanceResult:
+        saved = self.checks.latest(project_id, workspace_id)
+        if saved is not None:
+            try:
+                checked_at = self.artifacts.confirm(project_id, workspace_id, saved.revision)
+                return saved.model_copy(update={"checked_at": checked_at})
+            except (HealthArtifactStale, HealthArtifactUnavailable):
+                pass
+        report = self.check_health(project_id, workspace_id)
+        checked = self.checks.latest(project_id, workspace_id, report.revision)
+        if checked is None:
+            raise HealthArtifactUnavailable("The completed check is no longer available.")
+        return checked
 
     def read_architecture_health_findings(
         self, project_id: str, workspace_id: str, expected_revision: str, offset: int, limit: int

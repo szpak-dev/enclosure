@@ -18,10 +18,14 @@ class WorkspaceBinding(WorkspaceLocation):
     revision: int
 
 
+class ListedWorkspace(WorkspaceBinding):
+    active: bool
+
+
 class WorkspacePage(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    items: tuple[WorkspaceBinding, ...]
+    items: tuple[ListedWorkspace, ...]
     has_more: bool
     next_offset: int
     limit: int

@@ -1,6 +1,8 @@
 import json
 from dataclasses import dataclass
 from hashlib import sha256
+from itertools import pairwise
+from pathlib import PurePosixPath
 
 from pydantic import JsonValue, TypeAdapter
 from wireup import injectable
@@ -13,6 +15,7 @@ from ....shared.contracts.architecture import (
     ArchitectureContractUnitInput,
     ArchitecturePublicationVersion,
 )
+from ....shared.contracts.assertions import ArchitectureAssertionKind
 from ....shared.contracts.path import RelativeSourcePath
 from ....shared.contracts.snapshot import DiagramContractSnapshot
 from ....shared.contracts.universal import StructuralDiagramKind
@@ -55,12 +58,6 @@ class ArchitectureContractsService:
                 raise ProjectsError("Correspondence and authoring must pin the same universal model.")
             for binding in unit.correspondence.nominal_bindings:
                 unit.authoring.model.resolve(binding.universal_identity)
-            tree_members = tuple(member for member in unit.diagrams if member.kind == StructuralDiagramKind.TREE_VIEW)
-            if not tree_members:
-                raise ProjectsError(f"Architecture contract unit {unit.key!r} requires at least one TreeView.")
-            if not any(member.kind == StructuralDiagramKind.CLASS_DIAGRAM for member in unit.diagrams):
-                raise ProjectsError(f"Architecture contract unit {unit.key!r} requires a ClassDiagram.")
-
             exclusion_paths: set[RelativeSourcePath] = set()
             for exclusion in unit.exclusions:
                 if exclusion.path in exclusion_paths:
@@ -70,24 +67,31 @@ class ArchitectureContractsService:
                 exclusion_paths.add(exclusion.path)
 
             resolved_diagrams: list[DiagramContractSnapshot] = []
+            kinds: set[StructuralDiagramKind] = set()
             for member in unit.diagrams:
                 if member.diagram_id in diagram_ids:
-                    raise ProjectsError(f"Architecture diagram {member.diagram_id!r} is duplicated in the publication.")
+                    raise ProjectsError(f"Unit {unit.key!r} repeats diagram {member.diagram_id!r} in the publication.")
                 diagram_ids.add(member.diagram_id)
-                resolved = self.diagrams.resolve(
-                    unit.diagram_set_id,
-                    member.diagram_id,
-                    member.expected_revision,
-                )
+                try:
+                    resolved = self.diagrams.resolve(unit.diagram_set_id, member.diagram_id, member.expected_revision)
+                except ProjectsError as error:
+                    raise ProjectsError(f"Could not publish unit {unit.key!r}. {error}") from error
                 if resolved.draft:
-                    raise ProjectsError(f"Architecture diagram {member.diagram_id!r} is still a draft.")
+                    raise ProjectsError(
+                        f"Architecture diagram {member.diagram_id!r} in unit {unit.key!r} is still a draft."
+                    )
                 expected_kind = member.kind.value
                 if resolved.kind != expected_kind:
                     raise ProjectsError(
-                        f"Architecture diagram {member.diagram_id!r} has kind {resolved.kind!r}; "
-                        f"contract kind requires {expected_kind!r}."
+                        f"Diagram {member.diagram_id!r} in unit {unit.key!r} has kind {resolved.kind!r} "
+                        f"but the contract requires {expected_kind!r}."
                     )
                 resolved_diagrams.append(resolved)
+                kinds.add(member.kind)
+            if StructuralDiagramKind.TREE_VIEW not in kinds:
+                raise ProjectsError(f"Architecture contract unit {unit.key!r} requires at least one TreeView.")
+            if StructuralDiagramKind.CLASS_DIAGRAM not in kinds:
+                raise ProjectsError(f"Architecture contract unit {unit.key!r} requires a ClassDiagram.")
             resolved_units.append(
                 ArchitectureContractUnitContract(
                     key=unit.key,
@@ -136,7 +140,18 @@ class ArchitectureContractsService:
             revision=revision,
             units=tuple(resolved_units),
         )
-        self.compiler.compile(candidate.units)
+        for compiled in self.compiler.compile(candidate.units):
+            files = sorted(
+                (item.root for item in compiled.assertions if item.root.kind == ArchitectureAssertionKind.FILE),
+                key=lambda file: PurePosixPath(file.path.root),
+            )
+            for parent, child in pairwise(files):
+                if child.path.is_within(parent.path):
+                    raise ProjectsError(
+                        f"Unit {compiled.key!r} has conflicting file declarations. "
+                        f"TreeView {parent.diagram_id!r} element {parent.element_id!r} declares {parent.path.root!r} "
+                        f"and TreeView {child.diagram_id!r} element {child.element_id!r} declares {child.path.root!r}."
+                    )
         return self.repository.publish(candidate)
 
     def get(self, project_id: str, publication_id: str) -> ArchitectureContractPublication:

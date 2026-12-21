@@ -1,6 +1,6 @@
 import json
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from hashlib import sha256
 
 from django.conf import settings
@@ -13,12 +13,15 @@ from wireup import injectable
 from .....shared.contracts.health_storage import HealthArtifactBudgetKey, HealthArtifactCollection
 from .... import models
 from ....errors import HealthArtifactConflict, HealthArtifactTooLarge, HealthArtifactUnavailable, ProjectsError
+from ...workspaces.repository import WorkspaceRepository
 from .model import HealthArtifact, HealthArtifactInputs, StoredHealthArtifact, StoredHealthPage
 
 
 @injectable
 @dataclass(frozen=True)
 class HealthArtifactRepository:
+    workspaces: WorkspaceRepository
+
     def publish(self, artifact: HealthArtifact) -> None:
         report = artifact.report
         collections = {
@@ -88,6 +91,7 @@ class HealthArtifactRepository:
                     if used + required <= budget:
                         break
                 models.HealthArtifact.objects.filter(pk__in=evicted).delete()
+            self.workspaces.activate(artifact.evaluation.project.id, artifact.evaluation.workspace.id)
             if existing is not None:
                 existing.published_at = now
                 existing.expires_at = expires_at
@@ -109,6 +113,15 @@ class HealthArtifactRepository:
                 for collection, items in collections.items()
                 for position, item in enumerate(items)
             )
+
+    @transaction.atomic
+    def confirm(self, artifact: StoredHealthArtifact) -> datetime:
+        models.HealthArtifactBudget.objects.select_for_update().get(pk=HealthArtifactBudgetKey.GLOBAL)
+        now = timezone.now()
+        if not models.HealthArtifact.objects.filter(pk=artifact.id, expires_at__gt=now).update(published_at=now):
+            raise HealthArtifactUnavailable("The workspace check expired during verification.")
+        self.workspaces.activate(artifact.evaluation.project.id, artifact.evaluation.workspace.id)
+        return now
 
     def get(self, project_id: str, workspace_id: str, revision: str) -> StoredHealthArtifact:
         try:

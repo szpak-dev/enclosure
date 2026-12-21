@@ -27,7 +27,6 @@ from .....shared.contracts.evidence import (
     ProjectionResult,
     ResultFact,
     StructuralCoordinate,
-    TypeFact,
 )
 from .....shared.contracts.manifest import ArchitectureContractManifest, ArchitectureContractManifestUnit
 from .....shared.contracts.selection import DiagramMemberKind
@@ -63,7 +62,7 @@ class ArchitectureSignatureComparator:
                     requirements.append(
                         (
                             coordinate.at(FactFacet.PROPERTY_TYPE, coordinate.member),
-                            FactValue(TypeFact(reference=assertion.type.root.reference)),
+                            self.types.expected_fact(assertion.type.root.reference, unit.authoring.model),
                         )
                     )
             else:
@@ -86,7 +85,10 @@ class ArchitectureSignatureComparator:
                             ),
                         )
                         requirements.append(
-                            (parameter_coordinate, FactValue(TypeFact(reference=parameter.type.root.reference)))
+                            (
+                                parameter_coordinate,
+                                self.types.expected_fact(parameter.type.root.reference, unit.authoring.model),
+                            )
                         )
                 if operation.result.root.kind != ResultRequirementKind.NOT_ASSERTED:
                     requirements.append(
@@ -99,7 +101,7 @@ class ArchitectureSignatureComparator:
                     requirements.append(
                         (
                             coordinate.at(FactFacet.RESULT_TYPE, coordinate.member),
-                            FactValue(TypeFact(reference=operation.result.root.type)),
+                            self.types.expected_fact(operation.result.root.type, unit.authoring.model),
                         )
                     )
             bound = ArchitectureAssertionReference(assertion.owner) in owners

@@ -336,7 +336,7 @@ class SourceEvidence(BaseModel):
 
 class EvidencePayloadSchema(StrEnum):
     FILESYSTEM_ENTRY_V1 = "filesystem-entry-v1"
-    MODWIRE_CODE_MAP_V18 = "modwire-code-map-v18"
+    MODWIRE_CODE_MAP_V20 = "modwire-code-map-v20"
 
 
 class SourceEvidenceRecord(BaseModel):

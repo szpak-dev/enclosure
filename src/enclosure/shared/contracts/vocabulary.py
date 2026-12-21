@@ -2,7 +2,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .universal import ModelIdentity
+from .universal import ModelIdentity, TypeReference, UniversalNamespace
 
 
 class VocabularyRevision(StrEnum):
@@ -22,6 +22,22 @@ class ConstructorKind(StrEnum):
     SET = "Set"
     MAP = "Map"
     PRODUCT = "Product"
+    CHOICE = "Choice"
+
+    @property
+    def identity(self) -> ModelIdentity:
+        return ModelIdentity(namespace=UniversalNamespace.CORE, key=self.value)
+
+    def reference(self, arguments: tuple[TypeReference, ...]) -> TypeReference:
+        identity = self.identity
+        if self == ConstructorKind.CHOICE:
+            alternatives = {
+                variant
+                for argument in arguments
+                for variant in (argument.arguments if argument.declaration == identity else (argument,))
+            }
+            arguments = tuple(sorted(alternatives, key=TypeReference.model_dump_json))
+        return TypeReference(declaration=identity, arguments=arguments)
 
 
 class UniversalVocabulary(BaseModel):

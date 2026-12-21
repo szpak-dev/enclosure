@@ -28,6 +28,14 @@ class WorkspaceBinding(ShortUUIDModel):
     root = models.CharField(max_length=1024, unique=True)
     architecture_root = models.CharField(max_length=1024)
     revision = models.PositiveIntegerField(default=1)
+    active = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("project",), condition=models.Q(active=True), name="projects_one_active_workspace"
+            )
+        ]
 
 
 class ProjectArchitectureConfiguration(ShortUUIDModel):

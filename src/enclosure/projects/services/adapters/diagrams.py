@@ -17,6 +17,12 @@ from ...errors import ProjectsError
 class DiagramStructureAdapter:
     diagrams: DiagramsService
 
+    def archived_source(self, diagram: ArchitectureContractDiagramContract) -> str:
+        try:
+            return self.diagrams.archived_source(diagram)
+        except DiagramsError as error:
+            raise ProjectsError("Accepted diagram could not be rendered.") from error
+
     def tree(self, diagram: ArchitectureContractDiagramContract) -> TreeStructureContract:
         try:
             return self.diagrams.tree_structure(

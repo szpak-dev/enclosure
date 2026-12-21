@@ -1,14 +1,18 @@
-import { Alert, Paper, Skeleton, Stack } from "@mantine/core";
+import { Alert, Paper, Skeleton, Stack, Tabs } from "@mantine/core";
 import type { Link } from "@siren-js/client";
 import { useEffect, useState } from "react";
 import {
-  Identity,
   PropertyTable,
   ResourceCards,
   ResourcePage,
   Section,
 } from "../resource/ResourcePrimitives";
 import type { SirenEntityProps } from "../siren/SirenEntity";
+import {
+  acceptedDiagramAction,
+  acceptedCoverageAction,
+} from "./conformance/AcceptedView";
+import { ProjectConformance } from "./conformance/ProjectConformance";
 import { ProjectActions } from "./ProjectActions";
 import { projectPresentation } from "./ProjectPresentation";
 
@@ -21,12 +25,14 @@ export function ProjectEntity({
   const links = entity.links.filter((link) => !link.rel.includes("self"));
   const runtime: Link[] = [];
   const governance: Link[] = [];
+  const outlineLink = entity.actions.find(
+    (action) => action.name === "get_project_conformance_outline",
+  );
   links.forEach((link) => {
     if (link.title === "WorkspaceBinding") runtime.push(link);
     else governance.push(link);
   });
   const title = projectPresentation.title(entity, "Project");
-  const id = projectPresentation.text(entity.properties, "id");
   const configurationLink = governance.find(
     (link) => link.title === "ProjectArchitectureConfiguration",
   );
@@ -102,16 +108,17 @@ export function ProjectEntity({
       ? entity.actions
       : entity.actions.filter((action) => action.name !== "update_project");
 
-  return (
-    <ResourcePage
-      description="Identity, runtime bindings, architecture, and governing guidance."
-      title={title}
-    >
-      <Identity label="Project ID" value={id} />
+  const overview = (
+    <Stack gap="xl">
       <ProjectActions
         actions={actions}
         dangerNames={[]}
-        omitNames={["get_project"]}
+        omitNames={[
+          "get_project",
+          "get_project_conformance_outline",
+          acceptedDiagramAction,
+          acceptedCoverageAction,
+        ]}
         onRefresh={onRefresh}
         primaryName="update_project"
         values={
@@ -143,12 +150,7 @@ export function ProjectEntity({
             text={(properties, name) =>
               projectPresentation.text(properties, name)
             }
-            visible={[
-              "language_id",
-              "language_version",
-              "package_manager_id",
-              "scaffolding_id",
-            ]}
+            visible={["language_id", "language_version", "package_manager_id"]}
           />
         </Paper>
       </Section>
@@ -168,6 +170,36 @@ export function ProjectEntity({
           />
         </Section>
       </Stack>
+    </Stack>
+  );
+  return (
+    <ResourcePage title={title}>
+      {outlineLink ? (
+        <Tabs defaultValue="overview" keepMounted={false}>
+          <Tabs.List>
+            <Tabs.Tab value="overview">Overview</Tabs.Tab>
+            <Tabs.Tab value="conformance">Conformance</Tabs.Tab>
+          </Tabs.List>
+          <Tabs.Panel value="overview" pt="md">
+            {overview}
+          </Tabs.Panel>
+          <Tabs.Panel value="conformance" pt="md">
+            <ProjectConformance
+              outlineLink={outlineLink}
+              diagramAction={entity.actions.find(
+                (action) => action.name === acceptedDiagramAction,
+              )}
+              coverageAction={entity.actions.find(
+                (action) => action.name === acceptedCoverageAction,
+              )}
+              workspaceLink={runtime[0]}
+              onLoad={onLoad}
+            />
+          </Tabs.Panel>
+        </Tabs>
+      ) : (
+        overview
+      )}
     </ResourcePage>
   );
 }

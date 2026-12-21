@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -34,16 +34,16 @@ from ..model import (
 @dataclass(frozen=True)
 class ArchitectureAdapter:
     cache_diagnostics: CacheDiagnosticsContext
+    application: ModwireApplication = field(default_factory=ModwireApplication.create, init=False)
 
     def observe_files(self, source: ArchitectureSource, scope: FilesystemScope) -> FileObservation:
-        application = ModwireApplication.create()
         root = Path(source.architecture_root) / scope.root.root
         policy = ScanPolicy(
             excluded_patterns=scope.scan_policy.excluded_patterns,
             follow_symlinks=scope.scan_policy.follow_symlinks,
         )
         try:
-            return application.observe_files(str(root), policy)
+            return self.application.observe_files(str(root), policy)
         except ExtractionError as error:
             raise ProjectsError(f"Conformance files could not be observed: {error}") from error
 
@@ -52,20 +52,19 @@ class ArchitectureAdapter:
         source: ArchitectureSource,
         scope: LanguageScope,
     ) -> ArchitectureSourceObservation:
-        application = ModwireApplication.create()
         root = Path(source.architecture_root) / scope.root.root
         policy = ScanPolicy(
             excluded_patterns=scope.scan_policy.excluded_patterns,
             follow_symlinks=scope.scan_policy.follow_symlinks,
         )
         try:
-            observation = application.observe_sources(scope.language, str(root), policy)
+            observation = self.application.observe_sources(scope.language, str(root), policy)
         except ExtractionError as error:
             raise ProjectsError(f"Conformance source could not be observed: {error}") from error
         return ArchitectureSourceObservation(observation=observation, source_digest=observation.identity().digest)
 
     def validate_yaml_config(self, boundaries_yaml: str, shape_yaml: str) -> None:
-        self.build_configuration(ModwireApplication.create(), boundaries_yaml, shape_yaml)
+        self.build_configuration(boundaries_yaml, shape_yaml)
 
     def generate_reports(
         self,
@@ -76,10 +75,9 @@ class ArchitectureAdapter:
         return self.observe_reports(source, observation).reports
 
     def observe_source(self, source: ArchitectureSource) -> ArchitectureSourceObservation:
-        application = ModwireApplication.create()
-        config = self.build_configuration(application, source.boundaries_yaml, source.shape_yaml)
+        config = self.build_configuration(source.boundaries_yaml, source.shape_yaml)
         try:
-            observation = application.observe_sources(
+            observation = self.application.observe_sources(
                 source.report_language,
                 source.architecture_root,
                 ScanPolicy(excluded_patterns=config.excluded_patterns),
@@ -96,10 +94,9 @@ class ArchitectureAdapter:
         source: ArchitectureSource,
         source_observation: ArchitectureSourceObservation,
     ) -> ArchitectureCodeMapObservation:
-        application = ModwireApplication.create()
         cache = self.cache_options(source.workspace_id)
         try:
-            result = application.generate_queryable_map_cached_from_observation_with_diagnostics(
+            result = self.application.generate_queryable_map_cached_from_observation_with_diagnostics(
                 source_observation.observation,
                 cache,
             )
@@ -118,11 +115,10 @@ class ArchitectureAdapter:
         source: ArchitectureSource,
         observation: ArchitectureCodeMapObservation,
     ) -> ArchitectureReportObservation:
-        application = ModwireApplication.create()
-        config = self.build_configuration(application, source.boundaries_yaml, source.shape_yaml)
+        config = self.build_configuration(source.boundaries_yaml, source.shape_yaml)
         cache = self.cache_options(source.workspace_id)
         try:
-            reports = application.analyze_cached_with_diagnostics(observation.code_map, config, cache)
+            reports = self.application.analyze_cached_with_diagnostics(observation.code_map, config, cache)
         except CacheError as error:
             raise ProjectsError(f"Project health cache could not be used: {error}") from error
         self.cache_diagnostics.record(reports.outcomes)
@@ -139,7 +135,6 @@ class ArchitectureAdapter:
 
     def build_configuration(
         self,
-        application: ModwireApplication,
         boundaries_yaml: str,
         shape_yaml: str,
     ) -> ArchitectureConfig:
@@ -147,7 +142,7 @@ class ArchitectureAdapter:
             values = TypeAdapter(dict[str, JsonValue]).validate_python(
                 yaml.safe_load("\n".join((boundaries_yaml, shape_yaml)))
             )
-            return application.configure(values)
+            return self.application.configure(values)
         except (ArchitectureConfigValidationError, ValueError, YAMLError) as error:
             raise ProjectsError(f"Invalid architecture configuration: {error}") from error
 

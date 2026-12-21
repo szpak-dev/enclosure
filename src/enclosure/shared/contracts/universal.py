@@ -1,7 +1,8 @@
 from enum import StrEnum
+from functools import cached_property
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, RootModel, model_validator
 
 from .errors import UniversalContractError
 
@@ -89,6 +90,14 @@ class TypeDeclaration(BaseModel):
     kind: TypeDeclarationKind = Field(description="Universal declaration category.")
     parameters: tuple[ModelIdentity, ...] = Field(description="Ordered identities of nominal generic parameters.")
     arity: TypeArity = Field(description="Permitted number of ordered generic arguments.")
+    alternatives: Annotated[
+        tuple[ModelIdentity, ...],
+        AfterValidator(lambda items: tuple(sorted(items, key=lambda item: (item.namespace, item.key)))),
+    ] = Field(
+        default=(),
+        exclude_if=lambda value: not value,
+        description="Distinct registered named alternatives for a closed nominal choice, in canonical order.",
+    )
 
 
 class TypeReference(BaseModel):
@@ -106,10 +115,14 @@ class UniversalContractModel(BaseModel):
 
     @model_validator(mode="after")
     def validate_registry(self) -> Self:
-        identities = {item.identity: item for item in self.types}
+        identities = self.by_identity
         if len(identities) != len(self.types) or len({item.name for item in self.types}) != len(self.types):
             raise UniversalContractError("Universal type identities and names must be unique.")
         for item in self.types:
+            if item.alternatives:
+                if item.kind != TypeDeclarationKind.NOMINAL or item.parameters:
+                    raise UniversalContractError("A closed choice must be a non-generic nominal declaration.")
+                self.validate_choice(item.alternatives)
             if item.name == UniversalResultKeyword.VOID:
                 raise UniversalContractError("Void is reserved for a no-result signature.")
             if len(set(item.parameters)) != len(item.parameters):
@@ -126,11 +139,27 @@ class UniversalContractModel(BaseModel):
                     raise UniversalContractError("Nominal arity must match its ordered parameter declarations.")
         return self
 
+    def validate_choice(self, alternatives: tuple[ModelIdentity, ...]) -> None:
+        if len(alternatives) < 2 or len(set(alternatives)) != len(alternatives):
+            raise UniversalContractError("A closed choice requires at least two distinct alternatives.")
+        for identity in alternatives:
+            declaration = self.resolve(identity)
+            if (
+                declaration.kind not in (TypeDeclarationKind.NOMINAL, TypeDeclarationKind.PRIMITIVE)
+                or declaration.parameters
+                or declaration.alternatives
+            ):
+                raise UniversalContractError("Choice alternatives must be concrete, zero-arity named types.")
+
+    @cached_property
+    def by_identity(self) -> dict[ModelIdentity, TypeDeclaration]:
+        return {item.identity: item for item in self.types}
+
     def resolve(self, identity: ModelIdentity) -> TypeDeclaration:
-        for declaration in self.types:
-            if declaration.identity == identity:
-                return declaration
-        raise UniversalContractError(f"Unknown universal identity {identity.namespace}:{identity.key}.")
+        try:
+            return self.by_identity[identity]
+        except KeyError as error:
+            raise UniversalContractError(f"Unknown universal identity {identity.namespace}:{identity.key}.") from error
 
     def named(self, name: str) -> TypeDeclaration:
         for declaration in self.types:

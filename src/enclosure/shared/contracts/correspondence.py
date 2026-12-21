@@ -1,4 +1,4 @@
-from enum import StrEnum
+from enum import StrEnum, member
 from functools import cached_property
 from typing import Annotated, Literal
 
@@ -170,25 +170,31 @@ class SourceNameSelector(RootModel[Annotated[ExactSourceNames | AnySourceName, F
     model_config = ConfigDict(frozen=True)
 
 
+class SourceTypeSelectorKind(StrEnum):
+    NAMED = member(SourceTypeKind.NAMED)
+    ARRAY = member(SourceTypeKind.ARRAY)
+    TUPLE = member(SourceTypeKind.TUPLE)
+
+
 class NamedSourceTypeSelector(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceTypeKind.NAMED] = Field(
-        default=SourceTypeKind.NAMED, description="Selects a named source type and its generic arguments."
+    kind: Literal[SourceTypeSelectorKind.NAMED] = Field(
+        default=SourceTypeSelectorKind.NAMED, description="Selects a named source type and its generic arguments."
     )
     names: SourceNameSelector = Field(description="Source names selected by this rule.")
 
 
 class ArraySourceTypeSelector(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceTypeKind.ARRAY] = Field(
-        default=SourceTypeKind.ARRAY, description="Selects the producer's array type form."
+    kind: Literal[SourceTypeSelectorKind.ARRAY] = Field(
+        default=SourceTypeSelectorKind.ARRAY, description="Selects the producer's array type form."
     )
 
 
 class TupleSourceTypeSelector(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceTypeKind.TUPLE] = Field(
-        default=SourceTypeKind.TUPLE, description="Selects the producer's tuple type form."
+    kind: Literal[SourceTypeSelectorKind.TUPLE] = Field(
+        default=SourceTypeSelectorKind.TUPLE, description="Selects the producer's tuple type form."
     )
     element_mode: SourceTupleElementMode = Field(description="Exact fixed or repeated tuple element mode.")
 

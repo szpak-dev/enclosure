@@ -10,6 +10,7 @@ from .......shared.contracts.correspondence import (
     CorrespondenceContext,
     SourceNameSelectorKind,
     SourceTypeSelector,
+    SourceTypeSelectorKind,
     UnverifiedReason,
 )
 from .......shared.contracts.evidence import (
@@ -54,9 +55,9 @@ class ProjectionRule(ABC):
 
     def selected(self, node: SourceTypeNode, selector: SourceTypeSelector) -> bool:
         selected = selector.root
-        if selected.kind == SourceTypeKind.ARRAY:
+        if selected.kind == SourceTypeSelectorKind.ARRAY:
             return node.form.kind == SourceTypeKind.ARRAY
-        if selected.kind == SourceTypeKind.TUPLE:
+        if selected.kind == SourceTypeSelectorKind.TUPLE:
             return node.form.kind == SourceTypeKind.TUPLE and node.form.element_mode == selected.element_mode
         names = selected.names.root
         return node.form.kind == SourceTypeKind.NAMED and (
@@ -106,7 +107,16 @@ class ProjectionRule(ABC):
         children: tuple[CorrespondenceProvenance, ...] = (),
     ) -> RuleProjectionResult:
         value = TypeReference(declaration=target, arguments=arguments)
-        if not context.model.resolve(target).arity.accepts(len(arguments)):
+        declaration = context.model.resolve(target)
+        if declaration.alternatives:
+            return self.unresolved(
+                reference,
+                evidence,
+                context,
+                UnverifiedReason.RULE_PRECONDITION_UNPROVEN,
+                "A named source reference alone does not establish the alternatives of a closed choice.",
+            )
+        if not declaration.arity.accepts(len(arguments)):
             return self.unresolved(
                 reference,
                 evidence,

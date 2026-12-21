@@ -69,12 +69,15 @@ that operation.
 | `POST` | `/api/projects/workspace-resolutions` | `resolve_workspace` | Resolve a workspace |
 | `GET` | `/api/projects/{project_id}` | `get_project` | Get a project |
 | `PUT` | `/api/projects/{project_id}` | `update_project` | Update a project |
+| `GET` | `/api/projects/{project_id}/accepted-coverage` | `get_accepted_coverage` | Read accepted coverage |
+| `GET` | `/api/projects/{project_id}/accepted-diagram` | `get_accepted_diagram` | Read accepted diagram |
 | `GET` | `/api/projects/{project_id}/architecture-configurations` | `find_project_architecture_configurations` | List project architecture configurations |
 | `GET` | `/api/projects/{project_id}/architecture-configurations/{configuration_id}` | `get_project_architecture_configuration` | Get project architecture configuration |
 | `GET` | `/api/projects/{project_id}/architecture-configurations/{configuration_id}/content` | `read_project_architecture_configuration_content` | Read architecture configuration content |
 | `POST` | `/api/projects/{project_id}/architecture-contract-publications` | `publish_project_architecture_contract` | Publish a project architecture contract |
 | `GET` | `/api/projects/{project_id}/architecture-contract-publications/{publication_id}` | `get_project_architecture_contract` | Get a project architecture contract |
 | `GET` | `/api/projects/{project_id}/architecture-contract-publications/{publication_id}/manifest` | `compile_project_architecture_manifest` | Compile a project architecture manifest |
+| `GET` | `/api/projects/{project_id}/conformance-outline` | `get_project_conformance_outline` | Read the project conformance outline |
 | `GET` | `/api/projects/{project_id}/guidance-relationships` | `find_guidance_relationships` | List guidance relationships |
 | `PUT` | `/api/projects/{project_id}/guidance-relationships` | `replace_guidance_relationships` | Replace guidance relationships |
 | `GET` | `/api/projects/{project_id}/guidance-scopes` | `find_guidance_scopes` | List guidance scopes |
@@ -92,6 +95,8 @@ that operation.
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-findings` | `read_architecture_health_findings` | Read architecture health findings |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-omissions` | `read_architecture_health_omissions` | Read architecture health omissions |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/architecture-health-receipts` | `read_architecture_health_receipts` | Read architecture health receipts |
+| `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/conformance-result` | `check_workspace_conformance` | Check workspace conformance |
+| `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/conformance-result/latest` | `get_latest_workspace_check` | Read the last completed workspace check |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/health-findings` | `read_project_health_findings` | Read project health findings |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/health-violations` | `check_project_health` | Check project health |
 | `GET` | `/api/projects/{project_id}/workspaces/{workspace_id}/insights` | `read_project_insights` | Read project insights |
@@ -177,6 +182,8 @@ that operation.
 
 The OpenAPI components define these named transport schemas:
 
+- `AcceptedCoverageView`
+- `AcceptedDiagramView`
 - `AnySourceName`
 - `ApplyDiagramCommand`
 - `ApplyDiagramCommandBatch`
@@ -201,6 +208,7 @@ The OpenAPI components define these named transport schemas:
 - `ArchitectureDifferenceDocument`
 - `ArchitectureEvidencePage`
 - `ArchitectureFindingDocument`
+- `ArchitectureFindingKind`
 - `ArchitectureFindingPage`
 - `ArchitectureMismatchFinding`
 - `ArchitectureMissingFinding`
@@ -278,6 +286,9 @@ The OpenAPI components define these named transport schemas:
 - `ExactSourceNames`
 - `ExcludedCharacteristic`
 - `ExistenceFact`
+- `ExplorerAssertion`
+- `ExplorerFinding`
+- `ExplorerTypeName`
 - `FactFacet`
 - `FactValue`
 - `FileAssertion`
@@ -317,6 +328,8 @@ The OpenAPI components define these named transport schemas:
 - `LanguageObservationScope`
 - `LanguageRuleReference`
 - `LanguageScope`
+- `LatestWorkspaceCheck`
+- `ListedWorkspace`
 - `MemberCoordinate`
 - `MethodAssertion`
 - `MethodAssertionReference`
@@ -343,6 +356,7 @@ The OpenAPI components define these named transport schemas:
 - `Project`
 - `ProjectArchitectureConfiguration`
 - `ProjectArchitectureConfigurationReference`
+- `ProjectConformanceOutline`
 - `ProjectHealthReport`
 - `ProjectPage`
 - `ProjectReference`
@@ -444,6 +458,7 @@ The OpenAPI components define these named transport schemas:
 - `VocabularyRevision`
 - `WorkspaceAuthority`
 - `WorkspaceBinding`
+- `WorkspaceConformanceResult`
 - `WorkspaceContext`
 - `WorkspaceContextDiagnostic`
 - `WorkspaceGuidance`

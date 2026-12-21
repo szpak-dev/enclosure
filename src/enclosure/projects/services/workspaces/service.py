@@ -5,7 +5,14 @@ from wireup import injectable
 from ... import models
 from ..registry.service import RegistryService
 from .inspection import WorkspaceInspectionService
-from .model import WorkspaceBinding, WorkspaceLocation, WorkspacePage, WorkspaceResolution, WorkspaceStatus
+from .model import (
+    ListedWorkspace,
+    WorkspaceBinding,
+    WorkspaceLocation,
+    WorkspacePage,
+    WorkspaceResolution,
+    WorkspaceStatus,
+)
 from .repository import WorkspaceRepository
 
 
@@ -31,7 +38,8 @@ class WorkspaceService:
     def find_page(self, project_id: str, offset: int, limit: int) -> WorkspacePage:
         self.registry.get(project_id)
         workspaces = tuple(
-            self._workspace(workspace) for workspace in self.repository.find_page(project_id, offset, limit)
+            ListedWorkspace.model_validate(workspace, from_attributes=True)
+            for workspace in self.repository.find_page(project_id, offset, limit)
         )
         items = workspaces[:limit]
         return WorkspacePage(
