@@ -7,6 +7,7 @@ from .server_fixture import Server
 
 
 class MigrationTarget(StrEnum):
+    BEFORE_INVENTORY = "0013_active_workspace"
     BEFORE_OMISSIONS = "0011_clear_obsolete_health_artifacts"
     BEFORE_ACTIVE_WORKSPACE = "0012_conformance_runtime_and_omissions"
 

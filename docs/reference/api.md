@@ -206,10 +206,15 @@ The OpenAPI components define these named transport schemas:
 - `ArchitectureContractUnitInput`
 - `ArchitectureDiagramRevision`
 - `ArchitectureDifferenceDocument`
+- `ArchitectureDirectoryExclusion`
 - `ArchitectureEvidencePage`
 - `ArchitectureFindingDocument`
 - `ArchitectureFindingKind`
 - `ArchitectureFindingPage`
+- `ArchitectureInventory`
+- `ArchitectureInventoryAsset`
+- `ArchitectureInventoryCounts`
+- `ArchitectureInventoryRoot`
 - `ArchitectureMismatchFinding`
 - `ArchitectureMissingFinding`
 - `ArchitectureOmissionPage`
@@ -243,7 +248,6 @@ The OpenAPI components define these named transport schemas:
 - `ContextReceipt`
 - `CorrespondenceConfiguration`
 - `CorrespondenceProvenance`
-- `CoverageAssertion`
 - `CoverageAssertionReference`
 - `CreateCategory`
 - `CreateDiagram`

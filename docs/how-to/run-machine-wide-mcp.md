@@ -44,9 +44,10 @@ make runtime-up
 curl --fail http://127.0.0.1:8666/health/
 ```
 
-`runtime-up` pulls once, uses the digest for volume setup, migrations and MCP
-startup, and verifies that the healthy container uses the pulled image ID. It
-updates `:previous` only when the same configured tag already exists locally
+`runtime-up` pulls once and pins volume setup and migrations to the pulled
+digest. It starts MCP with the configured tag so `docker ps` shows the version,
+then verifies that the healthy container uses the pulled image ID. It updates
+`:previous` only when the same configured tag already exists locally
 with a different image digest. Changing
 from one version-specific SemVer tag to another does not automatically preserve
 the image used by the running container.

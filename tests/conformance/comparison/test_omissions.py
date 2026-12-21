@@ -39,13 +39,13 @@ def test_omission_must_resolve_one_exact_revision_scoped_facet(
 ) -> None:
     omission["coordinate"][field] = value
     unit = {**project.unit, "omitted_facets": [omission]}
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY)
     assert project.publish([project.unit])["version"] == 1
 
 
 def test_duplicate_omission_is_rejected(project: Project, omission: dict[str, JsonValue]) -> None:
     unit = {**project.unit, "omitted_facets": [omission, omission]}
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY)
     assert project.publish([project.unit])["version"] == 1
 
 
@@ -86,7 +86,7 @@ def test_invalid_member_omission_is_atomic(
     omission["coordinate"]["facet"] = facet
     project.api.post(
         project.publications_url(),
-        {"units": [{**project.unit, "omitted_facets": [omission]}]},
+        project.publication_body([{**project.unit, "omitted_facets": [omission]}]),
         HTTPStatus.UNPROCESSABLE_ENTITY,
     )
     omission["coordinate"]["member"] = {"kind": "parameter", "operation_position": 0, "position": 0, "name": "request"}

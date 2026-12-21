@@ -63,6 +63,7 @@ def test_mixed_language_units_do_not_share_projected_facts(project: Project, fac
     second["key"] = "example-typescript"
     first = deepcopy(project.unit)
     first["authoring"] = project.authoring.context()
+    project.inventory["roots"][0]["scope_keys"].append(Language.TYPESCRIPT)
     project.accept(project.publish([first, second]))
     baseline = project.report()["comparison"]
     assert baseline["conclusion"] == Conclusion.CONFORMS

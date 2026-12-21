@@ -2,7 +2,12 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from .architecture import ArchitectureContractCoverage, ArchitectureContractExclusionContract
+from .architecture import (
+    ArchitectureContractCoverage,
+    ArchitectureContractExclusionContract,
+    ArchitectureDirectoryExclusion,
+    ArchitectureInventoryAsset,
+)
 from .assertions import ArchitectureAssertionDocument, ArchitectureAssertionReference
 from .comparison import ArchitectureFindingKind, ArchitectureStructuralDifference, OmittedAssertion
 from .correspondence import UnverifiedReason
@@ -30,7 +35,13 @@ class AcceptedDiagramView(BaseModel):
 
 
 class AcceptedCoverageView(BaseModel):
-    source_root: RelativeSourcePath = Field(description="Workspace-relative root of the accepted unit.")
+    excluded_directories: tuple[ArchitectureDirectoryExclusion, ...] = Field(
+        description="Excluded directory names and reasons."
+    )
+    file_only: tuple[ArchitectureInventoryAsset, ...] = Field(
+        description="File-only assets and reasons under this root."
+    )
+    source_root: RelativeSourcePath = Field(description="Workspace-relative root of the accepted inventory.")
     coverage: ArchitectureContractCoverage = Field(description="Inventory policy pinned by the publication.")
     exclusions: tuple[ArchitectureContractExclusionContract, ...] = Field(
         description="Excluded paths and their reasons."

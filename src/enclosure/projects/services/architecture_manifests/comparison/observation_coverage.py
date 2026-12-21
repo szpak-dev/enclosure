@@ -32,15 +32,14 @@ class ArchitectureObservationCoverageEvaluator:
         classes = {binding.assertion_reference: binding for binding in bindings.classes}
         failures = {finding.root.assertion_reference: finding.root for finding in bindings.findings}
         receipts: list[AssertionReceipt] = []
-        coordinates = unit.coordinates()
         for document in unit.assertions:
             assertion = document.root
             if assertion.kind not in (ArchitectureAssertionKind.FILE, ArchitectureAssertionKind.CLASS):
                 continue
             reference = assertion.reference()
-            coordinate = coordinates[reference]
             if reference in failures:
                 finding = failures[reference]
+                coordinate = finding.coordinate
                 status = (
                     AssertionStatus.UNVERIFIED
                     if finding.kind == ArchitectureFindingKind.UNVERIFIED
@@ -48,6 +47,7 @@ class ArchitectureObservationCoverageEvaluator:
                 )
                 provenance = finding.provenance
             elif assertion.kind == ArchitectureAssertionKind.FILE:
+                coordinate = files[reference].coordinate
                 entry = files[reference].observed_file
                 status = AssertionStatus.VERIFIED
                 provenance = CorrespondenceProvenance(
@@ -65,6 +65,7 @@ class ArchitectureObservationCoverageEvaluator:
                 )
             else:
                 binding = classes[reference]
+                coordinate = binding.coordinate
                 status = AssertionStatus.VERIFIED
                 provenance = projection.provenance(binding.facts, ())
             receipts.append(

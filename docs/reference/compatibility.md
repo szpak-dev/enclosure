@@ -21,8 +21,8 @@ The checked-out release line requires:
 The exact Python, renderer, and browser dependency graphs are pinned in
 `uv.lock`, `package-lock.json`, and `browser/package-lock.json`. Container
 deployments select an Enclosure release with a version-specific SemVer image
-tag. `runtime-up` resolves this tag after pulling and uses the immutable digest
-through migration and healthy startup. `runtime-rollback` selects the local
+tag. `runtime-up` pins migrations to the pulled digest, starts MCP with the
+configured tag and verifies the running image ID. `runtime-rollback` selects the local
 `:previous` tag.
 
 Architecture publications, operating-contract revisions, record category schema

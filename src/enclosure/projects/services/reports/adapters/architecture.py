@@ -10,6 +10,7 @@ from modwire.application import (
     CacheOptions,
     ExtractionError,
     FileObservation,
+    InventoryStatus,
     ModwireApplication,
     ScanPolicy,
     SourceObservationInvalidatedError,
@@ -20,7 +21,7 @@ from yaml import YAMLError
 
 from .....diagnostics.services import CacheDiagnosticsContext
 from .....shared.contracts.correspondence import LanguageScope
-from .....shared.contracts.evidence import FilesystemScope
+from .....shared.contracts.evidence import FileObservationRevision, FilesystemScope, InventoryCompleteness
 from ....errors import ProjectsError
 from ..model import (
     ArchitectureCodeMapObservation,
@@ -46,6 +47,21 @@ class ArchitectureAdapter:
             return self.application.observe_files(str(root), policy)
         except ExtractionError as error:
             raise ProjectsError(f"Conformance files could not be observed: {error}") from error
+
+    def file_revision(self, scope: FilesystemScope, observation: FileObservation) -> FileObservationRevision:
+        complete = (
+            observation.coverage.status == InventoryStatus.COMPLETE
+            and not scope.scan_policy.excluded_patterns
+            and not observation.files_excluded
+            and not observation.directories_pruned
+        )
+        return FileObservationRevision(
+            scope=scope,
+            digest=observation.identity().digest,
+            directories_pruned=observation.directories_pruned,
+            files_excluded=observation.files_excluded,
+            completeness=InventoryCompleteness.COMPLETE if complete else InventoryCompleteness.INCOMPLETE,
+        )
 
     def observe_scope(
         self,

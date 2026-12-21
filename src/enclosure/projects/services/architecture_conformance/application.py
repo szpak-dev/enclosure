@@ -2,7 +2,11 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ....shared.contracts.architecture import ArchitectureContractPublication, ArchitectureContractUnitInput
+from ....shared.contracts.architecture import (
+    ArchitectureContractPublication,
+    ArchitectureContractUnitInput,
+    ArchitectureInventory,
+)
 from ....shared.contracts.evidence import ArchitectureEvidencePage
 from ....shared.contracts.explorer import WorkspaceConformanceResult
 from ....shared.contracts.health import HealthFindingKind, HealthFindingPage, ProjectHealthReport
@@ -33,10 +37,10 @@ class ArchitectureConformanceApplicationService:
     freshness: HealthFreshnessService
 
     def publish_project_architecture_contract(
-        self, project_id: str, units: tuple[ArchitectureContractUnitInput, ...]
+        self, project_id: str, inventory: ArchitectureInventory, units: tuple[ArchitectureContractUnitInput, ...]
     ) -> ArchitectureContractPublication:
         self.registry.get(project_id)
-        return self.architecture_contracts.publish(project_id, units)
+        return self.architecture_contracts.publish(project_id, inventory, units)
 
     def get_project_architecture_contract(
         self, project_id: str, publication_id: str

@@ -62,3 +62,25 @@ def unavailable_cache(directory: Path) -> Iterator[None]:
             yield
         finally:
             directory.unlink()
+
+
+@dataclass(frozen=True)
+class CompactEvidence:
+    def check_item(self, item: dict[str, JsonValue], original: dict[str, JsonValue]) -> None:
+        proof = original["provenance"]
+        assert item["provenance"] == {
+            "input_digest": proof["inputs"]["digest"],
+            "source_evidence_count": len(proof["source_evidence"]),
+            "profiles": proof["profiles"],
+            "rules": proof["rules"],
+            "nominal_binding_ids": proof["nominal_binding_ids"],
+        }
+        assert {**item, "provenance": proof} == original
+
+    def check_page(self, collection: str, page: dict[str, JsonValue], original: dict[str, JsonValue]) -> None:
+        if collection == Collection.EVIDENCE:
+            assert page == original
+            return
+        assert {**page, "items": original["items"]} == original
+        for item, full in zip(page["items"], original["items"], strict=True):
+            self.check_item(item, full)

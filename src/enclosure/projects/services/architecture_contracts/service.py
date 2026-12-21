@@ -1,10 +1,7 @@
 import json
 from dataclasses import dataclass
 from hashlib import sha256
-from itertools import pairwise
-from pathlib import PurePosixPath
 
-from pydantic import JsonValue, TypeAdapter
 from wireup import injectable
 
 from ....shared.contracts.architecture import (
@@ -13,15 +10,16 @@ from ....shared.contracts.architecture import (
     ArchitectureContractPublication,
     ArchitectureContractUnitContract,
     ArchitectureContractUnitInput,
+    ArchitectureInventory,
+    ArchitecturePublicationContent,
     ArchitecturePublicationVersion,
 )
-from ....shared.contracts.assertions import ArchitectureAssertionKind
-from ....shared.contracts.path import RelativeSourcePath
 from ....shared.contracts.snapshot import DiagramContractSnapshot
 from ....shared.contracts.universal import StructuralDiagramKind
 from ...errors import ProjectsError
 from ..adapters.diagrams import DiagramStructureAdapter
 from ..architecture_manifests.compiler import ArchitectureContractCompiler
+from ..architecture_manifests.inventory import ArchitectureInventoryValidator
 from .repository import ArchitectureContractRepository
 
 
@@ -30,21 +28,19 @@ from .repository import ArchitectureContractRepository
 class ArchitectureContractsService:
     diagrams: DiagramStructureAdapter
     compiler: ArchitectureContractCompiler
+    inventory_validator: ArchitectureInventoryValidator
     repository: ArchitectureContractRepository
 
     def publish(
         self,
         project_id: str,
+        inventory: ArchitectureInventory,
         units: tuple[ArchitectureContractUnitInput, ...],
     ) -> ArchitectureContractPublication:
         if not units:
             raise ProjectsError("An architecture contract requires at least one contract unit.")
         if len({unit.authoring.model.revision for unit in units}) != 1:
             raise ProjectsError("A publication must pin one universal model revision across its contract units.")
-        scopes = {scope.key: scope for unit in units for scope in unit.correspondence.scopes}
-        if any(scopes[scope.key] != scope for unit in units for scope in unit.correspondence.scopes):
-            raise ProjectsError("A language scope key must identify the same scope throughout a publication.")
-
         unit_keys: set[str] = set()
         diagram_ids: set[str] = set()
         resolved_units: list[ArchitectureContractUnitContract] = []
@@ -58,14 +54,6 @@ class ArchitectureContractsService:
                 raise ProjectsError("Correspondence and authoring must pin the same universal model.")
             for binding in unit.correspondence.nominal_bindings:
                 unit.authoring.model.resolve(binding.universal_identity)
-            exclusion_paths: set[RelativeSourcePath] = set()
-            for exclusion in unit.exclusions:
-                if exclusion.path in exclusion_paths:
-                    raise ProjectsError(
-                        f"Architecture exclusion {exclusion.path!r} is duplicated in unit {unit.key!r}."
-                    )
-                exclusion_paths.add(exclusion.path)
-
             resolved_diagrams: list[DiagramContractSnapshot] = []
             kinds: set[StructuralDiagramKind] = set()
             for member in unit.diagrams:
@@ -97,8 +85,6 @@ class ArchitectureContractsService:
                     key=unit.key,
                     diagram_set_id=unit.diagram_set_id,
                     source_root=unit.source_root,
-                    file_scan_policy=unit.file_scan_policy,
-                    coverage=unit.coverage,
                     correspondence=unit.correspondence,
                     authoring=unit.authoring,
                     omitted_facets=unit.omitted_facets,
@@ -115,19 +101,17 @@ class ArchitectureContractsService:
                         for member, resolved in zip(unit.diagrams, resolved_diagrams, strict=True)
                     ),
                     placements=unit.placements,
-                    exclusions=unit.exclusions,
                 )
             )
 
         authority = f"project:{project_id}:architecture-contract"
+        content = ArchitecturePublicationContent(inventory=inventory, units=tuple(resolved_units))
         canonical = json.dumps(
             {
                 "project_id": project_id,
                 "authority": authority,
-                "units": [
-                    TypeAdapter(dict[str, JsonValue]).validate_json(unit.model_dump_json()) for unit in resolved_units
-                ],
-                "schema_version": ArchitecturePublicationVersion.UNIVERSAL_V1,
+                **content.document(),
+                "schema_version": ArchitecturePublicationVersion.UNIVERSAL_V2,
             },
             ensure_ascii=False,
             separators=(",", ":"),
@@ -138,20 +122,10 @@ class ArchitectureContractsService:
             project_id=project_id,
             authority=authority,
             revision=revision,
-            units=tuple(resolved_units),
+            inventory=content.inventory,
+            units=content.units,
         )
-        for compiled in self.compiler.compile(candidate.units):
-            files = sorted(
-                (item.root for item in compiled.assertions if item.root.kind == ArchitectureAssertionKind.FILE),
-                key=lambda file: PurePosixPath(file.path.root),
-            )
-            for parent, child in pairwise(files):
-                if child.path.is_within(parent.path):
-                    raise ProjectsError(
-                        f"Unit {compiled.key!r} has conflicting file declarations. "
-                        f"TreeView {parent.diagram_id!r} element {parent.element_id!r} declares {parent.path.root!r} "
-                        f"and TreeView {child.diagram_id!r} element {child.element_id!r} declares {child.path.root!r}."
-                    )
+        self.inventory_validator.validate(inventory, self.compiler.compile(candidate.units))
         return self.repository.publish(candidate)
 
     def get(self, project_id: str, publication_id: str) -> ArchitectureContractPublication:

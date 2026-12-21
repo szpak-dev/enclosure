@@ -155,7 +155,7 @@ runtime-up:
 	if [ -n "$$current" ] && [ "$$current" != "$$pulled" ]; then docker image tag "$$current" "$$previous"; fi; \
 	ENCLOSURE_IMAGE="$$pin" docker compose run --pull never --rm --no-deps --user root --entrypoint chown migrate -R 10001:10001 /var/cache/enclosure /var/backups/enclosure; \
 	ENCLOSURE_IMAGE="$$pin" docker compose run --pull never --rm --no-deps migrate; \
-	ENCLOSURE_IMAGE="$$pin" docker compose up --pull never --detach --wait --wait-timeout 120 mcp; \
+	ENCLOSURE_IMAGE="$$image" docker compose up --pull never --detach --wait --wait-timeout 120 mcp; \
 	running="$$(docker compose ps -q mcp)"; \
 	test "$$(docker inspect --format '{{.Image}}' "$$running")" = "$$pulled"; \
 	stale="$$(docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}' | awk -v current="$$local_current" -v previous="$$local_previous" -v repository="$$local_repository" '$$1 != current && $$1 != previous && (index($$1, repository ":") == 1 || $$1 == "enclosure:mcp") { print $$2 }' | sort -u)"; \

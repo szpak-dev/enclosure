@@ -1,6 +1,7 @@
 from django.db import models
 
 from ..core.models import ShortUUIDModel
+from ..shared.contracts.architecture import ArchitecturePublicationContent, ArchitecturePublicationVersion
 from ..shared.contracts.health_storage import HealthArtifactBudgetKey, HealthArtifactCollection
 
 
@@ -217,10 +218,18 @@ class ArchitectureContractPublication(ShortUUIDModel):
     revision = models.CharField(max_length=64)
 
     schema_version = models.PositiveIntegerField(default=1)
-    structural_units = models.JSONField(null=True)
+    structural_content = models.JSONField(null=True)
 
     class Meta:
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(schema_version__lt=ArchitecturePublicationVersion.UNIVERSAL_V2)
+                | models.Q(
+                    structural_content__isnull=False,
+                    structural_content__has_keys=list(ArchitecturePublicationContent.model_fields),
+                ),
+                name="projects_arch_publication_inventory_required",
+            ),
             models.UniqueConstraint(
                 fields=("project", "version"),
                 name="projects_arch_contract_publication_version_unique",

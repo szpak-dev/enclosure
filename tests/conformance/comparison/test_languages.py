@@ -1,13 +1,13 @@
-from pathlib import Path
-
 import pytest
 
-from ..fixtures import Conclusion, Facet, Factory, Finding, Language, Source
+from ..fixtures import Conclusion, Facet, Finding, Language, Project, Source
 
-pytestmark = [pytest.mark.django_db, pytest.mark.health]
+pytestmark = [
+    pytest.mark.django_db,
+    pytest.mark.health,
+]
 
 
-@pytest.mark.parametrize("language", tuple(Language))
 @pytest.mark.parametrize(
     "source,facet",
     (
@@ -16,17 +16,17 @@ pytestmark = [pytest.mark.django_db, pytest.mark.health]
         (Source.RENAMED_PARAMETER, Facet.PARAMETERS),
     ),
 )
+@pytest.mark.parametrize("project_language", tuple(Language), scope="module")
 def test_known_structure_cannot_hide_behind_unknown_types(
-    factory: Factory, tmp_path: Path, language: Language, source: Source, facet: Facet
+    project: Project, project_language: Language, source: Source, facet: Facet
 ) -> None:
-    project = factory.project(tmp_path, language)
     project.activate()
     before = project.report()
     original = next(item for item in before["comparison"]["receipts"] if item["coordinate"]["facet"] == facet)
     assert original["status"] == "verified"
-    project.source(source, language)
+    project.source(source, project_language)
     comparison = project.report()["comparison"]
-    incomplete = language == Language.RUBY and source == Source.RENAMED_METHOD
+    incomplete = project_language == Language.RUBY and source == Source.RENAMED_METHOD
     assert comparison["conclusion"] == (Conclusion.UNVERIFIED if incomplete else Conclusion.DOES_NOT_CONFORM), (
         comparison
     )
@@ -45,5 +45,5 @@ def test_known_structure_cannot_hide_behind_unknown_types(
     receipt = next(item for item in comparison["receipts"] if item["coordinate"]["facet"] == facet)
     assert receipt["status"] == ("unverified" if incomplete else "mismatched")
     assert receipt["coordinate"] == original["coordinate"]
-    project.source(Source.BASELINE, language)
+    project.source(Source.BASELINE, project_language)
     assert project.report() == before

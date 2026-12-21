@@ -1,7 +1,9 @@
 from enum import IntEnum, StrEnum
-from typing import Annotated, Self
+from functools import cached_property
+from pathlib import PurePosixPath
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, field_serializer
 
 from .authoring import DiagramAuthoringContext
 from .configuration import CorrespondenceConfiguration
@@ -14,6 +16,7 @@ from .universal import StructuralDiagramKind
 
 class ArchitecturePublicationVersion(IntEnum):
     UNIVERSAL_V1 = 4
+    UNIVERSAL_V2 = 5
 
 
 class ArchitectureClassPlacement(BaseModel):
@@ -45,14 +48,90 @@ class ArchitectureContractDiagramInput(BaseModel):
 class ArchitectureContractExclusionContract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    path: RelativeSourcePath = Field(description="Unit-relative file or subtree excluded from coverage.")
+    path: RelativeSourcePath = Field(description="Workspace-relative file or subtree excluded from coverage.")
     reason: str = Field(pattern=r"^\S(?:[\s\S]*\S)?$", description="Reason for excluding this path from coverage.")
 
-    @model_validator(mode="after")
-    def validate_exclusion(self) -> Self:
-        if self.path.is_root():
-            raise ArchitectureContractError("A coverage exclusion cannot exclude the entire unit root.")
-        return self
+
+class ArchitectureInventoryRoot(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: str = Field(
+        pattern=r"^\S(?:[\s\S]*\S)?$", description="Unique key identifying this root in coverage receipts."
+    )
+    source_root: RelativeSourcePath = Field(description="Workspace-relative root of one independent file observation.")
+    scope_keys: frozenset[Annotated[str, Field(min_length=1)]] = Field(
+        min_length=1, description="Language scopes responsible for declarations under this root."
+    )
+
+    @field_serializer("scope_keys")
+    def ordered_scopes(self, values: frozenset[str]) -> tuple[str, ...]:
+        return tuple(sorted(values))
+
+
+class ArchitectureDirectoryExclusion(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(pattern=r"^[^/\\\x00]+$", description="Exact directory segment excluded after observation.")
+    reason: str = Field(pattern=r"^\S(?:[\s\S]*\S)?$", description="Reason for excluding directories with this name.")
+
+
+class ArchitectureInventoryAsset(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    path: RelativeSourcePath = Field(description="Exact workspace-relative asset subject to file checks.")
+    reason: str = Field(
+        pattern=r"^\S(?:[\s\S]*\S)?$", description="Why no declaration inventory is expected for this asset."
+    )
+
+
+class ArchitectureInventory(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    coverage: ArchitectureContractCoverage = Field(
+        description="Declared-only or closed coverage across all diagram units."
+    )
+    roots: tuple[ArchitectureInventoryRoot, ...] = Field(
+        min_length=1, description="Disjoint workspace roots governed by the publication."
+    )
+    file_scan_policy: SourceScanPolicy = Field(
+        description="Language-independent Modwire traversal policy for every root."
+    )
+    exclusions: tuple[ArchitectureContractExclusionContract, ...] = Field(
+        description="Workspace-relative path exclusions with their reasons."
+    )
+    excluded_directories: tuple[ArchitectureDirectoryExclusion, ...] = Field(
+        description="Directory names excluded after capture with their reasons."
+    )
+    file_only: tuple[ArchitectureInventoryAsset, ...] = Field(
+        description="Explicit assets that still require file coverage."
+    )
+
+    @cached_property
+    def roots_by_path(self) -> dict[PurePosixPath, ArchitectureInventoryRoot]:
+        return {PurePosixPath(root.source_root.root): root for root in self.roots}
+
+    @cached_property
+    def directory_names(self) -> frozenset[str]:
+        return frozenset(item.name for item in self.excluded_directories)
+
+    @cached_property
+    def asset_paths(self) -> frozenset[RelativeSourcePath]:
+        return frozenset(item.path for item in self.file_only)
+
+    def root_for(self, path: RelativeSourcePath) -> ArchitectureInventoryRoot:
+        location = PurePosixPath(path.root)
+        for ancestor in (location, *location.parents):
+            if ancestor in self.roots_by_path:
+                return self.roots_by_path[ancestor]
+        raise ArchitectureContractError(f"Path {path.root!r} is outside the publication inventory.")
+
+    def excludes(self, path: RelativeSourcePath) -> bool:
+        return not self.directory_names.isdisjoint(PurePosixPath(path.root).parent.parts) or any(
+            path.is_within(item.path) for item in self.exclusions
+        )
+
+    def is_file_only(self, path: RelativeSourcePath) -> bool:
+        return path in self.asset_paths
 
 
 class ArchitectureContractUnitInput(BaseModel):
@@ -60,17 +139,14 @@ class ArchitectureContractUnitInput(BaseModel):
 
     key: str = Field(pattern=r"^\S(?:[\s\S]*\S)?$", description="Unique normalized contract unit key.")
     diagram_set_id: str = Field(pattern=r"^\S(?:[\s\S]*\S)?$", description="Diagram set governed by this unit.")
-    source_root: RelativeSourcePath = Field(description="Normalized workspace-relative root governed by the unit.")
-    file_scan_policy: SourceScanPolicy = Field(description="Explicit language-independent file observation policy.")
-    coverage: ArchitectureContractCoverage = Field(description="Declared-only or closed inventory coverage.")
+    source_root: RelativeSourcePath = Field(
+        description="Workspace-relative base for resolving this unit’s TreeView paths."
+    )
     diagrams: tuple[ArchitectureContractDiagramInput, ...] = Field(
         min_length=1, description="Exact diagram revisions comprising this unit."
     )
     placements: tuple[ArchitectureClassPlacement, ...] = Field(
         description="Explicit class-view to file and source-scope bindings."
-    )
-    exclusions: tuple[ArchitectureContractExclusionContract, ...] = Field(
-        description="Accepted unit-relative coverage exclusions and their reasons."
     )
     correspondence: CorrespondenceConfiguration = Field(
         description="Pinned language scopes and correspondence configuration."
@@ -98,17 +174,14 @@ class ArchitectureContractUnitContract(BaseModel):
 
     key: str = Field(description="Stable contract-unit identifier within this publication.")
     diagram_set_id: str = Field(description="Diagram set containing the accepted views.")
-    source_root: RelativeSourcePath = Field(description="Normalized workspace-relative root governed by the unit.")
-    file_scan_policy: SourceScanPolicy = Field(description="Archived language-independent file observation policy.")
-    coverage: ArchitectureContractCoverage = Field(description="Declared-only or closed inventory coverage.")
+    source_root: RelativeSourcePath = Field(
+        description="Workspace-relative base for resolving this unit’s TreeView paths."
+    )
     diagrams: tuple[ArchitectureContractDiagramContract, ...] = Field(
         min_length=1, description="Exact diagram revisions comprising this unit."
     )
     placements: tuple[ArchitectureClassPlacement, ...] = Field(
         description="Explicit class-view to file and source-scope bindings."
-    )
-    exclusions: tuple[ArchitectureContractExclusionContract, ...] = Field(
-        description="Accepted unit-relative coverage exclusions and their reasons."
     )
     correspondence: CorrespondenceConfiguration = Field(
         description="Pinned language scopes and correspondence configuration."
@@ -119,12 +192,25 @@ class ArchitectureContractUnitContract(BaseModel):
     )
 
 
+class ArchitecturePublicationContent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    inventory: ArchitectureInventory = Field(description="Accepted publication-wide coverage policy.")
+    units: tuple[ArchitectureContractUnitContract, ...] = Field(min_length=1, description="Ordered accepted units.")
+
+    def document(self) -> dict[str, JsonValue]:
+        return TypeAdapter(dict[str, JsonValue]).validate_json(self.model_dump_json())
+
+
 class ArchitectureContractCandidate(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     project_id: str = Field(description="Project owning the accepted architecture publication.")
     authority: str = Field(description="Authority of the accepted architecture contract.")
     revision: str = Field(description="Canonical content revision of the accepted publication.")
+    inventory: ArchitectureInventory = Field(
+        description="Accepted coverage policy shared by all units in the publication."
+    )
     units: tuple[ArchitectureContractUnitContract, ...] = Field(
         min_length=1, description="Ordered immutable architecture contract units."
     )
@@ -138,6 +224,9 @@ class ArchitectureContractPublication(BaseModel):
     version: int = Field(description="Monotonically increasing project-local publication version.")
     authority: str = Field(description="Authority of the accepted architecture contract.")
     revision: str = Field(description="Canonical content revision of the accepted publication.")
+    inventory: ArchitectureInventory = Field(
+        description="Accepted coverage policy shared by all units in the publication."
+    )
     units: tuple[ArchitectureContractUnitContract, ...] = Field(
         min_length=1, description="Ordered immutable architecture contract units."
     )

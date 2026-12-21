@@ -59,7 +59,8 @@ def test_invalid_acceptance_cannot_reuse_healthy_result(
             },
         )
         target = project.api.post(
-            f"/api/projects/{foreign['project']['id']}/architecture-contract-publications", {"units": [project.unit]}
+            f"/api/projects/{foreign['project']['id']}/architecture-contract-publications",
+            project.publication_body([project.unit]),
         )
     reference = {
         "kind": "architecture",

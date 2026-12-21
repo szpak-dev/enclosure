@@ -10,8 +10,8 @@ pytestmark = [pytest.mark.django_db, pytest.mark.health]
 
 
 def test_closed_coverage_reports_extras_from_complete_inventory(project: Project) -> None:
-    unit = {**project.unit, "coverage": "closed"}
-    project.accept(project.publish([unit]))
+    project.inventory["coverage"] = "closed"
+    project.activate()
     project.source(Source.SAME_FILE)
     comparison = project.report()["comparison"]
     assert comparison["conclusion"] == Conclusion.DOES_NOT_CONFORM
@@ -26,15 +26,15 @@ def test_coverage_exclusion_suppresses_extras_but_does_not_change_scan_capture(p
     generated = project.root / "src/example/generated"
     generated.mkdir()
     copyfile(project.documents.source(Language.PYTHON, Source.MISSING_CLASS), generated / "other.py")
-    closed = {**project.unit, "coverage": "closed"}
-    project.accept(project.publish([closed]))
+    project.inventory["coverage"] = "closed"
+    project.activate()
     before = project.report()["comparison"]
     assert any(
         item["kind"] == Finding.UNEXPECTED and item["coordinate"]["path"] == "src/example/generated/other.py"
         for item in before["findings"]
     )
-    excluded = {**closed, "exclusions": [{"path": "generated", "reason": "Example generated source."}]}
-    project.accept(project.publish([excluded]))
+    project.inventory["exclusions"] = [{"path": "src/example/generated", "reason": "Example generated source."}]
+    project.activate()
     after = project.report()["comparison"]
     assert after["conclusion"] == Conclusion.CONFORMS
     assert not any(item["kind"] == Finding.UNEXPECTED for item in after["findings"])
@@ -96,14 +96,15 @@ def test_scope_symlink_policy_does_not_follow_unaccepted_external_source(project
     copyfile(project.documents.source(Language.PYTHON, Source.MISSING_CLASS), external / "other.py")
     link = project.root / "src/example/linked"
     link.symlink_to(external, target_is_directory=True)
-    unit = {**project.unit, "coverage": "closed"}
-    project.accept(project.publish([unit]))
+    project.inventory["coverage"] = "closed"
+    project.activate()
     comparison = project.report()["comparison"]
     assert not any(
         item["kind"] == Finding.UNEXPECTED and item["coordinate"]["path"] == "src/example/linked/other.py"
         for item in comparison["findings"]
     )
-    followed = deepcopy(unit)
+    followed = deepcopy(project.unit)
+    project.inventory["file_scan_policy"]["follow_symlinks"] = True
     scope = followed["correspondence"]["scopes"][0]
     scope["scan_policy"]["follow_symlinks"] = True
     followed["correspondence"] = factory.configuration(project.authoring.model["revision"], [scope], [])
@@ -121,17 +122,15 @@ def test_coverage_exclusion_respects_path_segments(project: Project) -> None:
         target = project.root / "src/example" / directory
         target.mkdir()
         copyfile(project.documents.source(Language.PYTHON, Source.MISSING_CLASS), target / "other.py")
-    unit = {
-        **project.unit,
-        "coverage": "closed",
-        "exclusions": [{"path": "generated", "reason": "Example generated source."}],
-    }
-    project.accept(project.publish([unit]))
+    project.inventory["coverage"] = "closed"
+    project.inventory["exclusions"] = [{"path": "src/example/generated", "reason": "Example generated source."}]
+    project.activate()
     excluded = project.report()["comparison"]
     unexpected = [item for item in excluded["findings"] if item["kind"] == Finding.UNEXPECTED]
     assert unexpected
     assert {item["coordinate"]["path"] for item in unexpected} == {"src/example/generated-old/other.py"}
-    project.accept(project.publish([{**unit, "exclusions": []}]))
+    project.inventory["exclusions"] = []
+    project.activate()
     restored = project.report()["comparison"]
     assert {item["coordinate"]["path"] for item in restored["findings"] if item["kind"] == Finding.UNEXPECTED} == {
         "src/example/generated/other.py",
@@ -143,12 +142,11 @@ def test_coverage_exclusion_respects_path_segments(project: Project) -> None:
 def test_declared_file_cannot_be_excluded(project: Project) -> None:
     accepted = project.activate()
     before = project.report()
-    unit = {
-        **project.unit,
-        "coverage": "closed",
-        "exclusions": [{"path": "service.py", "reason": "Example coverage exclusion."}],
-    }
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.inventory["coverage"] = "closed"
+    project.inventory["exclusions"] = [{"path": "src/example/service.py", "reason": "Example coverage exclusion."}]
+    project.api.post(
+        project.publications_url(), project.publication_body([project.unit]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
     assert project.report() == before
     project.source(Source.PROPERTY_INTEGER)
     comparison = project.report()["comparison"]
@@ -156,7 +154,8 @@ def test_declared_file_cannot_be_excluded(project: Project) -> None:
     assert comparison["failed_count"] == 1
     assert len(comparison["receipts"]) == 9
     assert comparison["findings"][0]["coordinate"]["facet"] == Facet.PROPERTY_TYPE
-    recovered = project.publish([{**unit, "exclusions": []}])
+    project.inventory["exclusions"] = []
+    recovered = project.publish([project.unit])
     assert recovered["version"] == accepted["version"] + 1
     project.accept(recovered)
     assert project.report()["comparison"]["failed_count"] == 1

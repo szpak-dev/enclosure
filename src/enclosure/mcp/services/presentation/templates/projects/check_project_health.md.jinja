@@ -4,6 +4,9 @@ Status: **{{ data.outcome }}**
 
 Structural conformance: **{{ data.comparison.conclusion }}** — {{ data.comparison.failed_count }} failures, {{ data.comparison.unverified_count }} unverified findings.
 
+{% set counts = data.comparison.scope.inventory_counts %}
+Inventory ({{ data.comparison.scope.inventory.coverage }}) covers {{ data.comparison.scope.inventory.roots | length }} roots. {{ counts.declared_files }} declared files, {{ counts.observed_files }} observed, {{ counts.file_only_files }} file-only and {{ counts.excluded_files }} excluded. {{ counts.bound_declarations }} of {{ counts.observed_declarations }} observed declarations bound.
+
 Omitted assertion coordinates: **{{ data.comparison.scope.omitted_assertions | length }}**.
 Outside the asserted scope: {{ data.comparison.scope.excluded_characteristics | join(", ") }}.
 

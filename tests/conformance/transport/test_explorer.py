@@ -83,8 +83,16 @@ def test_archived_finding_destinations(project: Project, client: Client) -> None
         assert view["source"] == diagram["source"]
         assert view["diagram_revision"] == diagram["revision"]
         assert view["diagram_kind"] == diagram["kind"]
-    coverage = client.get(coverage_path, coordinates).json()["properties"]
-    assert coverage == {field: project.unit[field] for field in ("source_root", "coverage", "exclusions")}
+    assert client.get(coverage_path, coordinates).status_code == 422
+    root = publication["inventory"]["roots"][0]
+    coverage = client.get(coverage_path, {**coordinates, "unit_key": root["key"]}).json()["properties"]
+    assert coverage == {
+        "source_root": root["source_root"],
+        **{
+            field: publication["inventory"][field]
+            for field in ("coverage", "exclusions", "excluded_directories", "file_only")
+        },
+    }
     assert client.get(diagram_path, {**coordinates, "diagram_id": "absent"}).status_code == 422
     assert client.get(coverage_path, {**coordinates, "unit_key": "absent"}).status_code == 422
 

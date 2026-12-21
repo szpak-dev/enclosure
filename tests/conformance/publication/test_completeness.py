@@ -67,7 +67,7 @@ def test_incomplete_units_are_atomic_across_http_and_mcp(public_server: str, tmp
                 await session.initialize()
                 for diagrams, placements, diagnostic in attacks:
                     invalid = {**extra, "key": "incomplete", "diagrams": diagrams, "placements": placements}
-                    body = {"units": [first, invalid]}
+                    body = project.publication_body([first, invalid])
                     error = project.api.post(project.publications_url(), body, HTTPStatus.UNPROCESSABLE_ENTITY)
                     assert invalid["key"] in error["detail"] and diagnostic in error["detail"], error
                     rejected = await session.call_tool(
@@ -79,12 +79,15 @@ def test_incomplete_units_are_atomic_across_http_and_mcp(public_server: str, tmp
                     remaining = [entry for entry in combined["diagrams"] if entry != removed]
                     incomplete = {**combined, "diagrams": remaining}
                     error = project.api.post(
-                        project.publications_url(), {"units": [incomplete]}, HTTPStatus.UNPROCESSABLE_ENTITY
+                        project.publications_url(),
+                        project.publication_body([incomplete]),
+                        HTTPStatus.UNPROCESSABLE_ENTITY,
                     )
                     assert removed["diagram_id"] in error["detail"]
                 assert project.manifest(original) == archived
                 recovered = await session.call_tool(
-                    "publish_project_architecture_contract", {"project_id": project_id, "units": [combined]}
+                    "publish_project_architecture_contract",
+                    {"project_id": project_id, **project.publication_body([combined])},
                 )
                 assert not recovered.is_error, recovered
                 receipt = recovered.structured_content["data"]

@@ -35,8 +35,17 @@ class ConformanceExplorer:
         raise ProjectsError("The requested unit does not belong to this publication.")
 
     def coverage_view(self, project_id: str, publication_id: str, unit_key: str) -> AcceptedCoverageView:
-        unit = self._accepted_unit(project_id, publication_id, unit_key)
-        return AcceptedCoverageView(source_root=unit.source_root, coverage=unit.coverage, exclusions=unit.exclusions)
+        inventory = self.publications.get(project_id, publication_id).inventory
+        for root in inventory.roots:
+            if root.key == unit_key:
+                return AcceptedCoverageView(
+                    source_root=root.source_root,
+                    coverage=inventory.coverage,
+                    exclusions=tuple(item for item in inventory.exclusions if item.path.is_within(root.source_root)),
+                    excluded_directories=inventory.excluded_directories,
+                    file_only=tuple(item for item in inventory.file_only if item.path.is_within(root.source_root)),
+                )
+        raise ProjectsError("The requested inventory root does not belong to this publication.")
 
     def diagram_view(self, project_id: str, publication_id: str, unit_key: str, diagram_id: str) -> AcceptedDiagramView:
         unit = self._accepted_unit(project_id, publication_id, unit_key)
@@ -62,9 +71,12 @@ class ConformanceExplorer:
             coordinates = unit.coordinates()
             languages = {scope.key: scope.language for scope in unit.correspondence.scopes}
             for document in unit.assertions:
-                if document.root.kind == ArchitectureAssertionKind.COVERAGE:
-                    continue
-                coordinate = coordinates[document.root.reference()]
+                assertion = document.root
+                coordinate = (
+                    assertion.coordinate(assertion.file_scope(manifest.inventory))
+                    if assertion.kind == ArchitectureAssertionKind.FILE
+                    else coordinates[assertion.reference()]
+                )
                 scope = coordinate.scope.root
                 assertions.append(
                     ExplorerAssertion(

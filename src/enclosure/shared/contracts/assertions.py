@@ -3,7 +3,15 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from .architecture import ArchitectureContractCoverage
+from .architecture import ArchitectureInventory, ArchitectureInventoryRoot
+from .evidence import (
+    DeclarationCoordinate,
+    FactFacet,
+    FilesystemScope,
+    MemberCoordinate,
+    ObservationScope,
+    StructuralCoordinate,
+)
 from .path import RelativeSourcePath
 from .structure import OperationContract, TypeRequirement
 from .universal import ModelIdentity
@@ -63,9 +71,9 @@ class CoverageAssertionReference(BaseModel, frozen=True):
     model_config = ConfigDict(extra="forbid")
     kind: Literal[ArchitectureAssertionKind.COVERAGE] = Field(
         default=ArchitectureAssertionKind.COVERAGE,
-        description="Reference to a contract unit's coverage requirement.",
+        description="Reference to an inventory root's coverage requirement.",
     )
-    unit_key: str = Field(description="Contract unit governed by the coverage requirement.")
+    unit_key: str = Field(description="Inventory root key governed by the coverage requirement.")
 
 
 class ArchitectureAssertionReference(
@@ -97,6 +105,18 @@ class FileAssertion(ArchitectureAssertion, frozen=True):
     diagram_id: str = Field(description="Identifier of the accepted source diagram.")
     element_id: str = Field(description="Stable element identifier inside the accepted diagram.")
     path: RelativeSourcePath = Field(description="Normalized relative path of the declared file or coverage exclusion.")
+
+    def file_scope(self, inventory: ArchitectureInventory) -> FilesystemScope:
+        return FilesystemScope(root=inventory.root_for(self.path).source_root, scan_policy=inventory.file_scan_policy)
+
+    def coordinate(self, scope: FilesystemScope) -> StructuralCoordinate:
+        return StructuralCoordinate(
+            scope=ObservationScope(scope),
+            path=self.path,
+            owners=(),
+            member=MemberCoordinate(DeclarationCoordinate()),
+            facet=FactFacet.FILE,
+        )
 
     def reference(self) -> ArchitectureAssertionReference:
         return ArchitectureAssertionReference(
@@ -162,25 +182,21 @@ class MethodAssertion(ArchitectureAssertion, frozen=True):
 
 
 class CoverageAssertion(ArchitectureAssertion, frozen=True):
-    unit_key: str = Field(description="Contract unit governed by this coverage requirement.")
     kind: Literal[ArchitectureAssertionKind.COVERAGE] = Field(
         default=ArchitectureAssertionKind.COVERAGE, description="Explicit coverage requirement."
     )
-    coverage: ArchitectureContractCoverage = Field(description="Declared-only or closed source inventory coverage.")
-    root: RelativeSourcePath = Field(description="Exact source root governed by this coverage assertion.")
+    root: ArchitectureInventoryRoot = Field(description="Exact source root governed by this coverage assertion.")
 
     def reference(self) -> ArchitectureAssertionReference:
-        return ArchitectureAssertionReference(CoverageAssertionReference(unit_key=self.unit_key))
+        return ArchitectureAssertionReference(CoverageAssertionReference(unit_key=self.root.key))
 
 
 class ArchitectureAssertionDocument(
     RootModel[
         Annotated[
-            FileAssertion | ClassAssertion | PropertyAssertion | MethodAssertion | CoverageAssertion,
+            FileAssertion | ClassAssertion | PropertyAssertion | MethodAssertion,
             Field(discriminator="kind"),
         ]
     ]
 ):
-    root: FileAssertion | ClassAssertion | PropertyAssertion | MethodAssertion | CoverageAssertion = Field(
-        discriminator="kind"
-    )
+    root: FileAssertion | ClassAssertion | PropertyAssertion | MethodAssertion = Field(discriminator="kind")

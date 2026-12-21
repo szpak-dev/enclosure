@@ -1,2 +1,1 @@
-{% from "shared/partials/envelope.json.jinja" import envelope with context %}
-{{ envelope(operation_id, "ok", "Typed structural conformance receipts.", data, follow_ups) }}
+{% include "projects/partials/conformance.json.jinja" %}

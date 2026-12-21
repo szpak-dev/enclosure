@@ -76,7 +76,7 @@ class ArchitectureContractFixture:
             "language": "python",
             "language_version": {"kind": "UnknownSourceVersion"},
             "dialect": {"kind": "UnknownSourceVersion"},
-            "scan_policy": {"excluded_patterns": [".dev"], "follow_symlinks": False},
+            "scan_policy": {"excluded_patterns": [], "follow_symlinks": False},
         }
         content = {
             "model_revision": context["model"]["revision"],
@@ -88,14 +88,16 @@ class ArchitectureContractFixture:
             json.dumps(content, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
         ).hexdigest()
         configuration = {**content, "scopes": [scope], "digest": digest}
+        inventory = json.loads((Path(__file__).parents[3] / "fixtures/conformance/inventory.json").read_text())
+        inventory["coverage"] = coverage
+        inventory["exclusions"] = [{"path": "src/example/generated", "reason": "Generated source."}]
         return {
+            "inventory": inventory,
             "units": [
                 {
                     "key": "application",
                     "diagram_set_id": self.diagram_set_id,
                     "source_root": "src/example",
-                    "file_scan_policy": {"excluded_patterns": [], "follow_symlinks": False},
-                    "coverage": coverage,
                     "authoring": context,
                     "correspondence": configuration,
                     "omitted_facets": [],
@@ -121,9 +123,8 @@ class ArchitectureContractFixture:
                             "source_owner": [],
                         },
                     ],
-                    "exclusions": [{"path": "generated", "reason": "Generated source."}],
                 }
-            ]
+            ],
         }
 
     def example_diagrams(

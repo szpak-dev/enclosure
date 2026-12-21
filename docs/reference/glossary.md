@@ -2,8 +2,8 @@
 
 ## Accepted architecture publication
 
-An immutable project publication that assigns accepted diagram evidence and
-coverage to architecture units.
+An immutable project publication that combines the accepted diagram evidence
+of its architecture units under a single inventory and coverage policy.
 
 ## Actor
 

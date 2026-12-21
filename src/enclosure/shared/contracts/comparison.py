@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_serializer
 
+from .architecture import ArchitectureInventory
 from .assertions import ArchitectureAssertionReference
 from .correspondence import UnverifiedReason
 from .evidence import CorrespondenceProvenance, EvidenceReference, FactValue, InventoryEvidence, StructuralCoordinate
@@ -136,7 +137,24 @@ class OmittedAssertion(BaseModel):
     omission: OmittedDiagramFacet = Field(description="Original revision-pinned diagram facet and accepted reason.")
 
 
+class ArchitectureInventoryCounts(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    observed_files: int = Field(ge=0, description="Distinct files observed after policy exclusions.")
+    declared_files: int = Field(ge=0, description="Distinct paths required across the accepted TreeViews.")
+    observed_declarations: int = Field(
+        ge=0, description="Distinct source declarations established across the inventory."
+    )
+    bound_declarations: int = Field(ge=0, description="Distinct declarations bound to at least one class view.")
+    file_only_files: int = Field(ge=0, description="Observed assets explicitly governed by file checks only.")
+    excluded_files: int = Field(ge=0, description="Observed files removed by explicit path or directory exclusions.")
+
+
 class AssertionScopeSummary(BaseModel):
+    inventory: ArchitectureInventory = Field(description="Publication scope including asset and exclusion reasons.")
+    inventory_counts: ArchitectureInventoryCounts = Field(
+        description="Distinct inventory totals across all accepted units."
+    )
     model_config = ConfigDict(extra="forbid", frozen=True)
     omitted_assertions: tuple[OmittedAssertion, ...] = Field(
         description="Explicitly omitted type and result facets; none is reported as verified."

@@ -157,6 +157,7 @@ class Source(StrEnum):
 
 
 class Document(StrEnum):
+    INVENTORY = "inventory"
     TYPE_EXPECTATIONS = "type-expectations"
     SOURCE_TYPES = "source-types"
     MODEL = "model"
@@ -342,6 +343,7 @@ class Project:
     tree: dict[str, JsonValue]
     classes: dict[str, JsonValue]
     unit: dict[str, JsonValue]
+    inventory: dict[str, JsonValue]
 
     def bind(self, api: Api) -> Self:
         return replace(
@@ -352,12 +354,15 @@ class Project:
             tree=deepcopy(self.tree),
             classes=deepcopy(self.classes),
             unit=deepcopy(self.unit),
+            inventory=deepcopy(self.inventory),
         )
 
     @contextmanager
-    def isolated(self, api: Api, source: Source = Source.BASELINE) -> Iterator[Self]:
+    def isolated(
+        self, api: Api, source: Source = Source.BASELINE, language: Language = Language.PYTHON
+    ) -> Iterator[Self]:
         instance = self.bind(api)
-        instance.source(source)
+        instance.source(source, language)
         try:
             yield instance
         finally:
@@ -366,8 +371,11 @@ class Project:
     def publications_url(self) -> str:
         return f"/api/projects/{self.resolution['project']['id']}/architecture-contract-publications"
 
+    def publication_body(self, units: list[JsonValue]) -> dict[str, JsonValue]:
+        return {"inventory": self.inventory, "units": units}
+
     def publish(self, units: list[JsonValue]) -> dict[str, JsonValue]:
-        return self.api.post(self.publications_url(), {"units": units})
+        return self.api.post(self.publications_url(), self.publication_body(units))
 
     def accept(self, publication: dict[str, JsonValue]) -> None:
         binding = self.api.get(f"/api/projects/{self.resolution['project']['id']}/operating-contract-binding")
@@ -424,11 +432,15 @@ class Factory:
 
     @contextmanager
     def seed(
-        self, root: Path, document: Document = Document.CLASS, source: Source = Source.BASELINE
+        self,
+        root: Path,
+        document: Document = Document.CLASS,
+        source: Source = Source.BASELINE,
+        language: Language = Language.PYTHON,
     ) -> Iterator[Project]:
         with transaction.atomic():
             try:
-                yield self.project(root, document=document, source=source)
+                yield self.project(root, language, document, source)
             finally:
                 transaction.set_rollback(True)
 
@@ -481,7 +493,7 @@ class Factory:
             "language": language,
             "language_version": {"kind": "UnknownSourceVersion"},
             "dialect": {"kind": "UnknownSourceVersion"},
-            "scan_policy": {"excluded_patterns": [".dev"], "follow_symlinks": False},
+            "scan_policy": {"excluded_patterns": [], "follow_symlinks": False},
         }
 
     def configuration(self, revision: str, scopes: list[JsonValue], bindings: list[JsonValue]) -> dict[str, JsonValue]:
@@ -519,8 +531,6 @@ class Factory:
             "key": "example",
             "diagram_set_id": authoring.diagram_set_id,
             "source_root": "src/example",
-            "file_scan_policy": {"excluded_patterns": [], "follow_symlinks": False},
-            "coverage": "declared",
             "diagrams": [
                 {"diagram_id": tree["id"], "expected_revision": tree["revision"], "kind": "treeView-beta"},
                 {"diagram_id": classes["id"], "expected_revision": classes["revision"], "kind": "classDiagram"},
@@ -535,7 +545,6 @@ class Factory:
                     "source_owner": [],
                 }
             ],
-            "exclusions": [],
             "correspondence": self.configuration(authoring.model["revision"], [scope], []),
             "authoring": authoring.context(),
             "omitted_facets": [],
@@ -567,6 +576,8 @@ class Factory:
         authoring = self.authoring()
         tree = authoring.tree(installed.name)
         classes = authoring.classes(document)
+        inventory = self.documents.read(Document.INVENTORY)
+        inventory["roots"][0]["scope_keys"] = [language]
         return Project(
             self.api,
             self.documents,
@@ -576,6 +587,7 @@ class Factory:
             tree,
             classes,
             self.unit(authoring, tree, classes, self.scope(language)),
+            inventory,
         )
 
 
