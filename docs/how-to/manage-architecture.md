@@ -22,18 +22,49 @@ Enclosure does not infer intended architecture from existing code.
 5. Configure language scopes with exact correspondence profile pins and explicit
    scan policies. Supply scoped nominal correspondences for project types. Keep
    these policies separate from coverage exclusions and analysis-report filters.
-6. Publish the unit's source root, coverage policy, diagrams, placements,
-   exclusions, correspondence configuration, authoring context, and explicit
-   facet omissions through `publish_project_architecture_contract`. Accept the
-   immutable publication and reference its exact revision in the project's
-   operating contract.
+6. Submit one `inventory` alongside `units` through
+   `publish_project_architecture_contract`. Each unit supplies its source root,
+   diagrams, placements, correspondence configuration, authoring context and
+   explicit facet omissions. Review the compiled manifest, then reference the
+   exact publication revision in the project's operating contract.
 7. Run project health. It compiles the accepted structural contract and compares
    it directly with the same public Modwire Code Map used for analysis reports.
 
 The structural contract covers file paths, class names, properties, methods,
-ordered named parameters, and recursive type references. Declared coverage checks
-those declarations. Closed coverage also reports unexpected governed files and
-class declarations. Unsupported observations remain unverified.
+ordered named parameters, and recursive type references. Unsupported
+observations remain unverified.
+
+## Set the inventory boundary
+
+Choose `declared` to check the design's assertions and report inventory counts.
+Choose `closed` to also detect unexpected files and declarations across all
+units. Include each governed package even when no diagram covers it yet.
+Repeated views share coverage and retain their own member checks.
+
+For example, the following `inventory` governs a single package. The unit's
+`python` scope must use the same root.
+
+```json
+{
+  "coverage": "closed",
+  "roots": [
+    {"key": "orders", "source_root": "src/orders", "scope_keys": ["python"]}
+  ],
+  "file_scan_policy": {"excluded_patterns": [], "follow_symlinks": false},
+  "exclusions": [],
+  "excluded_directories": [],
+  "file_only": [
+    {"path": "src/orders/receipt.html", "reason": "Receipt template"}
+  ]
+}
+```
+
+Use disjoint workspace-relative roots. Assign every published scope to its
+exact root, with one scope per language there. Closed coverage requires
+unfiltered file and language scans. Supply a reason for each excluded path
+(`path`), excluded directory segment (`name`) or file-only asset (`path`).
+File-only assets still need TreeView entries. Any observed declarations in
+those files still count.
 
 Publications are immutable. To adopt changed diagrams or placements, publish a
 new contract version and explicitly update the project's operating-contract
@@ -54,15 +85,21 @@ mismatch. An alternative with insufficient evidence leaves the check unverified.
 
 ## Migrating an existing project
 
+When upgrading from 5.x, retain the accepted diagram revisions and placements.
+Remove `coverage`, `file_scan_policy` and `exclusions` from each unit. Reconcile
+them into the single inventory above, converting exclusions to workspace paths.
+Update scope roots and recompute affected correspondence digests. Publish the
+replacement and verify the manifest before rebinding. Run a fresh health check
+and review the inventory counts, findings and omissions. Historical publications
+remain stored. The database migration retires cached results and leaves
+replacement policy decisions to the project.
+
 For a contract pinned to Python profile 5, update the Python scopes and
 nominal bindings to profile 6 with its exact digest. Recompute the affected
 configuration digests, publish the replacement contract, activate it, and
 run a fresh health check. A database migration cannot update these pins.
 
-Database migrations create storage for universal models, authoring contexts, and
-typed evidence; they do not choose a project's model, placements, or type
-correspondences. Older architecture publications are rejected by the new
-contract. Preserve the existing diagrams, initialize their authoring model,
+For diagrams that predate universal types, initialize their authoring model,
 correct their typed declarations through command batches, and publish and
 activate a new architecture contract using the steps above.
 
