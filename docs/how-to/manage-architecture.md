@@ -17,6 +17,8 @@ Enclosure does not infer intended architecture from existing code.
    element in the same unit. Each placement identifies both diagrams and elements,
    the language scope, and the source class's enclosing owner chain. Multiple
    classes may share a file, and multiple diagrams may depict the same class.
+   Each unit must contain files and class declarations. Declare each relative
+   file path once across the unit's TreeViews.
 5. Configure language scopes with exact correspondence profile pins and explicit
    scan policies. Supply scoped nominal correspondences for project types. Keep
    these policies separate from coverage exclusions and analysis-report filters.
@@ -51,6 +53,11 @@ the exact set in any order. An extra or missing mapped alternative is a
 mismatch. An alternative with insufficient evidence leaves the check unverified.
 
 ## Migrating an existing project
+
+For a contract pinned to Python profile 5, update the Python scopes and
+nominal bindings to profile 6 with its exact digest. Recompute the affected
+configuration digests, publish the replacement contract, activate it, and
+run a fresh health check. A database migration cannot update these pins.
 
 Database migrations create storage for universal models, authoring contexts, and
 typed evidence; they do not choose a project's model, placements, or type
