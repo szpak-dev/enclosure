@@ -27,7 +27,10 @@ def test_concurrent_editors_cannot_both_commit_the_same_expected_revision(fresh_
 def test_concurrent_publications_receive_distinct_monotonic_versions(fresh_project: Project) -> None:
     responses = concurrent_posts(
         fresh_project.publications_url(),
-        ({"units": [fresh_project.unit]}, {"units": [{**fresh_project.unit, "key": "example-second"}]}),
+        (
+            fresh_project.publication_body([fresh_project.unit]),
+            fresh_project.publication_body([{**fresh_project.unit, "key": "example-second"}]),
+        ),
     )
     assert all(response.status_code == 201 for response in responses), [
         response.content.decode() for response in responses
@@ -42,7 +45,8 @@ def test_concurrent_publications_receive_distinct_monotonic_versions(fresh_proje
 
 def test_concurrent_duplicate_publications_commit_only_once(fresh_project: Project) -> None:
     responses = concurrent_posts(
-        fresh_project.publications_url(), ({"units": [fresh_project.unit]}, {"units": [fresh_project.unit]})
+        fresh_project.publications_url(),
+        (fresh_project.publication_body([fresh_project.unit]), fresh_project.publication_body([fresh_project.unit])),
     )
     assert sorted(response.status_code for response in responses) == [201, 422]
     published = next(response.json() for response in responses if response.status_code == 201)
@@ -56,7 +60,7 @@ def test_publication_racing_edit_archives_one_revision(fresh_project: Project) -
     attributes = fresh_project.documents.read(Document.INTEGER_CLASS)["commands"][0]["arguments"]["attributes"]
     published, edited = concurrent_requests(
         (
-            HttpWrite(fresh_project.publications_url(), {"units": [fresh_project.unit]}),
+            HttpWrite(fresh_project.publications_url(), fresh_project.publication_body([fresh_project.unit])),
             HttpWrite(
                 f"/api/diagrams/{original['id']}/commands",
                 {

@@ -1,72 +1,50 @@
 from copy import deepcopy
+from http import HTTPStatus
 from pathlib import Path
-from shutil import copyfile
 
 import pytest
 
 from ..coverage_fixture import CoverageFixture
-from ..fixtures import Facet, Factory, Finding, Language, Project, Source
+from ..fixtures import Factory, Finding, Language, Project, Source
 
 pytestmark = [pytest.mark.django_db, pytest.mark.health]
 
 
 @pytest.mark.parametrize("language", tuple(Language))
-def test_unscanned_file_cannot_verify_closed_coverage(factory: Factory, tmp_path: Path, language: Language) -> None:
+def test_filtered_language_cannot_claim_closed_coverage(factory: Factory, tmp_path: Path, language: Language) -> None:
     project = factory.project(tmp_path, language)
-    fixture = CoverageFixture(project, factory)
-    unit = fixture.closed()
+    unit = CoverageFixture(project, factory).closed()
     scope = unit["correspondence"]["scopes"][0]
-    path = project.documents.source(language, Source.BASELINE).name.removesuffix(".fixture")
-    scope["scan_policy"]["excluded_patterns"].append(path)
+    scope["scan_policy"]["excluded_patterns"] = [
+        project.documents.source(language, Source.BASELINE).name.removesuffix(".fixture")
+    ]
     unit["correspondence"] = factory.configuration(project.authoring.model["revision"], [scope], [])
-    project.accept(project.publish([unit]))
+    error = project.api.post(
+        project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
+    assert "unfiltered language scope" in error["detail"]
+    assert project.activate()["version"] == 1
     comparison = project.report()["comparison"]
-    coverage = next(item for item in comparison["receipts"] if item["assertion_reference"]["kind"] == "coverage")
-    assert coverage["status"] == "unverified", comparison
-    finding = next(
-        item
-        for item in comparison["findings"]
-        if item["assertion_reference"]["kind"] == "coverage" and item["reason"] == "incomplete_inventory"
-    )
-    assert finding["coordinate"]["path"] == f"src/example/{path}"
-    assert finding["detail"]
-    assert any(item["coordinate"]["facet"] == Facet.FILE for item in finding["observations"])
-    project.accept(project.publish([fixture.closed()]))
-    recovered = project.report()["comparison"]
-    assert (
-        next(item for item in recovered["receipts"] if item["assertion_reference"]["kind"] == "coverage")["status"]
-        == "verified"
-    )
+    coverage = [item for item in comparison["receipts"] if item["assertion_reference"]["kind"] == "coverage"]
+    assert [item["status"] for item in coverage] == ["verified"]
+    assert comparison["scope"]["inventory_counts"]["bound_declarations"] == 1
 
 
-@pytest.mark.parametrize("language", tuple(Language))
-@pytest.mark.parametrize("root", ("src/example", "src"))
-def test_overlap_keeps_one_physical_class(factory: Factory, tmp_path: Path, language: Language, root: str) -> None:
-    project = factory.project(tmp_path, language)
+@pytest.mark.parametrize("root,reason", (("src/example", "competing scopes"), ("src", "exact inventory root")))
+def test_overlapping_language_scopes_are_rejected(project: Project, factory: Factory, root: str, reason: str) -> None:
     unit = CoverageFixture(project, factory).overlapping(root)
-    project.accept(project.publish([unit]))
-    before = project.report()
-    comparison = before["comparison"]
-    assert comparison["failed_count"] == 0, comparison["findings"]
-    coverage = next(item for item in comparison["receipts"] if item["assertion_reference"]["kind"] == "coverage")
-    assert coverage["status"] == "verified", comparison["findings"]
-    assert {item["scope_key"] for item in comparison["inputs"]["captures"]} == {language, "example-overlap"}
-    source = project.documents.source(language, Source.BASELINE)
-    extra = project.root / "src/example" / ("example-other" + Path(source.name.removesuffix(".fixture")).suffix)
-    copyfile(source, extra)
-    changed = project.report()["comparison"]
-    unexpected = [item for item in changed["findings"] if item["kind"] == Finding.UNEXPECTED]
-    declarations = [item for item in unexpected if item["coordinate"]["facet"] == Facet.DECLARATION]
-    assert len(declarations) == 1, unexpected
-    assert declarations[0]["coordinate"]["path"] == extra.relative_to(project.root).as_posix()
-    assert len(declarations[0]["provenance"]["source_evidence"]) == 2
-    extra.unlink()
-    assert project.report() == before
+    error = project.api.post(
+        project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
+    assert reason in error["detail"]
+    project.inventory["roots"][0]["scope_keys"].remove("example-overlap")
+    assert project.activate()["version"] == 1
+    assert project.report()["comparison"]["findings"] == []
 
 
 def test_ambiguous_class_is_unverified_not_unexpected(project: Project, factory: Factory) -> None:
     project.source(Source.AMBIGUOUS_CLASS)
-    project.accept(project.publish([CoverageFixture(project, factory).overlapping("src")]))
+    project.accept(project.publish([CoverageFixture(project, factory).closed()]))
     comparison = project.report()["comparison"]
     assert not any(item["kind"] == Finding.UNEXPECTED for item in comparison["findings"]), comparison["findings"]
     assert (
@@ -79,7 +57,7 @@ def test_ambiguous_class_is_unverified_not_unexpected(project: Project, factory:
 
 def test_repeated_views_share_coverage_but_keep_member_checks(project: Project, factory: Factory) -> None:
     second = project.authoring.classes()
-    unit = CoverageFixture(project, factory).overlapping("src")
+    unit = CoverageFixture(project, factory).closed()
     unit["diagrams"].append(
         {"diagram_id": second["id"], "expected_revision": second["revision"], "kind": "classDiagram"}
     )

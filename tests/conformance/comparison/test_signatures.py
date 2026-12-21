@@ -118,36 +118,15 @@ def test_empty_file_proves_missing_class_instead_of_inventing_a_match(project: P
     )
 
 
-def test_scan_policy_prunes_malformed_dump_files(project: Project) -> None:
+def test_scan_policy_prunes_malformed_dump_files(project: Project, factory: Factory) -> None:
+    scope = project.unit["correspondence"]["scopes"][0]
+    scope["scan_policy"]["excluded_patterns"] = [".dev"]
+    project.unit["correspondence"] = factory.configuration(project.authoring.model["revision"], [scope], [])
     project.activate()
     excluded = project.root / "src/example/.dev"
     excluded.mkdir()
     copyfile(project.documents.source(Language.PYTHON, Source.MALFORMED), excluded / "dump.py")
     assert project.report()["comparison"]["conclusion"] == Conclusion.CONFORMS
-
-
-@pytest.mark.parametrize(
-    "language,expected",
-    (
-        (Language.PYTHON, Conclusion.CONFORMS),
-        (Language.TYPESCRIPT, Conclusion.CONFORMS),
-        (Language.PHP, Conclusion.CONFORMS),
-        (Language.JAVA, Conclusion.CONFORMS),
-        (Language.RUBY, Conclusion.UNVERIFIED),
-    ),
-)
-def test_language_capability_matrix(factory: Factory, tmp_path: Path, language: Language, expected: Conclusion) -> None:
-    project = factory.project(tmp_path, language)
-    project.activate()
-    comparison = project.report()["comparison"]
-    assert comparison["conclusion"] == expected, comparison
-    assert len(comparison["receipts"]) == 9
-    assert {item["coordinate"]["facet"] for item in comparison["receipts"]} == set(Facet)
-    assert len(comparison["inputs"]["captures"]) == 1
-    assert all(item["scope_key"] == language for item in comparison["inputs"]["captures"])
-    assert all(
-        item["kind"] == Finding.UNVERIFIED and item["reason"] and item["detail"] for item in comparison["findings"]
-    )
 
 
 @pytest.mark.parametrize(

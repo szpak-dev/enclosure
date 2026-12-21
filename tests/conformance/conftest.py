@@ -8,7 +8,7 @@ import pytest
 from django.test import Client
 from pytest_django.plugin import DjangoDbBlocker
 
-from .fixtures import Api, Authoring, DependencyNames, Document, Documents, Factory, Project, Source
+from .fixtures import Api, Authoring, DependencyNames, Document, Documents, Factory, Language, Project, Source
 from .server_fixture import Database, Server
 
 
@@ -28,8 +28,16 @@ def fresh_project(factory: Factory, tmp_path: Path) -> Project:
 
 
 @pytest.fixture(scope="module")
+def project_language() -> Language:
+    return Language.PYTHON
+
+
+@pytest.fixture(scope="module")
 def project_seed(
-    django_db_setup: None, django_db_blocker: DjangoDbBlocker, tmp_path_factory: pytest.TempPathFactory
+    project_language: Language,
+    django_db_setup: None,
+    django_db_blocker: DjangoDbBlocker,
+    tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[Project]:
     with (
         django_db_blocker.unblock(),
@@ -39,14 +47,14 @@ def project_seed(
             DependencyNames(
                 "Example shared guidance", "example-shared", "Example shared record", "Example shared package"
             ),
-        ).seed(tmp_path_factory.mktemp("example-project")) as seed,
+        ).seed(tmp_path_factory.mktemp("example-project"), language=project_language) as seed,
     ):
         yield seed
 
 
 @pytest.fixture
-def project(project_seed: Project, client: Client) -> Iterator[Project]:
-    with project_seed.isolated(Api(client)) as instance:
+def project(project_seed: Project, client: Client, project_language: Language) -> Iterator[Project]:
+    with project_seed.isolated(Api(client), language=project_language) as instance:
         yield instance
 
 

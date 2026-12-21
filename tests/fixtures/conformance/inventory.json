@@ -1,0 +1,10 @@
+{
+  "coverage": "declared",
+  "roots": [
+    {"key": "package", "source_root": "src/example", "scope_keys": ["python"]}
+  ],
+  "file_scan_policy": {"excluded_patterns": [], "follow_symlinks": false},
+  "exclusions": [],
+  "excluded_directories": [],
+  "file_only": []
+}

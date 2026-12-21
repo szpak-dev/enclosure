@@ -65,7 +65,7 @@ def test_incompatible_context_blocks_new_content(factory: Factory, tmp_path: Pat
     invalid = deepcopy(unit)
     invalid["authoring"] = changed
     invalid["correspondence"] = factory.configuration(model["revision"], [scope], [nominal])
-    project.api.post(project.publications_url(), {"units": [invalid]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(project.publications_url(), project.publication_body([invalid]), HTTPStatus.UNPROCESSABLE_ENTITY)
     assert project.authoring.context() == changed
     assert project.manifest(accepted) == manifest
     assert project.report() == before

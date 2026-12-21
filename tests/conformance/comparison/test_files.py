@@ -1,4 +1,3 @@
-from copy import deepcopy
 from http import HTTPStatus
 
 import pytest
@@ -25,7 +24,7 @@ def test_template_presence_absence_and_excluded_unknown(project: Project) -> Non
     assert receipt["coordinate"]["scope"] == {
         "kind": "FilesystemScope",
         "root": ".",
-        "scan_policy": unit["file_scan_policy"],
+        "scan_policy": project.inventory["file_scan_policy"],
     }
     pages = ArtifactPages(project, report["revision"])
     pages.read()
@@ -33,9 +32,8 @@ def test_template_presence_absence_and_excluded_unknown(project: Project) -> Non
     pages.read(HTTPStatus.UNPROCESSABLE_ENTITY)
     missing = project.report()["comparison"]
     assert [f["kind"] for f in missing["findings"]] == [Finding.MISSING]
-    excluded = deepcopy(unit)
-    excluded["file_scan_policy"]["excluded_patterns"] = ["templates/example.html"]
-    project.accept(project.publish([excluded]))
+    project.inventory["file_scan_policy"]["excluded_patterns"] = ["templates/example.html"]
+    project.accept(project.publish([unit]))
     unknown = project.report()["comparison"]
     assert [(f["kind"], f["reason"]) for f in unknown["findings"]] == [(Finding.UNVERIFIED, "incomplete_inventory")]
     files.install()
@@ -43,14 +41,19 @@ def test_template_presence_absence_and_excluded_unknown(project: Project) -> Non
     assert project.report()["comparison"]["findings"] == []
 
 
-def test_overlapping_file_policies_do_not_share_presence(project: Project) -> None:
+def test_sibling_views_share_a_single_file_observation(project: Project) -> None:
     files = Files(project)
     files.install()
     included = files.unit()
     excluded = files.unit()
     included["authoring"] = project.authoring.context()
     excluded["key"] = "excluded-templates"
-    excluded["file_scan_policy"]["excluded_patterns"] = ["templates/example.html"]
+    excluded["file_scan_policy"] = {"excluded_patterns": ["templates/example.html"], "follow_symlinks": False}
+    error = project.api.post(
+        project.publications_url(), project.publication_body([included, excluded]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
+    assert "file_scan_policy" in str(error["detail"])
+    del excluded["file_scan_policy"]
     project.accept(project.publish([included, excluded]))
     report = project.report()
     comparison = report["comparison"]
@@ -60,9 +63,10 @@ def test_overlapping_file_policies_do_not_share_presence(project: Project) -> No
         if r["coordinate"]["path"] == "templates/example.html"
     }
     assert receipts["templates"]["status"] == "verified"
-    assert receipts["excluded-templates"]["status"] == "unverified"
-    assert receipts["templates"]["coordinate"]["scope"] != receipts["excluded-templates"]["coordinate"]["scope"]
-    assert [(f["kind"], f["reason"]) for f in comparison["findings"]] == [(Finding.UNVERIFIED, "incomplete_inventory")]
+    assert receipts["excluded-templates"]["status"] == "verified"
+    assert receipts["templates"]["coordinate"]["scope"] == receipts["excluded-templates"]["coordinate"]["scope"]
+    assert comparison["findings"] == []
+    assert comparison["scope"]["inventory_counts"]["declared_files"] == 2
     url = project.health_url().removesuffix("health-violations") + "architecture-health-evidence"
     evidence = project.api.get(f"{url}?expected_revision={report['revision']}&limit=200")["items"]
     evidence = [e for e in evidence if e["reference"]["coordinate"]["path"] == "templates/example.html"]
@@ -75,7 +79,7 @@ def test_pruning_alone_invalidates_stored_file_proof(project: Project) -> None:
     files = Files(project)
     files.install()
     unit = files.unit()
-    unit["file_scan_policy"]["follow_symlinks"] = True
+    project.inventory["file_scan_policy"]["follow_symlinks"] = True
     project.accept(project.publish([unit]))
     before = project.report()
     assert before["comparison"]["findings"] == []

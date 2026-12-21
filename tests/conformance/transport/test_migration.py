@@ -14,10 +14,16 @@ from ..server_fixture import Server
 pytestmark = [pytest.mark.health, pytest.mark.health_serial, pytest.mark.health_process]
 
 
-def test_migration_retires_pages_preserves_contracts_and_recovers(server: Server, tmp_path: Path) -> None:
+@pytest.mark.parametrize("target", (MigrationTarget.BEFORE_INVENTORY, MigrationTarget.BEFORE_OMISSIONS))
+def test_migration_retires_pages_preserves_contracts_and_recovers(
+    server: Server, tmp_path: Path, target: MigrationTarget
+) -> None:
     migration = MigrationFixture(server)
     with server.running() as url, httpx2.Client(base_url=url, timeout=30) as client:
-        project = Factory(RemoteApi(client), Documents()).project(tmp_path)
+        names = DependencyNames(f"Guidance {target}", target, f"Record {target}", f"Package {target}")
+        project = Factory(RemoteApi(client), Documents(), names).project(tmp_path)
+        project.inventory["coverage"] = "closed"
+        project.inventory["excluded_directories"] = [{"name": "build", "reason": "Generated output."}]
         publication = project.publish([OmissionsFixture(project).unit("Example retained migration reason.")])
         project.accept(publication)
         report = project.report()
@@ -33,7 +39,7 @@ def test_migration_retires_pages_preserves_contracts_and_recovers(server: Server
             f"/api/projects/{project.resolution['project']['id']}/operating-contract-binding",
         )
         originals = {path: project.api.get(path) for path in public_urls}
-    migration.apply(MigrationTarget.BEFORE_OMISSIONS)
+    migration.apply(target)
     migration.apply()
     with server.running() as url, httpx2.Client(base_url=url, timeout=30) as client:
         api = RemoteApi(client)

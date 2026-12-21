@@ -72,7 +72,7 @@ async def accept_architecture(client: httpx2.AsyncClient, root: Path, project_id
         "language": "python",
         "language_version": {"kind": "UnknownSourceVersion"},
         "dialect": {"kind": "UnknownSourceVersion"},
-        "scan_policy": {"excluded_patterns": [".dev"], "follow_symlinks": False},
+        "scan_policy": {"excluded_patterns": [], "follow_symlinks": False},
     }
     configuration_content = {
         "model_revision": model["revision"],
@@ -86,13 +86,12 @@ async def accept_architecture(client: httpx2.AsyncClient, root: Path, project_id
     publication = await client.post(
         f"/api/projects/{project_id}/architecture-contract-publications",
         json={
+            "inventory": json.loads((data / "inventory.json").read_text()),
             "units": [
                 {
                     "key": "example",
                     "diagram_set_id": group_id,
                     "source_root": "src/example",
-                    "file_scan_policy": {"excluded_patterns": [], "follow_symlinks": False},
-                    "coverage": "declared",
                     "diagrams": [
                         {"diagram_id": tree["id"], "expected_revision": tree["revision"], "kind": "treeView-beta"},
                         {"diagram_id": classes["id"], "expected_revision": classes["revision"], "kind": "classDiagram"},
@@ -109,10 +108,9 @@ async def accept_architecture(client: httpx2.AsyncClient, root: Path, project_id
                     ],
                     "authoring": context_response.json(),
                     "correspondence": {**configuration_content, "scopes": [scope], "digest": digest},
-                    "exclusions": [],
                     "omitted_facets": [],
                 }
-            ]
+            ],
         },
     )
     publication.raise_for_status()

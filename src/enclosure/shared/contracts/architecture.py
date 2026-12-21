@@ -3,7 +3,7 @@ from functools import cached_property
 from pathlib import PurePosixPath
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, field_serializer
 
 from .authoring import DiagramAuthoringContext
 from .configuration import CorrespondenceConfiguration
@@ -190,6 +190,16 @@ class ArchitectureContractUnitContract(BaseModel):
     omitted_facets: tuple[OmittedDiagramFacet, ...] = Field(
         description="Explicit revision-scoped omissions with reasons."
     )
+
+
+class ArchitecturePublicationContent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    inventory: ArchitectureInventory = Field(description="Accepted publication-wide coverage policy.")
+    units: tuple[ArchitectureContractUnitContract, ...] = Field(min_length=1, description="Ordered accepted units.")
+
+    def document(self) -> dict[str, JsonValue]:
+        return TypeAdapter(dict[str, JsonValue]).validate_json(self.model_dump_json())
 
 
 class ArchitectureContractCandidate(BaseModel):

@@ -5,7 +5,7 @@ from shutil import copyfile
 
 from pydantic import JsonValue
 
-from .fixtures import Document, Project
+from .fixtures import Document, Factory, Project
 
 
 @dataclass(frozen=True)
@@ -34,6 +34,12 @@ class Files:
         source = self.tree(Document.SOURCE_TREE)
         classes = self.project.authoring.classes()
         unit = deepcopy(self.project.unit)
+        self.project.inventory["roots"][0]["source_root"] = "."
+        scope = unit["correspondence"]["scopes"][0]
+        scope["root"] = "."
+        unit["correspondence"] = Factory(self.project.api, self.project.documents).configuration(
+            self.project.authoring.model["revision"], [scope], []
+        )
         unit.update(
             key="templates",
             source_root=".",

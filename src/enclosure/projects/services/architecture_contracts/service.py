@@ -2,7 +2,6 @@ import json
 from dataclasses import dataclass
 from hashlib import sha256
 
-from pydantic import JsonValue, TypeAdapter
 from wireup import injectable
 
 from ....shared.contracts.architecture import (
@@ -12,6 +11,7 @@ from ....shared.contracts.architecture import (
     ArchitectureContractUnitContract,
     ArchitectureContractUnitInput,
     ArchitectureInventory,
+    ArchitecturePublicationContent,
     ArchitecturePublicationVersion,
 )
 from ....shared.contracts.snapshot import DiagramContractSnapshot
@@ -105,14 +105,12 @@ class ArchitectureContractsService:
             )
 
         authority = f"project:{project_id}:architecture-contract"
+        content = ArchitecturePublicationContent(inventory=inventory, units=tuple(resolved_units))
         canonical = json.dumps(
             {
                 "project_id": project_id,
                 "authority": authority,
-                "inventory": TypeAdapter(dict[str, JsonValue]).validate_json(inventory.model_dump_json()),
-                "units": [
-                    TypeAdapter(dict[str, JsonValue]).validate_json(unit.model_dump_json()) for unit in resolved_units
-                ],
+                **content.document(),
                 "schema_version": ArchitecturePublicationVersion.UNIVERSAL_V2,
             },
             ensure_ascii=False,
@@ -124,8 +122,8 @@ class ArchitectureContractsService:
             project_id=project_id,
             authority=authority,
             revision=revision,
-            inventory=inventory,
-            units=tuple(resolved_units),
+            inventory=content.inventory,
+            units=content.units,
         )
         self.inventory_validator.validate(inventory, self.compiler.compile(candidate.units))
         return self.repository.publish(candidate)

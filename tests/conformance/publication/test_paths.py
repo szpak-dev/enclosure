@@ -18,7 +18,9 @@ def test_duplicate_file_paths_cannot_be_published(project: Project) -> None:
     changed = project.authoring.diagram(project.tree["id"])
     unit = deepcopy(project.unit)
     unit["diagrams"][0]["expected_revision"] = changed["revision"]
-    error = project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    error = project.api.post(
+        project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
     assert changed["id"] in error["detail"] and "example-duplicate" in error["detail"]
     assert project.report() == before
     project.authoring.apply(
@@ -40,7 +42,9 @@ def test_duplicate_paths_in_separate_tree_views_identify_both_files(project: Pro
     unit = deepcopy(project.unit)
     unit["key"] = "conflicting-files"
     unit["diagrams"].append({"diagram_id": tree["id"], "expected_revision": tree["revision"], "kind": tree["kind"]})
-    error = project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    error = project.api.post(
+        project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
     assert all(value in error["detail"] for value in (unit["key"], tree["id"], project.tree["id"], "example-file"))
     assert project.publish([project.unit])["version"] == 1
 
@@ -56,6 +60,8 @@ def test_file_cannot_be_a_parent_directory_in_another_view(project: Project, rev
         )
     if reverse:
         unit["diagrams"].reverse()
-    error = project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    error = project.api.post(
+        project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
     assert all(value in error["detail"] for value in (unit["key"], tree["id"], nested["id"], "example-file"))
     assert project.publish([project.unit])["version"] == 1

@@ -30,7 +30,9 @@ def test_last_unit_failure_leaves_no_publication(project: Project, factory: Fact
         else:
             scope["profile"]["version"] = "example-different"
         invalid["correspondence"] = factory.configuration(second_authoring.model["revision"], [scope], [])
-    project.api.post(project.publications_url(), {"units": [first, invalid]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(
+        project.publications_url(), project.publication_body([first, invalid]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
     assert project.api.get(f"{project.publications_url()}/{accepted['id']}") == accepted
     assert project.report() == before
     if attack == "model":

@@ -27,6 +27,7 @@ class ArchitectureUnitEvaluation:
 
 @dataclass(frozen=True)
 class ArchitectureInventoryIndex:
+    observed_files: frozenset[RelativeSourcePath]
     declared_files: frozenset[RelativeSourcePath]
     bound_declarations: frozenset[CoverageDeclarationIdentity]
     uncertain_declarations: frozenset[CoverageDeclarationIdentity]

@@ -26,14 +26,9 @@ class ArchitectureInventoryResolver:
         evidence: SourceEvidence,
         evaluations: tuple[ArchitectureUnitEvaluation, ...],
     ) -> ArchitectureInventoryIndex:
-        governed = {
-            entry.path
-            for filesystem in evidence.filesystems
-            for entry in filesystem.entries
-            if not manifest.inventory.excludes(entry.path)
-        }
-        inventories: dict[RelativeSourcePath, list[InventoryEvidence]] = {path: [] for path in governed}
-        unresolved: dict[RelativeSourcePath, list[UnresolvedFact]] = {path: [] for path in governed}
+        files = {entry.path for filesystem in evidence.filesystems for entry in filesystem.entries}
+        inventories: dict[RelativeSourcePath, list[InventoryEvidence]] = defaultdict(list)
+        unresolved: dict[RelativeSourcePath, list[UnresolvedFact]] = defaultdict(list)
         observed: dict[CoverageDeclarationIdentity, list[EstablishedFact]] = defaultdict(list)
         identities: dict[EvidenceReference, CoverageDeclarationIdentity] = {}
         projections = {
@@ -43,12 +38,16 @@ class ArchitectureInventoryResolver:
         for projection in projections.values():
             for item in projection.inventories:
                 location = item.coordinate
-                if location.facet == FactFacet.DECLARATION_NAME and location.path in governed:
+                if location.facet == FactFacet.DECLARATION_NAME:
                     inventories[location.path].append(item)
             for unknown in projection.unresolved:
                 location = unknown.coordinate
-                if location.facet == FactFacet.DECLARATION_NAME and location.path in governed:
+                if location.facet == FactFacet.DECLARATION_NAME:
                     unresolved[location.path].append(unknown)
+        governed = {
+            path for path in files | inventories.keys() | unresolved.keys() if not manifest.inventory.excludes(path)
+        }
+        for projection in projections.values():
             for fact in projection.established:
                 location = fact.fact.coordinate
                 if location.facet != FactFacet.DECLARATION_NAME or location.path not in governed:
@@ -76,12 +75,13 @@ class ArchitectureInventoryResolver:
             if reference in identities
         )
         return ArchitectureInventoryIndex(
+            observed_files=frozenset(files & governed),
             declared_files=frozenset(path for unit in manifest.units for path in unit.files_by_element.values()),
             bound_declarations=bound,
             uncertain_declarations=uncertain,
             observed_declarations={identity: tuple(group) for identity, group in observed.items()},
-            inventories_by_file={path: tuple(items) for path, items in inventories.items()},
-            unresolved_by_file={path: tuple(items) for path, items in unresolved.items()},
+            inventories_by_file={path: tuple(inventories[path]) for path in governed},
+            unresolved_by_file={path: tuple(unresolved[path]) for path in governed},
         )
 
     def declaration_identity(

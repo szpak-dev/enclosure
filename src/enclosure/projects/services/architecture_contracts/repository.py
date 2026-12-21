@@ -3,14 +3,13 @@ from dataclasses import dataclass
 
 from django.core import exceptions
 from django.db import IntegrityError, transaction
-from pydantic import JsonValue, TypeAdapter, ValidationError
+from pydantic import ValidationError
 from wireup import injectable
 
 from ....shared.contracts.architecture import (
     ArchitectureContractCandidate,
     ArchitectureContractPublication,
-    ArchitectureContractUnitContract,
-    ArchitectureInventory,
+    ArchitecturePublicationContent,
     ArchitecturePublicationVersion,
 )
 from ... import models
@@ -30,11 +29,9 @@ class ArchitectureContractRepository:
                     authority=candidate.authority,
                     revision=candidate.revision,
                     schema_version=ArchitecturePublicationVersion.UNIVERSAL_V2,
-                    inventory=TypeAdapter(dict[str, JsonValue]).validate_json(candidate.inventory.model_dump_json()),
-                    structural_units=[
-                        TypeAdapter(dict[str, JsonValue]).validate_json(unit.model_dump_json())
-                        for unit in candidate.units
-                    ],
+                    structural_content=ArchitecturePublicationContent(
+                        inventory=candidate.inventory, units=candidate.units
+                    ).document(),
                 )
                 return self.get(candidate.project_id, str(publication.id))
         except IntegrityError as error:
@@ -51,10 +48,7 @@ class ArchitectureContractRepository:
                 "inventory and class placements, then replace the operating-contract binding."
             )
         try:
-            inventory = ArchitectureInventory.model_validate_json(json.dumps(publication.inventory))
-            units = TypeAdapter(tuple[ArchitectureContractUnitContract, ...]).validate_json(
-                json.dumps(publication.structural_units)
-            )
+            content = ArchitecturePublicationContent.model_validate_json(json.dumps(publication.structural_content))
         except ValidationError as error:
             raise ProjectsError("Published architecture contract does not match its declared schema.") from error
         return ArchitectureContractPublication(
@@ -63,8 +57,8 @@ class ArchitectureContractRepository:
             version=publication.version,
             authority=publication.authority,
             revision=publication.revision,
-            inventory=inventory,
-            units=units,
+            inventory=content.inventory,
+            units=content.units,
         )
 
     def current(self, project_id: str) -> ArchitectureContractPublication:

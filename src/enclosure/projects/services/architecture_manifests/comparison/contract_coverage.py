@@ -52,7 +52,7 @@ class ArchitectureContractCoverageEvaluator:
     ) -> ArchitectureCoverageEvaluation:
         index = self.resolver.resolve(manifest, evidence, evaluations)
         inventory = manifest.inventory
-        observed = index.inventories_by_file.keys()
+        observed = index.observed_files
         counts = ArchitectureInventoryCounts(
             observed_files=len(observed),
             declared_files=len(index.declared_files),
@@ -67,6 +67,12 @@ class ArchitectureContractCoverageEvaluator:
             declarations: dict[RelativeSourcePath, list[CoverageDeclarationIdentity]] = {
                 root.source_root: [] for root in inventory.roots
             }
+            files = {
+                filesystem.revision.scope.root: [entry.path for entry in filesystem.entries if entry.path in observed]
+                for filesystem in evidence.filesystems
+            }
+            for path in sorted(index.inventories_by_file.keys() - observed, key=lambda path: path.root):
+                files[inventory.root_for(path).source_root].append(path)
             for identity in index.observed_declarations:
                 declarations[inventory.root_for(identity.path).source_root].append(identity)
             for assertion in manifest.coverage_assertions:
@@ -75,7 +81,13 @@ class ArchitectureContractCoverageEvaluator:
                     FilesystemScope(root=root, scan_policy=inventory.file_scan_policy)
                 ]
                 result = self.evaluate_root(
-                    assertion.reference(), inventory, filesystem, index, evidence, tuple(declarations[root])
+                    assertion.reference(),
+                    inventory,
+                    filesystem,
+                    index,
+                    evidence,
+                    tuple(files[root]),
+                    tuple(declarations[root]),
                 )
                 receipts.extend(result.receipts)
                 findings.extend(result.findings)
@@ -90,11 +102,11 @@ class ArchitectureContractCoverageEvaluator:
         filesystem: FilesystemObservation,
         index: ArchitectureInventoryIndex,
         evidence: SourceEvidence,
+        files: tuple[RelativeSourcePath, ...],
         declarations: tuple[CoverageDeclarationIdentity, ...],
     ) -> StructuralEvaluation:
         proof = filesystem.inventory
         coordinate = proof.coordinate
-        files = tuple(entry.path for entry in filesystem.entries if entry.path in index.inventories_by_file)
         findings: list[ArchitectureFindingDocument] = []
         context = EvidenceContext(evidence.inputs)
         file_provenance = context.provenance((), ())
@@ -111,18 +123,22 @@ class ArchitectureContractCoverageEvaluator:
                 or bool(unresolved)
                 or any(item.completeness != InventoryCompleteness.COMPLETE for item in local)
             )
-            if path in index.declared_files and not incomplete:
+            unexpected = path in index.observed_files and path not in index.declared_files
+            if not unexpected and not incomplete:
                 continue
             location = StructuralCoordinate(
                 scope=coordinate.scope, path=path, owners=(), member=coordinate.member, facet=FactFacet.FILE
             )
-            observed = EvidenceReference(
-                capture_digest=evidence.inputs.filesystem_digest,
-                coordinate=location,
-                observation=ObservationIdentity(path),
-            )
-            if path not in index.declared_files:
-                findings.append(self.unexpected(reference, observed, proof, file_provenance))
+            observations: tuple[EvidenceReference, ...] = ()
+            if path in index.observed_files:
+                observed = EvidenceReference(
+                    capture_digest=evidence.inputs.filesystem_digest,
+                    coordinate=location,
+                    observation=ObservationIdentity(path),
+                )
+                observations = (observed,)
+                if unexpected:
+                    findings.append(self.unexpected(reference, observed, proof, file_provenance))
             if incomplete:
                 provenance = context.provenance((), unresolved)
                 findings.append(
@@ -130,7 +146,7 @@ class ArchitectureContractCoverageEvaluator:
                         reference,
                         location.at(FactFacet.DECLARATION_NAME, coordinate.member),
                         provenance,
-                        (*provenance.source_evidence, observed),
+                        (*provenance.source_evidence, *observations),
                         "No complete declaration inventory establishes closed coverage for this file.",
                     )
                 )

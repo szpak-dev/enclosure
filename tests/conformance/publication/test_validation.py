@@ -39,7 +39,9 @@ def test_invalid_diagram_members_do_not_consume_a_version(project: Project, chan
     unit = deepcopy(project.unit)
     unit["key"] = "broken-diagram"
     unit["diagrams"][0].update(change)
-    error = project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    error = project.api.post(
+        project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
     assert unit["key"] in error["detail"] and unit["diagrams"][0]["diagram_id"] in error["detail"]
     assert project.publish([project.unit])["version"] == 1
 
@@ -51,7 +53,9 @@ def test_unresolved_placement_is_rejected(project: Project, field: str) -> None:
     unit = deepcopy(project.unit)
     unit["key"] = "broken-placement"
     unit["placements"][0][field] = "example-missing"
-    error = project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    error = project.api.post(
+        project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
     assert unit["key"] in error["detail"] and "example-missing" in error["detail"]
     assert project.publish([project.unit])["version"] == 1
 
@@ -60,7 +64,9 @@ def test_unresolved_placement_is_rejected(project: Project, field: str) -> None:
 def test_each_class_view_requires_exactly_one_placement(project: Project, count: int) -> None:
     unit = deepcopy(project.unit)
     unit["placements"] *= count
-    error = project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    error = project.api.post(
+        project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
     assert project.classes["id"] in error["detail"] and "example-service" in error["detail"]
     assert project.publish([project.unit])["version"] == 1
 
@@ -69,24 +75,27 @@ def test_each_class_view_requires_exactly_one_placement(project: Project, count:
 def test_noncanonical_roots_are_rejected(project: Project, path: str) -> None:
     unit = deepcopy(project.unit)
     unit["source_root"] = path
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY)
     assert project.publish([project.unit])["version"] == 1
 
 
 @pytest.mark.parametrize("path", (".", "../example", "/example", "example//generated"))
 def test_invalid_coverage_exclusions_are_rejected(project: Project, path: str) -> None:
     unit = deepcopy(project.unit)
-    unit["exclusions"] = [{"path": path, "reason": "Example exclusion."}]
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.inventory["exclusions"] = [{"path": path, "reason": "Example exclusion."}]
+    project.api.post(project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.inventory["exclusions"] = []
     assert project.publish([project.unit])["version"] == 1
 
 
 def test_duplicate_diagram_and_duplicate_unit_are_rejected(project: Project) -> None:
     unit = deepcopy(project.unit)
     unit["diagrams"].append(unit["diagrams"][0])
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY)
     project.api.post(
-        project.publications_url(), {"units": [project.unit, project.unit]}, HTTPStatus.UNPROCESSABLE_ENTITY
+        project.publications_url(),
+        project.publication_body([project.unit, project.unit]),
+        HTTPStatus.UNPROCESSABLE_ENTITY,
     )
     assert project.publish([project.unit])["version"] == 1
 
@@ -95,7 +104,7 @@ def test_draft_tree_is_not_publishable(project: Project) -> None:
     draft = project.authoring.empty("treeView-beta")
     unit = deepcopy(project.unit)
     unit["diagrams"][0].update(diagram_id=draft["id"], expected_revision=draft["revision"])
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY)
     assert project.publish([project.unit])["version"] == 1
 
 
@@ -103,7 +112,7 @@ def test_foreign_diagram_is_not_publishable(project: Project, factory: Factory) 
     foreign = factory.authoring().tree("service.py")
     unit = deepcopy(project.unit)
     unit["diagrams"][0].update(diagram_id=foreign["id"], expected_revision=foreign["revision"])
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY)
     assert project.publish([project.unit])["version"] == 1
 
 
@@ -112,20 +121,22 @@ def test_scope_must_contain_its_placed_file(project: Project, factory: Factory) 
     scope = unit["correspondence"]["scopes"][0]
     scope["root"] = "src/other"
     unit["correspondence"] = factory.configuration(project.authoring.model["revision"], [scope], [])
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY)
     assert project.publish([project.unit])["version"] == 1
 
 
 def test_altered_configuration_digest_is_rejected(project: Project) -> None:
     unit = deepcopy(project.unit)
     unit["correspondence"]["digest"] = "example-altered"
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY)
     assert project.publish([project.unit])["version"] == 1
 
 
 def test_stale_authoring_context_is_rejected_and_refreshed_context_recovers(project: Project) -> None:
     project.authoring.classes()
-    project.api.post(project.publications_url(), {"units": [project.unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(
+        project.publications_url(), project.publication_body([project.unit]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
     unit = deepcopy(project.unit)
     unit["authoring"] = project.authoring.context()
     assert project.publish([unit])["version"] == 1
@@ -199,7 +210,7 @@ def test_unknown_nominal_target_is_rejected_before_publication(project: Project,
         "profile": scope["profile"],
     }
     unit["correspondence"] = factory.configuration(project.authoring.model["revision"], [scope], [binding])
-    project.api.post(project.publications_url(), {"units": [unit]}, HTTPStatus.UNPROCESSABLE_ENTITY)
+    project.api.post(project.publications_url(), project.publication_body([unit]), HTTPStatus.UNPROCESSABLE_ENTITY)
     assert project.publish([project.unit])["version"] == 1
 
 

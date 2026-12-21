@@ -17,19 +17,16 @@ class Migration(migrations.Migration):
             ),
             reverse_sql=migrations.RunSQL.noop,
         ),
-        migrations.AddField(
+        migrations.RenameField(
             model_name="architecturecontractpublication",
-            name="inventory",
-            field=models.JSONField(null=True),
+            old_name="structural_units",
+            new_name="structural_content",
         ),
         migrations.AddConstraint(
             model_name="architecturecontractpublication",
             constraint=models.CheckConstraint(
-                condition=models.Q(
-                    ("schema_version__lt", ArchitecturePublicationVersion.UNIVERSAL_V2),
-                    models.Q(("inventory__isnull", False), ("structural_units__isnull", False)),
-                    _connector="OR",
-                ),
+                condition=models.Q(schema_version__lt=ArchitecturePublicationVersion.UNIVERSAL_V2)
+                | models.Q(structural_content__isnull=False, structural_content__has_keys=["inventory", "units"]),
                 name="projects_arch_publication_inventory_required",
             ),
         ),
