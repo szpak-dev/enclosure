@@ -583,7 +583,7 @@ class ProjectsController(ControllerBase):
         request,
         project_id: Annotated[str, Path(description="Project identifier.")],
         publication_id: Annotated[str, Query(description="Immutable architecture publication identifier.")],
-        unit_key: Annotated[str, Query(description="Unit within the publication.")],
+        unit_key: Annotated[str, Query(description="Inventory root key within the publication.")],
     ):
         return DjangoRequest.resolve(request, ProjectsService).accepted_coverage(project_id, publication_id, unit_key)
 

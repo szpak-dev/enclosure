@@ -2,11 +2,12 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from .....shared.contracts.architecture import ArchitectureContractCoverage
-from .....shared.contracts.assertions import ArchitectureAssertionKind, ArchitectureAssertionReference
+from .....shared.contracts.architecture import ArchitectureContractCoverage, ArchitectureInventory
+from .....shared.contracts.assertions import ArchitectureAssertionReference
 from .....shared.contracts.comparison import (
     ArchitectureFindingDocument,
     ArchitectureFindingKind,
+    ArchitectureInventoryCounts,
     ArchitectureUnexpectedFinding,
     ArchitectureUnverifiedFinding,
     AssertionReceipt,
@@ -16,162 +17,159 @@ from .....shared.contracts.comparison import (
 from .....shared.contracts.correspondence import UnverifiedReason
 from .....shared.contracts.evidence import (
     CorrespondenceProvenance,
-    EstablishedFact,
+    EvidenceContext,
     EvidenceReference,
     FactFacet,
-    FilesystemEntry,
     FilesystemObservation,
+    FilesystemScope,
     InventoryCompleteness,
     InventoryEvidence,
     ObservationIdentity,
-    ProjectionResult,
     SourceEvidence,
     StructuralCoordinate,
-    UnresolvedFact,
 )
-from .....shared.contracts.manifest import ArchitectureContractManifestUnit
+from .....shared.contracts.manifest import ArchitectureContractManifest
 from .....shared.contracts.path import RelativeSourcePath
-from ..bindings.model import ArchitectureBindingResolution
-from .model import CoverageDeclarationIdentity
+from .inventory import ArchitectureInventoryResolver
+from .model import (
+    ArchitectureCoverageEvaluation,
+    ArchitectureInventoryIndex,
+    ArchitectureUnitEvaluation,
+    CoverageDeclarationIdentity,
+)
 
 
 @injectable
 @dataclass(frozen=True)
 class ArchitectureContractCoverageEvaluator:
+    resolver: ArchitectureInventoryResolver
+
     def compare(
         self,
-        unit: ArchitectureContractManifestUnit,
-        filesystem: FilesystemObservation,
-        projection: ProjectionResult,
-        bindings: ArchitectureBindingResolution,
+        manifest: ArchitectureContractManifest,
         evidence: SourceEvidence,
-    ) -> StructuralEvaluation:
-        if unit.coverage != ArchitectureContractCoverage.CLOSED:
-            return StructuralEvaluation(receipts=(), findings=())
-        coordinates = unit.coordinates()
-        assertion = next(
-            document.root for document in unit.assertions if document.root.kind == ArchitectureAssertionKind.COVERAGE
+        evaluations: tuple[ArchitectureUnitEvaluation, ...],
+    ) -> ArchitectureCoverageEvaluation:
+        index = self.resolver.resolve(manifest, evidence, evaluations)
+        inventory = manifest.inventory
+        observed = index.inventories_by_file.keys()
+        counts = ArchitectureInventoryCounts(
+            observed_files=len(observed),
+            declared_files=len(index.declared_files),
+            observed_declarations=len(index.observed_declarations),
+            bound_declarations=len(index.bound_declarations),
+            file_only_files=len(inventory.asset_paths & observed),
+            excluded_files=sum(len(filesystem.entries) for filesystem in evidence.filesystems) - len(observed),
         )
-        reference = assertion.reference()
-        coordinate = coordinates[reference]
-        inventory = next(
-            item
-            for item in filesystem.inventories
-            if item.root == unit.source_root and item.exclusions == unit.exclusions
-        )
-        excluded = tuple(unit.source_root.join(item.path) for item in unit.exclusions)
-        files = {
-            entry.path: entry
-            for entry in filesystem.entries
-            if entry.path.is_within(unit.source_root) and not any(entry.path.is_within(path) for path in excluded)
-        }
-        facts: dict[RelativeSourcePath, list[EstablishedFact]] = {path: [] for path in files}
-        unresolved: dict[RelativeSourcePath, list[UnresolvedFact]] = {path: [] for path in files}
-        inventories: dict[RelativeSourcePath, list[InventoryEvidence]] = {path: [] for path in files}
-        declarations: list[EstablishedFact] = []
-        for fact in projection.established:
-            location = fact.fact.coordinate
-            if (
-                location.facet == FactFacet.DECLARATION_NAME
-                and location.path.is_within(unit.source_root)
-                and not any(location.path.is_within(path) for path in excluded)
-            ):
-                declarations.append(fact)
-                if location.path in files:
-                    facts[location.path].append(fact)
-        for unknown in projection.unresolved:
-            location = unknown.coordinate
-            if location.facet == FactFacet.DECLARATION_NAME and location.path in files:
-                unresolved[location.path].append(unknown)
-        for item in projection.inventories:
-            location = item.coordinate
-            if location.facet == FactFacet.DECLARATION_NAME and location.path in files:
-                inventories[location.path].append(item)
-        pending = tuple(
-            document.root
-            for document in bindings.findings
-            if document.root.kind == ArchitectureFindingKind.UNVERIFIED
-            and document.root.coordinate.facet == FactFacet.DECLARATION_NAME
-        )
-        provenance = projection.provenance(
-            tuple(declarations), tuple(item for group in unresolved.values() for item in group)
-        )
-        unexpected = (
-            *self.unexpected_files(unit, tuple(files.values()), reference, coordinate, inventory, provenance),
-            *self.unexpected_classes(
-                tuple(declarations), bindings, pending, reference, inventory, projection, evidence
-            ),
-        )
-        findings = list(unexpected)
-        findings.extend(
-            ArchitectureFindingDocument(
-                ArchitectureUnverifiedFinding(
-                    assertion_reference=reference,
-                    coordinate=item.coordinate,
-                    provenance=item.provenance,
-                    reason=item.reason,
-                    detail=item.detail,
-                    observations=item.observations,
+        receipts: list[AssertionReceipt] = []
+        findings: list[ArchitectureFindingDocument] = []
+        if inventory.coverage == ArchitectureContractCoverage.CLOSED:
+            declarations: dict[RelativeSourcePath, list[CoverageDeclarationIdentity]] = {
+                root.source_root: [] for root in inventory.roots
+            }
+            for identity in index.observed_declarations:
+                declarations[inventory.root_for(identity.path).source_root].append(identity)
+            for assertion in manifest.coverage_assertions:
+                root = assertion.root.source_root
+                filesystem = evidence.filesystems_by_scope[
+                    FilesystemScope(root=root, scan_policy=inventory.file_scan_policy)
+                ]
+                result = self.evaluate_root(
+                    assertion.reference(), inventory, filesystem, index, evidence, tuple(declarations[root])
                 )
-            )
-            for item in pending
+                receipts.extend(result.receipts)
+                findings.extend(result.findings)
+        return ArchitectureCoverageEvaluation(
+            counts=counts, result=StructuralEvaluation(receipts=tuple(receipts), findings=tuple(findings))
         )
-        if inventory.completeness != InventoryCompleteness.COMPLETE:
+
+    def evaluate_root(
+        self,
+        reference: ArchitectureAssertionReference,
+        inventory: ArchitectureInventory,
+        filesystem: FilesystemObservation,
+        index: ArchitectureInventoryIndex,
+        evidence: SourceEvidence,
+        declarations: tuple[CoverageDeclarationIdentity, ...],
+    ) -> StructuralEvaluation:
+        proof = filesystem.inventory
+        coordinate = proof.coordinate
+        files = tuple(entry.path for entry in filesystem.entries if entry.path in index.inventories_by_file)
+        findings: list[ArchitectureFindingDocument] = []
+        context = EvidenceContext(evidence.inputs)
+        file_provenance = context.provenance((), ())
+        if proof.completeness != InventoryCompleteness.COMPLETE:
             findings.append(
-                self.incomplete(reference, coordinate, provenance, (), "The covered file inventory is incomplete.")
+                self.incomplete(reference, coordinate, file_provenance, (), "The covered file inventory is incomplete.")
             )
         for path in files:
-            local = inventories[path]
-            if (
-                not local
-                or unresolved[path]
+            local = index.inventories_by_file[path]
+            unresolved = index.unresolved_by_file[path]
+            missing_evidence = not local and not inventory.is_file_only(path)
+            incomplete = (
+                missing_evidence
+                or bool(unresolved)
                 or any(item.completeness != InventoryCompleteness.COMPLETE for item in local)
-            ):
-                location = StructuralCoordinate(
-                    scope=coordinate.scope,
-                    path=path,
-                    owners=coordinate.owners,
-                    member=coordinate.member,
-                    facet=FactFacet.DECLARATION_NAME,
-                )
-                file_reference = EvidenceReference(
-                    capture_digest=provenance.inputs.filesystem_digest,
-                    coordinate=StructuralCoordinate(
-                        scope=coordinate.scope,
-                        path=path,
-                        owners=coordinate.owners,
-                        member=coordinate.member,
-                        facet=FactFacet.FILE,
-                    ),
-                    observation=ObservationIdentity(path),
-                )
-                local_provenance = projection.provenance(tuple(facts[path]), tuple(unresolved[path]))
+            )
+            if path in index.declared_files and not incomplete:
+                continue
+            location = StructuralCoordinate(
+                scope=coordinate.scope, path=path, owners=(), member=coordinate.member, facet=FactFacet.FILE
+            )
+            observed = EvidenceReference(
+                capture_digest=evidence.inputs.filesystem_digest,
+                coordinate=location,
+                observation=ObservationIdentity(path),
+            )
+            if path not in index.declared_files:
+                findings.append(self.unexpected(reference, observed, proof, file_provenance))
+            if incomplete:
+                provenance = context.provenance((), unresolved)
                 findings.append(
                     self.incomplete(
                         reference,
-                        location,
-                        local_provenance,
-                        (*local_provenance.source_evidence, file_reference),
+                        location.at(FactFacet.DECLARATION_NAME, coordinate.member),
+                        provenance,
+                        (*provenance.source_evidence, observed),
                         "No complete declaration inventory establishes closed coverage for this file.",
                     )
                 )
+        for identity in declarations:
+            if identity in index.bound_declarations or identity in index.uncertain_declarations:
+                continue
+            provenance = context.provenance(index.observed_declarations[identity], ())
+            findings.append(self.unexpected(reference, provenance.source_evidence[0], proof, provenance))
         status = (
             AssertionStatus.MISMATCHED
-            if unexpected
+            if any(item.root.kind == ArchitectureFindingKind.UNEXPECTED for item in findings)
             else AssertionStatus.UNVERIFIED
-            if findings
+            if findings or not index.uncertain_declarations.isdisjoint(declarations)
             else AssertionStatus.VERIFIED
         )
-        return StructuralEvaluation(
-            receipts=(
-                AssertionReceipt(
-                    assertion_reference=reference,
-                    coordinate=coordinate,
-                    status=status,
-                    provenance=provenance,
-                ),
-            ),
-            findings=tuple(findings),
+        provenance = context.provenance(
+            tuple(fact for identity in declarations for fact in index.observed_declarations[identity]),
+            tuple(item for path in files for item in index.unresolved_by_file[path]),
+        )
+        receipt = AssertionReceipt(
+            assertion_reference=reference, coordinate=coordinate, status=status, provenance=provenance
+        )
+        return StructuralEvaluation(receipts=(receipt,), findings=tuple(findings))
+
+    def unexpected(
+        self,
+        reference: ArchitectureAssertionReference,
+        observed: EvidenceReference,
+        inventory: InventoryEvidence,
+        provenance: CorrespondenceProvenance,
+    ) -> ArchitectureFindingDocument:
+        return ArchitectureFindingDocument(
+            ArchitectureUnexpectedFinding(
+                assertion_reference=reference,
+                coordinate=observed.coordinate,
+                provenance=provenance,
+                observed=observed,
+                inventory=inventory,
+            )
         )
 
     def incomplete(
@@ -192,109 +190,3 @@ class ArchitectureContractCoverageEvaluator:
                 observations=observations,
             )
         )
-
-    def unexpected_files(
-        self,
-        unit: ArchitectureContractManifestUnit,
-        entries: tuple[FilesystemEntry, ...],
-        assertion_reference: ArchitectureAssertionReference,
-        coordinate: StructuralCoordinate,
-        inventory: InventoryEvidence,
-        provenance: CorrespondenceProvenance,
-    ) -> tuple[ArchitectureFindingDocument, ...]:
-        declared = {
-            item.path for document in unit.assertions if (item := document.root).kind == ArchitectureAssertionKind.FILE
-        }
-        findings: list[ArchitectureFindingDocument] = []
-        for entry in entries:
-            if entry.path in declared:
-                continue
-            location = StructuralCoordinate(
-                scope=coordinate.scope,
-                path=entry.path,
-                owners=coordinate.owners,
-                member=coordinate.member,
-                facet=coordinate.facet,
-            )
-            findings.append(
-                ArchitectureFindingDocument(
-                    ArchitectureUnexpectedFinding(
-                        assertion_reference=assertion_reference,
-                        coordinate=location,
-                        provenance=provenance,
-                        observed=EvidenceReference(
-                            capture_digest=provenance.inputs.filesystem_digest,
-                            coordinate=location,
-                            observation=ObservationIdentity(entry.path),
-                        ),
-                        inventory=inventory,
-                    )
-                )
-            )
-        return tuple(findings)
-
-    def declaration_identity(
-        self, reference: EvidenceReference, evidence: SourceEvidence
-    ) -> CoverageDeclarationIdentity:
-        language, declaration = evidence.declarations_by_observation[(reference.capture_digest, reference.observation)]
-        return CoverageDeclarationIdentity(
-            language=language,
-            path=reference.coordinate.path,
-            family=declaration.family,
-            qualified_name=declaration.qualified_name,
-            ordinal=declaration.ordinal,
-            content_digest=declaration.content_digest,
-        )
-
-    def unexpected_classes(
-        self,
-        facts: tuple[EstablishedFact, ...],
-        bindings: ArchitectureBindingResolution,
-        pending: tuple[ArchitectureUnverifiedFinding, ...],
-        assertion_reference: ArchitectureAssertionReference,
-        inventory: InventoryEvidence,
-        projection: ProjectionResult,
-        evidence: SourceEvidence,
-    ) -> tuple[ArchitectureFindingDocument, ...]:
-        identities = {
-            reference: self.declaration_identity(reference, evidence)
-            for reference in {reference for fact in facts for reference in fact.provenance.source_evidence}
-        }
-        declared = {
-            identities[reference]
-            for binding in bindings.classes
-            for fact in binding.facts
-            for reference in fact.provenance.source_evidence
-        }
-        candidates = {
-            reference
-            for finding in pending
-            for fact in projection.facts_at(finding.coordinate)
-            for reference in fact.provenance.source_evidence
-        }
-        uncertain = {identities[reference] for reference in candidates & identities.keys()}
-        observed: dict[CoverageDeclarationIdentity, list[EstablishedFact]] = {}
-        for fact in facts:
-            for reference in fact.provenance.source_evidence:
-                identity = identities[reference]
-                if identity not in observed:
-                    observed[identity] = []
-                observed[identity].append(fact)
-        findings: list[ArchitectureFindingDocument] = []
-        for identity, group in observed.items():
-            if identity in declared or identity in uncertain:
-                continue
-            provenance = projection.provenance(tuple(group), ())
-            reference = provenance.source_evidence[0]
-            findings.append(
-                ArchitectureFindingDocument(
-                    ArchitectureUnexpectedFinding(
-                        assertion_reference=assertion_reference,
-                        coordinate=reference.coordinate,
-                        provenance=provenance,
-                        observed=reference,
-                        inventory=inventory,
-                    )
-                )
-            )
-        return tuple(findings)

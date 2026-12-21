@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
+from .....shared.contracts.architecture import ArchitectureInventory
 from .....shared.contracts.comparison import (
     ArchitectureComparison,
     ArchitectureComparisonConclusion,
@@ -11,12 +12,13 @@ from .....shared.contracts.comparison import (
     ExcludedCharacteristic,
     StructuralEvaluation,
 )
-from .....shared.contracts.evidence import FilesystemObservation, ProjectionResult, SourceEvidence
-from .....shared.contracts.identity import ConformanceInputRevision, DigestAlgorithm, StructuralDocumentVersion
+from .....shared.contracts.evidence import ProjectionResult, SourceEvidence
+from .....shared.contracts.identity import DigestAlgorithm, StructuralDocumentVersion
 from .....shared.contracts.manifest import ArchitectureContractManifest, ArchitectureContractManifestUnit
 from ..bindings.resolver import ArchitectureBindingResolver
 from .contract_coverage import ArchitectureContractCoverageEvaluator
 from .identity import ArchitectureComparisonIdentity
+from .model import ArchitectureUnitEvaluation
 from .observation_coverage import ArchitectureObservationCoverageEvaluator
 from .signatures import ArchitectureSignatureComparator
 
@@ -33,36 +35,39 @@ class ArchitectureContractComparator:
     def evaluate(
         self,
         unit: ArchitectureContractManifestUnit,
-        filesystem: FilesystemObservation,
-        projection: ProjectionResult,
+        inventory: ArchitectureInventory,
         evidence: SourceEvidence,
-    ) -> StructuralEvaluation:
-        bindings = self.bindings.resolve(unit, filesystem, projection)
+        projection: ProjectionResult,
+    ) -> ArchitectureUnitEvaluation:
+        bindings = self.bindings.resolve(unit, inventory, evidence, projection)
         evaluations = (
             self.signatures.compare(unit, bindings, projection),
             self.observation_coverage.evaluate(unit, bindings, projection),
-            self.contract_coverage.compare(unit, filesystem, projection, bindings, evidence),
         )
-        return StructuralEvaluation(
+        result = StructuralEvaluation(
             receipts=tuple(receipt for result in evaluations for receipt in result.receipts),
             findings=(*bindings.findings, *(finding for result in evaluations for finding in result.findings)),
         )
 
+        return ArchitectureUnitEvaluation(bindings=bindings, projection=projection, result=result)
+
     def compare(
         self,
         manifest: ArchitectureContractManifest,
-        inputs: ConformanceInputRevision,
-        evaluations: tuple[StructuralEvaluation, ...],
+        evidence: SourceEvidence,
+        evaluations: tuple[ArchitectureUnitEvaluation, ...],
     ) -> ArchitectureComparison:
+        coverage = self.contract_coverage.compare(manifest, evidence, evaluations)
+        results = (*(evaluation.result for evaluation in evaluations), coverage.result)
         findings = tuple(
             sorted(
-                (finding for result in evaluations for finding in result.findings),
+                (finding for result in results for finding in result.findings),
                 key=lambda finding: finding.model_dump_json(),
             )
         )
         receipts = tuple(
             sorted(
-                (receipt for result in evaluations for receipt in result.receipts),
+                (receipt for result in results for receipt in result.receipts),
                 key=lambda receipt: receipt.model_dump_json(),
             )
         )
@@ -76,12 +81,14 @@ class ArchitectureContractComparator:
             else ArchitectureComparisonConclusion.CONFORMS
         )
         content = ArchitectureComparisonContent(
-            schema_version=StructuralDocumentVersion.UNIVERSAL_V1,
-            inputs=inputs,
+            schema_version=StructuralDocumentVersion.UNIVERSAL_V2,
+            inputs=evidence.inputs,
             conclusion=conclusion,
             receipts=receipts,
             findings=findings,
             scope=AssertionScopeSummary(
+                inventory=manifest.inventory,
+                inventory_counts=coverage.counts,
                 omitted_assertions=self.signatures.omitted(manifest),
                 excluded_characteristics=frozenset(ExcludedCharacteristic),
             ),

@@ -10,6 +10,7 @@ from ....shared.contracts.architecture import (
     ArchitectureContractCandidate,
     ArchitectureContractPublication,
     ArchitectureContractUnitContract,
+    ArchitectureInventory,
     ArchitecturePublicationVersion,
 )
 from ... import models
@@ -28,7 +29,8 @@ class ArchitectureContractRepository:
                     version=models.ArchitectureContractPublication.objects.filter(project=project).count() + 1,
                     authority=candidate.authority,
                     revision=candidate.revision,
-                    schema_version=ArchitecturePublicationVersion.UNIVERSAL_V1,
+                    schema_version=ArchitecturePublicationVersion.UNIVERSAL_V2,
+                    inventory=TypeAdapter(dict[str, JsonValue]).validate_json(candidate.inventory.model_dump_json()),
                     structural_units=[
                         TypeAdapter(dict[str, JsonValue]).validate_json(unit.model_dump_json())
                         for unit in candidate.units
@@ -43,13 +45,13 @@ class ArchitectureContractRepository:
             publication = models.ArchitectureContractPublication.objects.get(pk=publication_id, project_id=project_id)
         except (models.ArchitectureContractPublication.DoesNotExist, exceptions.ValidationError) as error:
             raise ProjectsError("Architecture contract publication does not exist for this project.") from error
-        if publication.schema_version != ArchitecturePublicationVersion.UNIVERSAL_V1:
+        if publication.schema_version != ArchitecturePublicationVersion.UNIVERSAL_V2:
             raise ProjectsError(
-                "This historical publication requires explicit migration to universal structural contracts. "
-                "Explicit class placements must be authored and accepted before republishing "
-                "and replacing the operating-contract binding."
+                "This historical publication requires explicit migration. Publish a replacement with an accepted "
+                "inventory and class placements, then replace the operating-contract binding."
             )
         try:
+            inventory = ArchitectureInventory.model_validate_json(json.dumps(publication.inventory))
             units = TypeAdapter(tuple[ArchitectureContractUnitContract, ...]).validate_json(
                 json.dumps(publication.structural_units)
             )
@@ -61,6 +63,7 @@ class ArchitectureContractRepository:
             version=publication.version,
             authority=publication.authority,
             revision=publication.revision,
+            inventory=inventory,
             units=units,
         )
 

@@ -8,6 +8,7 @@ from .correspondence import ProfileRevision
 class ConformanceEngineRevision(StrEnum):
     UNIVERSAL_V4 = "universal-structural-v4"
     UNIVERSAL_V5 = "universal-structural-v5"
+    UNIVERSAL_V6 = "universal-structural-v6"
 
 
 class ConformanceRuntimeRevision(BaseModel):
@@ -42,6 +43,7 @@ class ConformanceInputRevision(BaseModel):
 
 class StructuralDocumentVersion(IntEnum):
     UNIVERSAL_V1 = 8
+    UNIVERSAL_V2 = 9
 
 
 class DigestAlgorithm(StrEnum):

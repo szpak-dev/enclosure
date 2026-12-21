@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from enum import StrEnum
 from functools import cached_property
 from typing import Annotated, Literal, Self
@@ -95,6 +96,8 @@ class FileObservationRevision(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     scope: FilesystemScope = Field(description="Exact root and policy observed by Modwire.")
     digest: str = Field(description="Producer-owned content identity for this file observation.")
+    files_excluded: int = Field(ge=0, description="Number of files excluded by the producer during traversal.")
+    completeness: InventoryCompleteness = Field(description="Whether the observation establishes full file coverage.")
     directories_pruned: int = Field(description="Producer pruning count affecting negative inventory proof.")
 
 
@@ -306,7 +309,62 @@ class FilesystemObservation(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     revision: FileObservationRevision = Field(description="Exact scope and producer identity of this observation.")
     entries: tuple[FilesystemEntry, ...] = Field(description="Entries carried by FilesystemObservation.")
-    inventories: tuple[InventoryEvidence, ...] = Field(description="Inventories carried by FilesystemObservation.")
+    inventory: InventoryEvidence = Field(description="File coverage evidence for this root and scan policy.")
+
+    @cached_property
+    def entries_by_path(self) -> dict[RelativeSourcePath, FilesystemEntry]:
+        return {entry.path: entry for entry in self.entries}
+
+
+class UnresolvedFact(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    coordinate: StructuralCoordinate = Field(description="Coordinate carried by UnresolvedFact.")
+    reason: UnverifiedReason = Field(description="Reason carried by UnresolvedFact.")
+    detail: str = Field(description="Detail carried by UnresolvedFact.")
+    provenance: CorrespondenceProvenance = Field(description="Provenance carried by UnresolvedFact.")
+
+
+class FactValue(
+    RootModel[Annotated[NameFact | TypeFact | ParametersFact | ResultFact | ExistenceFact, Field(discriminator="kind")]]
+):
+    model_config = ConfigDict(frozen=True)
+
+
+class UniversalFact(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    coordinate: StructuralCoordinate = Field(description="Coordinate carried by UniversalFact.")
+    value: FactValue = Field(description="Value carried by UniversalFact.")
+
+
+class EstablishedFact(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    fact: UniversalFact = Field(description="Fact carried by EstablishedFact.")
+    provenance: CorrespondenceProvenance = Field(description="Provenance carried by EstablishedFact.")
+
+
+@dataclass(frozen=True)
+class EvidenceContext:
+    inputs: ConformanceInputRevision
+
+    def provenance(
+        self,
+        facts: tuple[EstablishedFact, ...],
+        unresolved: tuple[UnresolvedFact, ...],
+    ) -> CorrespondenceProvenance:
+        provenances = tuple(item.provenance for item in (*facts, *unresolved))
+        return CorrespondenceProvenance(
+            inputs=self.inputs,
+            profiles=tuple(
+                sorted({p for item in provenances for p in item.profiles}, key=lambda p: p.model_dump_json())
+            ),
+            rules=tuple(sorted({r for item in provenances for r in item.rules}, key=lambda r: r.model_dump_json())),
+            nominal_binding_ids=tuple(sorted({id for item in provenances for id in item.nominal_binding_ids})),
+            source_evidence=tuple(
+                sorted(
+                    {ref for item in provenances for ref in item.source_evidence}, key=lambda ref: ref.model_dump_json()
+                )
+            ),
+        )
 
 
 class SourceEvidence(BaseModel):
@@ -357,32 +415,6 @@ class ArchitectureEvidencePage(BaseModel):
     next_offset: int = Field(ge=0, description="Next offset carried by ArchitectureEvidencePage.")
 
 
-class UnresolvedFact(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    coordinate: StructuralCoordinate = Field(description="Coordinate carried by UnresolvedFact.")
-    reason: UnverifiedReason = Field(description="Reason carried by UnresolvedFact.")
-    detail: str = Field(description="Detail carried by UnresolvedFact.")
-    provenance: CorrespondenceProvenance = Field(description="Provenance carried by UnresolvedFact.")
-
-
-class FactValue(
-    RootModel[Annotated[NameFact | TypeFact | ParametersFact | ResultFact | ExistenceFact, Field(discriminator="kind")]]
-):
-    model_config = ConfigDict(frozen=True)
-
-
-class UniversalFact(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    coordinate: StructuralCoordinate = Field(description="Coordinate carried by UniversalFact.")
-    value: FactValue = Field(description="Value carried by UniversalFact.")
-
-
-class EstablishedFact(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    fact: UniversalFact = Field(description="Fact carried by EstablishedFact.")
-    provenance: CorrespondenceProvenance = Field(description="Provenance carried by EstablishedFact.")
-
-
 class ProjectionResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     inputs: ConformanceInputRevision = Field(description="Inputs carried by ProjectionResult.")
@@ -427,22 +459,13 @@ class ProjectionResult(BaseModel):
     def inventories_at(self, coordinate: StructuralCoordinate) -> tuple[InventoryEvidence, ...]:
         return self.inventories_by_coordinate[coordinate] if coordinate in self.inventories_by_coordinate else ()
 
+    @cached_property
+    def context(self) -> EvidenceContext:
+        return EvidenceContext(self.inputs)
+
     def provenance(
         self,
         facts: tuple[EstablishedFact, ...],
         unresolved: tuple[UnresolvedFact, ...],
     ) -> CorrespondenceProvenance:
-        provenances = tuple(item.provenance for item in (*facts, *unresolved))
-        return CorrespondenceProvenance(
-            inputs=self.inputs,
-            profiles=tuple(
-                sorted({p for item in provenances for p in item.profiles}, key=lambda p: p.model_dump_json())
-            ),
-            rules=tuple(sorted({r for item in provenances for r in item.rules}, key=lambda r: r.model_dump_json())),
-            nominal_binding_ids=tuple(sorted({id for item in provenances for id in item.nominal_binding_ids})),
-            source_evidence=tuple(
-                sorted(
-                    {ref for item in provenances for ref in item.source_evidence}, key=lambda ref: ref.model_dump_json()
-                )
-            ),
-        )
+        return self.context.provenance(facts, unresolved)

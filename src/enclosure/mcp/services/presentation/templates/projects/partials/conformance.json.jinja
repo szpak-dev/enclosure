@@ -1,0 +1,16 @@
+{% from "shared/partials/envelope.json.jinja" import envelope with context %}
+{% set page = data.copy() %}
+{% set items = [] %}
+{% for item in data["items"] %}
+  {% set row = item.copy() %}
+  {% do row.update({"provenance": {
+    "input_digest": item.provenance.inputs.digest,
+    "source_evidence_count": item.provenance.source_evidence | length,
+    "profiles": item.provenance.profiles,
+    "rules": item.provenance.rules,
+    "nominal_binding_ids": item.provenance.nominal_binding_ids
+  }}) %}
+  {% do items.append(row) %}
+{% endfor %}
+{% do page.update({"items": items}) %}
+{{ envelope(operation_id, "ok", summary, page, follow_ups) }}

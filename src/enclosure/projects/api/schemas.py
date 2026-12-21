@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, JsonValue
 
-from ...shared.contracts.architecture import ArchitectureContractUnitInput
+from ...shared.contracts.architecture import ArchitectureContractUnitInput, ArchitectureInventory
 from ...shared.contracts.health import HealthFindingKind
 from ...shared.contracts.health_storage import HealthArtifactLimit
 from ...shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
@@ -173,6 +173,9 @@ class UpdateProject(StrictSchema):
 
 
 class PublishArchitectureContract(StrictSchema):
+    inventory: ArchitectureInventory = Field(
+        description="Shared roots, file policy, exclusions and assets for this publication."
+    )
     units: tuple[ArchitectureContractUnitInput, ...] = Field(
         description="Ordered contract units forming the immutable project architecture publication.",
         min_length=1,

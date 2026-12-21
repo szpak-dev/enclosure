@@ -148,6 +148,7 @@ class ProjectsService:
     ) -> ArchitectureContractPublication:
         return self.architecture_conformance.publish_project_architecture_contract(
             project_id,
+            input.inventory,
             input.units,
         )
 

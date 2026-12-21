@@ -41,11 +41,12 @@ class ArchitectureManifestCompilation:
 
     def _compile(self, publication: ArchitectureContractPublication) -> ArchitectureContractManifest:
         content = ArchitectureManifestContent(
-            schema_version=StructuralDocumentVersion.UNIVERSAL_V1,
+            schema_version=StructuralDocumentVersion.UNIVERSAL_V2,
             project_id=publication.project_id,
             publication_id=publication.id,
             publication_version=publication.version,
             publication_revision=publication.revision,
+            inventory=publication.inventory,
             units=self.compiler.compile(publication.units),
             digest_algorithm=DigestAlgorithm.SHA256,
         )
@@ -55,6 +56,7 @@ class ArchitectureManifestCompilation:
             publication_id=content.publication_id,
             publication_version=content.publication_version,
             publication_revision=content.publication_revision,
+            inventory=content.inventory,
             units=content.units,
             digest_algorithm=content.digest_algorithm,
             digest=self.identity.digest(content),

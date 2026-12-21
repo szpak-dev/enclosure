@@ -7,7 +7,6 @@ from ....shared.contracts.assertions import (
     ArchitectureAssertionDocument,
     ArchitectureAssertionKind,
     ClassAssertion,
-    CoverageAssertion,
     FileAssertion,
 )
 from ....shared.contracts.manifest import ArchitectureContractManifestUnit, ArchitectureDiagramRevision
@@ -60,21 +59,10 @@ class ArchitectureContractCompiler:
                 )
             placements = self.placements.compile(unit, tuple(files), tuple(classes))
             assertions.extend(ArchitectureAssertionDocument(file) for file in files)
-            assertions.append(
-                ArchitectureAssertionDocument(
-                    CoverageAssertion(
-                        unit_key=unit.key,
-                        coverage=unit.coverage,
-                        root=unit.source_root,
-                    )
-                )
-            )
             compiled.append(
                 ArchitectureContractManifestUnit(
                     key=unit.key,
                     source_root=unit.source_root,
-                    file_scan_policy=unit.file_scan_policy,
-                    coverage=unit.coverage,
                     correspondence=unit.correspondence,
                     authoring=unit.authoring,
                     omitted_facets=unit.omitted_facets,
@@ -85,7 +73,6 @@ class ArchitectureContractCompiler:
                         for diagram in unit.diagrams
                     ),
                     placements=placements,
-                    exclusions=unit.exclusions,
                     assertions=tuple(
                         sorted(assertions, key=lambda assertion: assertion.root.reference().model_dump_json())
                     ),

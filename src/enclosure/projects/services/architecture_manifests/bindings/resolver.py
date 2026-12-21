@@ -2,15 +2,16 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
+from .....shared.contracts.architecture import ArchitectureInventory
 from .....shared.contracts.assertions import ArchitectureAssertionKind
 from .....shared.contracts.comparison import ArchitectureFindingDocument, ArchitectureMissingFinding, AssertionStatus
 from .....shared.contracts.correspondence import UnverifiedReason
 from .....shared.contracts.evidence import (
     FactValue,
-    FilesystemObservation,
     InventoryCompleteness,
     NameFact,
     ProjectionResult,
+    SourceEvidence,
 )
 from .....shared.contracts.manifest import ArchitectureContractManifestUnit
 from ..comparison.types import ArchitectureTypeComparator
@@ -25,14 +26,13 @@ class ArchitectureBindingResolver:
     def resolve(
         self,
         unit: ArchitectureContractManifestUnit,
-        filesystem: FilesystemObservation,
+        inventory: ArchitectureInventory,
+        evidence: SourceEvidence,
         projection: ProjectionResult,
     ) -> ArchitectureBindingResolution:
         files: list[ArchitectureFileBinding] = []
         classes: list[ArchitectureClassBinding] = []
         findings: list[ArchitectureFindingDocument] = []
-        entries = {entry.path: entry for entry in filesystem.entries}
-        inventory = next(item for item in filesystem.inventories if item.exclusions == unit.exclusions)
         coordinates = unit.coordinates()
         file_ids = {
             (item.diagram_id, item.element_id): item.reference()
@@ -44,21 +44,27 @@ class ArchitectureBindingResolver:
             assertion = document.root
             if assertion.kind != ArchitectureAssertionKind.FILE:
                 continue
+            scope = assertion.file_scope(inventory)
+            filesystem = evidence.filesystems_by_scope[scope]
+            coordinate = assertion.coordinate(scope)
+            entries = filesystem.entries_by_path
             if assertion.path in entries:
                 files.append(
                     ArchitectureFileBinding(
-                        assertion_reference=assertion.reference(), observed_file=entries[assertion.path]
+                        assertion_reference=assertion.reference(),
+                        coordinate=coordinate,
+                        observed_file=entries[assertion.path],
                     )
                 )
                 continue
-            if inventory.completeness == InventoryCompleteness.COMPLETE:
+            if filesystem.inventory.completeness == InventoryCompleteness.COMPLETE:
                 findings.append(
                     ArchitectureFindingDocument(
                         ArchitectureMissingFinding(
                             assertion_reference=assertion.reference(),
-                            coordinate=coordinates[assertion.reference()],
+                            coordinate=coordinate,
                             provenance=projection.provenance((), ()),
-                            inventory=inventory,
+                            inventory=filesystem.inventory,
                         )
                     )
                 )
@@ -66,7 +72,7 @@ class ArchitectureBindingResolver:
             findings.extend(
                 self.types.unknown(
                     assertion.reference(),
-                    coordinates[assertion.reference()],
+                    coordinate,
                     projection.provenance((), ()),
                     UnverifiedReason.INCOMPLETE_INVENTORY,
                     "The accepted file scan policy does not establish absence of this regular file.",

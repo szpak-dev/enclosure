@@ -11,6 +11,7 @@ class ArchitectureFileBinding(BaseModel):
     assertion_reference: ArchitectureAssertionReference = Field(
         description="Independent file assertion bound to the observed file."
     )
+    coordinate: StructuralCoordinate = Field(description="Exact governed path and observation scope for this file.")
     observed_file: FilesystemEntry = Field(description="File evidence supplied by the source inventory.")
 
 

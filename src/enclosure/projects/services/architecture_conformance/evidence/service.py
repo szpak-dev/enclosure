@@ -2,10 +2,16 @@ import json
 from dataclasses import dataclass
 from hashlib import sha256
 
-from modwire.application import FileObservation, SourceClassMethod, SourceClassProperty, SourceDeclaration
+from modwire.application import (
+    FileObservation,
+    SourceClassMethod,
+    SourceClassProperty,
+    SourceDeclaration,
+)
 from pydantic import JsonValue, TypeAdapter
 from wireup import injectable
 
+from .....shared.contracts.architecture import ArchitectureInventory
 from .....shared.contracts.comparison import ArchitectureComparison, ArchitectureFindingKind
 from .....shared.contracts.correspondence import UnverifiedReason
 from .....shared.contracts.evidence import (
@@ -14,7 +20,6 @@ from .....shared.contracts.evidence import (
     EvidencePayloadSchema,
     EvidenceReference,
     FactFacet,
-    FileObservationRevision,
     FilesystemEntry,
     FilesystemEntryKind,
     FilesystemObservation,
@@ -32,7 +37,7 @@ from .....shared.contracts.evidence import (
     StructuralCoordinate,
 )
 from .....shared.contracts.identity import ConformanceInputRevision, SourceCaptureRevision
-from .....shared.contracts.manifest import ArchitectureContractManifest, ArchitectureContractManifestUnit
+from .....shared.contracts.manifest import ArchitectureContractManifest
 from .....shared.contracts.path import RelativeSourcePath
 from ....errors import ProjectsError
 from ...reports.adapters.architecture import ArchitectureAdapter
@@ -84,14 +89,13 @@ class ArchitectureEvidenceService:
                     scope=scope, observation=observed.observation, code_map=code_map.code_map, revision=revision
                 )
             )
-        file_units: dict[FilesystemScope, list[ArchitectureContractManifestUnit]] = {}
-        for unit in manifest.units:
-            if unit.file_scope not in file_units:
-                file_units[unit.file_scope] = []
-            file_units[unit.file_scope].append(unit)
+        file_scopes = (
+            FilesystemScope(root=root.source_root, scan_policy=manifest.inventory.file_scan_policy)
+            for root in manifest.inventory.roots
+        )
         filesystems = tuple(
-            self.inventory(scope, self.architecture.observe_files(source, scope), tuple(file_units[scope]))
-            for scope in sorted(file_units, key=FilesystemScope.model_dump_json)
+            self.inventory(scope, self.architecture.observe_files(source, scope), manifest.inventory)
+            for scope in sorted(file_scopes, key=FilesystemScope.model_dump_json)
         )
         filesystem_digest = self.digest([observation.revision.model_dump_json() for observation in filesystems])
         revisions = tuple(capture.revision for capture in captures)
@@ -122,10 +126,7 @@ class ArchitectureEvidenceService:
             raise ProjectsError("Conformance runtime changed during evaluation.")
         for filesystem in evidence.filesystems:
             observed = self.architecture.observe_files(source, filesystem.revision.scope)
-            if (
-                observed.identity().digest != filesystem.revision.digest
-                or observed.directories_pruned != filesystem.revision.directories_pruned
-            ):
+            if self.architecture.file_revision(filesystem.revision.scope, observed) != filesystem.revision:
                 raise ProjectsError("File inventory changed during conformance evaluation.")
         for capture in evidence.captures:
             observed = self.architecture.observe_scope(source, capture.scope)
@@ -136,7 +137,7 @@ class ArchitectureEvidenceService:
         self,
         scope: FilesystemScope,
         observation: FileObservation,
-        units: tuple[ArchitectureContractManifestUnit, ...],
+        inventory: ArchitectureInventory,
     ) -> FilesystemObservation:
         entries = tuple(
             FilesystemEntry(
@@ -146,29 +147,25 @@ class ArchitectureEvidenceService:
             )
             for entry in observation.entries
         )
-        complete = not scope.scan_policy.excluded_patterns and not observation.directories_pruned
-        inventories = tuple(
-            InventoryEvidence(
-                root=unit.source_root,
+        revision = self.architecture.file_revision(scope, observation)
+        return FilesystemObservation(
+            revision=revision,
+            entries=entries,
+            inventory=InventoryEvidence(
+                root=scope.root,
                 coordinate=StructuralCoordinate(
                     scope=ObservationScope(scope),
-                    path=unit.source_root,
+                    path=scope.root,
                     owners=(),
                     member=MemberCoordinate(DeclarationCoordinate()),
                     facet=FactFacet.FILE,
                 ),
-                exclusions=unit.exclusions,
-                completeness=InventoryCompleteness.COMPLETE if complete else InventoryCompleteness.INCOMPLETE,
-                reasons=() if complete else (UnverifiedReason.INCOMPLETE_INVENTORY,),
-            )
-            for unit in units
-        )
-        return FilesystemObservation(
-            revision=FileObservationRevision(
-                scope=scope, digest=observation.identity().digest, directories_pruned=observation.directories_pruned
+                exclusions=tuple(item for item in inventory.exclusions if item.path.is_within(scope.root)),
+                completeness=revision.completeness,
+                reasons=()
+                if revision.completeness == InventoryCompleteness.COMPLETE
+                else (UnverifiedReason.INCOMPLETE_INVENTORY,),
             ),
-            entries=entries,
-            inventories=inventories,
         )
 
     def records(self, evidence: SourceEvidence, comparison: ArchitectureComparison) -> tuple[SourceEvidenceRecord, ...]:
