@@ -377,4 +377,5 @@ class TestGenerationHappyPaths:
         installed = target.read_text(encoding="utf-8")
         assert "enclosure-mcp.get_workspace_context(root, task)" in installed
         assert "stop if unavailable or incomplete" in installed
+        assert "resolve the deadlock and verify readiness before resuming" in installed
         assert installed.rstrip("\n").count("\n") == 0

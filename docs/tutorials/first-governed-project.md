@@ -68,7 +68,9 @@ Call `get_workspace_context` once with the same root and a concrete task:
 }
 ```
 
-Stop if readiness is not `ready` or coverage is incomplete. A successful result
+Stop ordinary work unless readiness is `ready` and coverage is complete.
+If that blocks recovery itself, [resolve the deadlock](../how-to/connect-an-agent.md)
+and recheck context before continuing. A successful result
 identifies the authority and revision behind the selected guidance, explains why
 each record applies, and lists the checks required before delivery.
 

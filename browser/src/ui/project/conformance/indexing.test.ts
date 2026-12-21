@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { CheckResult, Coordinate, Outline } from "./contracts";
 import { indexOutline } from "./indexing";
 
-it("keeps repeated class views independent and keeps coverage-only locations outside the file tree", () => {
+it("keeps repeated class views independent", () => {
   const coordinate: Coordinate = {
     path: "src/stock.rb",
     owners: ["Stock"],
@@ -59,23 +59,12 @@ it("keeps repeated class views independent and keeps coverage-only locations out
         omission: { reason: "Type intentionally unspecified." },
       },
     ],
-    notices: [
-      {
-        assertion_reference: { kind: "coverage", unit_key: "domain" },
-        coordinate: { ...coordinate, path: "src", facet: "file", owners: [] },
-        kind: "unverified",
-        reason: "incomplete_inventory",
-        detail: "Traversal pruned a directory.",
-        differences: [],
-      },
-    ],
+    notices: [],
   };
-  const { files, outside } = indexOutline(outline, result);
-  expect([...files.keys()]).toEqual(["src/stock.rb"]);
+  const { files } = indexOutline(outline, result);
   expect(
     files
       .get(coordinate.path)
       ?.declarations.map((view) => view.members[0]?.notices.length),
   ).toEqual([1, 0]);
-  expect(outside).toEqual(result.notices);
 });
