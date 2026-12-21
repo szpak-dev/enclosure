@@ -22,11 +22,44 @@ export type ClassView = Row & {
 };
 export type FileView = {
   path: string;
+  kind: "declared" | "undeclared" | "directory";
   declarations: ClassView[];
   requirements: Row[];
   coverage: Notice[];
   hasSymbols: boolean;
 };
+
+class ConformancePaths {
+  readonly files = new Map<string, FileView>();
+
+  at(path: string, kind: FileView["kind"]) {
+    const existing = this.files.get(path);
+    if (existing) return existing;
+    const file: FileView = {
+      path,
+      kind,
+      declarations: [],
+      requirements: [],
+      coverage: [],
+      hasSymbols: false,
+    };
+    this.files.set(path, file);
+    return file;
+  }
+
+  addCoverage(note: Notice) {
+    const directory =
+      !("omission" in note) &&
+      note.kind === "unverified" &&
+      note.reason === "incomplete_inventory" &&
+      note.coordinate.facet === "file";
+    const { path } = note.coordinate;
+    const entry = directory
+      ? this.at(path + "/", "directory")
+      : this.at(path, "undeclared");
+    entry.coverage.push(note);
+  }
+}
 
 function append<T>(map: Map<string, T[]>, key: string, value: T) {
   const group = map.get(key);
@@ -38,21 +71,9 @@ export function indexOutline(outline: Outline, result?: CheckResult) {
   const signatures = new Signatures(outline.types);
   const notices = new Map<string, Notice[]>();
   const coverage: Notice[] = [];
-  const outside: Notice[] = [];
   const verified = new Set(result?.verified.map(referenceKey));
-  const files = new Map<string, FileView>();
+  const paths = new ConformancePaths();
   const members = new Map<string, Row[]>();
-  const fileAt = (path: string) => {
-    const file = files.get(path) ?? {
-      path,
-      declarations: [],
-      requirements: [],
-      coverage: [],
-      hasSymbols: false,
-    };
-    files.set(path, file);
-    return file;
-  };
   for (const note of [
     ...(result?.notices ?? []),
     ...(result?.omissions ?? []),
@@ -77,7 +98,7 @@ export function indexOutline(outline: Outline, result?: CheckResult) {
       verified: verified.has(key),
       notices: notices.get(key) ?? [],
     };
-    const file = fileAt(coordinate.path);
+    const file = paths.at(coordinate.path, "declared");
     switch (assertion.kind) {
       case "file":
         file.requirements.push(row);
@@ -94,7 +115,7 @@ export function indexOutline(outline: Outline, result?: CheckResult) {
         append(members, referenceKey(assertion.owner), row);
     }
   }
-  for (const file of files.values()) {
+  for (const file of paths.files.values()) {
     const names = new Map<string, ClassView[]>();
     for (const view of file.declarations) {
       view.members = members.get(view.key) ?? [];
@@ -106,12 +127,8 @@ export function indexOutline(outline: Outline, result?: CheckResult) {
           view.occurrence = index + 1;
         });
   }
-  for (const note of coverage) {
-    const file = files.get(note.coordinate.path);
-    if (file) file.coverage.push(note);
-    else outside.push(note);
-  }
-  return { files, signatures, outside };
+  for (const note of coverage) paths.addCoverage(note);
+  return { files: paths.files, signatures };
 }
 
 type FileNode = { label: string; value: string; children?: FileNode[] };
@@ -119,10 +136,10 @@ const alphabetical = new Intl.Collator("en", {
   numeric: true,
   sensitivity: "accent",
 });
-export function fileTree(paths: Iterable<string>): FileNode[] {
+export function fileTree(files: Iterable<FileView>): FileNode[] {
   const roots: FileNode[] = [];
   const directories = new Map<string, FileNode[]>();
-  for (const path of paths) {
+  for (const { path, kind } of files) {
     let children = roots;
     let prefix = "";
     const parts = path.split("/");
@@ -136,7 +153,8 @@ export function fileTree(paths: Iterable<string>): FileNode[] {
       }
       children = branch;
     }
-    children.push({ label: parts[parts.length - 1]!, value: path });
+    if (kind !== "directory")
+      children.push({ label: parts[parts.length - 1]!, value: path });
   }
   for (const siblings of [roots, ...directories.values()]) {
     siblings.sort(

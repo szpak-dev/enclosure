@@ -77,10 +77,7 @@ function WorkspaceView({
   const [selectedFilter, setFilter] = useState(Outcome.All);
   const filter = result ? selectedFilter : Outcome.All;
   const index = useMemo(() => indexOutline(outline, result), [outline, result]);
-  const evidence = useMemo(
-    () => evidenceIndex(index.files, index.outside),
-    [index],
-  );
+  const evidence = useMemo(() => evidenceIndex(index.files), [index]);
   const unverified =
     result?.notices.filter((note) => note.kind === "unverified").length ?? 0;
   const summary =
@@ -202,7 +199,7 @@ function WorkspaceView({
         </Alert>
       )}
       <FileExplorer
-        key={filter}
+        key={JSON.stringify([filter, result?.revision])}
         picked={picked}
         setPicked={setPicked}
         index={index}

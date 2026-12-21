@@ -446,7 +446,20 @@ export const FileFindings: Story = {
     ).not.toBeInTheDocument();
     await runCheck(canvasElement);
     await selectOutcome(canvasElement, "Unmatched files");
-    await expect(view.getByText("tools/extra.ts")).toBeVisible();
+    const tree = within(view.getByRole("tree", { name: "Conformance files" }));
+    await expect(
+      view.queryByText(/Findings outside declared files/),
+    ).not.toBeInTheDocument();
+    const extra = tree.getByRole("treeitem", {
+      name: /^extra\.ts.*Undeclared file/i,
+    });
+    await expect(extra).toBeVisible();
+    await expect(getComputedStyle(tree.getByText("extra.ts")).color).not.toBe(
+      getComputedStyle(tree.getByText("archive.ts")).color,
+    );
+    extra.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(extra).toHaveAttribute("aria-selected", "true");
     await expect(
       view.getByRole("link", { name: "Open coverage unit" }),
     ).toHaveAttribute(
@@ -454,6 +467,7 @@ export const FileFindings: Story = {
       "#/accepted-coverage?publication_id=publication&unit_key=domain",
     );
     await expect(view.queryByText("catalog.ts")).not.toBeInTheDocument();
+    await userEvent.click(tree.getByText("archive.ts"));
     await expect(
       view.getByRole("button", { name: /File Missing/i }),
     ).toHaveAttribute("aria-expanded", "true");
@@ -597,10 +611,26 @@ export const OnlyOutsideDeclaredFiles: Story = {
         notices: [
           finding("unexpected", scope, {
             ...coord,
-            path: "new.ts",
+            path: "example/new.ts",
             owners: [],
             facet: "file",
           }),
+          finding("unexpected", scope, {
+            ...coord,
+            path: "example/new.ts",
+            owners: ["ExampleSymbol"],
+            facet: "declaration_name",
+          }),
+          {
+            ...finding("unverified", scope, {
+              ...coord,
+              path: "example",
+              owners: [],
+              facet: "file",
+            }),
+            reason: "incomplete_inventory",
+            detail: "Traversal pruned a directory.",
+          },
         ],
       },
     ),
@@ -608,8 +638,21 @@ export const OnlyOutsideDeclaredFiles: Story = {
   play: async ({ canvasElement }) => {
     const view = within(canvasElement);
     await runCheck(canvasElement);
+    const tree = within(view.getByRole("tree"));
+    await expect(tree.getByText("new.ts")).toBeVisible();
+    await expect(view.getByText("ExampleSymbol")).toBeVisible();
+    await expect(
+      tree.getByRole("img", {
+        name: "1 unmatched file, 1 unmatched symbol, 1 unverified",
+      }),
+    ).toBeVisible();
+    await userEvent.click(tree.getByText("example"));
+    await expect(view.getByText("Traversal pruned a directory.")).toBeVisible();
+    await selectOutcome(canvasElement, "Unmatched symbols");
+    await expect(view.getByText("ExampleSymbol")).toBeVisible();
     await selectOutcome(canvasElement, "Unmatched files");
     await expect(view.getByText("new.ts")).toBeVisible();
+    await expect(view.queryByText("ExampleSymbol")).not.toBeInTheDocument();
     await expect(
       view.queryByText("No results for this filter."),
     ).not.toBeInTheDocument();

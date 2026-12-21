@@ -25,6 +25,11 @@ Do not replace this with a broad record search. Workspace context combines the
 registered project, active operating contract, guidance graph, task selection,
 budget, and receipt into one authoritative response.
 
+If the readiness check blocks its own recovery, use the available Enclosure
+tools to resolve the deadlock and recheck the same root and task. Resume only
+with ready, complete context. Merge this rule into existing `AGENTS.md` files
+after upgrading.
+
 Production-like runtimes require MCP bearer authentication by default. The
 repository does not currently expose a public credential-issuance command. Local
 development detection sets `SECURITY_MCP_AUTH_REQUIRED=0` by default, but that

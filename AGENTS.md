@@ -1,1 +1,1 @@
-Before work, call enclosure-mcp.get_workspace_context(root, task) once; obey its guidance and stop if unavailable or incomplete.
+Before work, call enclosure-mcp.get_workspace_context(root, task) once, obey its guidance, and stop if unavailable or incomplete unless that prevents recovery, in which case you must use the tools Enclosure exposes to resolve the deadlock and verify readiness before resuming.

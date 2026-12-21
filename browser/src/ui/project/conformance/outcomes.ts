@@ -87,7 +87,7 @@ export class EvidenceCounts {
   }
 }
 
-export function evidenceIndex(files: Map<string, FileView>, outside: Notice[]) {
+export function evidenceIndex(files: Map<string, FileView>) {
   const total = new EvidenceCounts();
   const markers = new Map<string, EvidenceCounts>();
   const symbols = new Map<string, EvidenceCounts>();
@@ -103,7 +103,11 @@ export function evidenceIndex(files: Map<string, FileView>, outside: Notice[]) {
   function place(path: string, facts: EvidenceCounts) {
     total.include(facts);
     attach(path, facts);
-    for (let i = path.indexOf("/"); i >= 0; i = path.indexOf("/", i + 1))
+    for (
+      let i = path.indexOf("/");
+      i >= 0 && i < path.length - 1;
+      i = path.indexOf("/", i + 1)
+    )
       attach(path.slice(0, i + 1), facts);
   }
   for (const file of files.values()) {
@@ -118,21 +122,11 @@ export function evidenceIndex(files: Map<string, FileView>, outside: Notice[]) {
     for (const note of file.coverage) facts.note(note);
     place(file.path, facts);
   }
-  for (const note of outside) {
-    const facts = new EvidenceCounts().note(note);
-    place(note.coordinate.path, facts);
-    // A scope finding can name the directory itself.
-    markers.get(note.coordinate.path + "/")?.include(facts);
-  }
   return { counts: total.counts, markers, symbols };
 }
 
-export function filterEvidence(
-  files: Map<string, FileView>,
-  outside: Notice[],
-  filter: Outcome,
-) {
-  if (filter === Outcome.All) return { files, outside };
+export function filterEvidence(files: Map<string, FileView>, filter: Outcome) {
+  if (filter === Outcome.All) return files;
   function rowMatch<T extends Row>(row: T): T[] {
     if (filter === Outcome.Matched)
       return row.verified && !row.notices.length ? [row] : [];
@@ -160,8 +154,5 @@ export function filterEvidence(
     if (requirements.length || declarations.length || coverage.length)
       visible.set(file.path, { ...file, requirements, coverage, declarations });
   }
-  return {
-    files: visible,
-    outside: outside.filter((note) => outcome(note) === filter),
-  };
+  return visible;
 }

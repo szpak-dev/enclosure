@@ -1158,6 +1158,9 @@ def test_initializes_with_the_stable_server_contract() -> None:
     assert initialization.capabilities.resources is None
     assert "enclosure-mcp.get_workspace_context(root, task)" in initialization.instructions
     assert "stop if unavailable or incomplete" in initialization.instructions
+    assert "unless that prevents recovery" in initialization.instructions
+    assert "must use the tools Enclosure exposes" in initialization.instructions
+    assert "verify readiness before resuming" in initialization.instructions
     assert "\n" not in initialization.instructions
     assert len(initialization.instructions.encode("utf-8")) <= 512
 
