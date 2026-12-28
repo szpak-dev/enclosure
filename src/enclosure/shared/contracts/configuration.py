@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from .correspondence import LanguageScope, NominalCorrespondence
 from .errors import ArchitectureContractError
-from .vocabulary import VocabularyRevision
+from .universal import VocabularyRevision
 
 
 class CorrespondenceConfiguration(BaseModel):

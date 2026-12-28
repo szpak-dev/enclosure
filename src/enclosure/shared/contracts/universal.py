@@ -23,6 +23,11 @@ class StructuralElementKind(StrEnum):
     CLASS = "class"
 
 
+class VocabularyRevision(StrEnum):
+    V1 = "v1"
+    V2 = "v2"
+
+
 class UniversalNamespace(StrEnum):
     CORE = "uml.core"
 
@@ -110,6 +115,11 @@ class TypeReference(BaseModel):
 class UniversalContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    vocabulary_revision: VocabularyRevision = Field(
+        default=VocabularyRevision.V1,
+        exclude_if=lambda revision: revision == VocabularyRevision.V1,
+        description="Original model documents without a vocabulary field belong to V1.",
+    )
     revision: str = Field(min_length=1, description="Content digest of this immutable universal model.")
     types: tuple[TypeDeclaration, ...] = Field(description="Complete registry of universal type declarations.")
 

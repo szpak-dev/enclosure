@@ -4,7 +4,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .errors import UniversalContractError
-from .universal import ModelIdentity, TypeDeclaration, TypeDeclarationKind, UniversalContractModel
+from .universal import ModelIdentity, TypeDeclaration, TypeDeclarationKind, UniversalContractModel, VocabularyRevision
 
 
 class AuthoringContentLimit(IntEnum):
@@ -55,6 +55,7 @@ class DiagramAuthoringContext(BaseModel):
 
 class PublishUniversalModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+    vocabulary_revision: VocabularyRevision = Field(description="Exact core vocabulary for the new model.")
     types: tuple[TypeDeclaration, ...] = Field(description="Complete universal type registry to publish immutably.")
 
 

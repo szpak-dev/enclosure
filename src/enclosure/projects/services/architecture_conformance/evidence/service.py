@@ -13,7 +13,7 @@ from wireup import injectable
 
 from .....shared.contracts.architecture import ArchitectureInventory
 from .....shared.contracts.comparison import ArchitectureComparison, ArchitectureFindingKind
-from .....shared.contracts.correspondence import UnverifiedReason
+from .....shared.contracts.correspondence import LanguageScope, SourceScan, UnverifiedReason
 from .....shared.contracts.evidence import (
     ContentDigest,
     DeclarationCoordinate,
@@ -41,8 +41,9 @@ from .....shared.contracts.manifest import ArchitectureContractManifest
 from .....shared.contracts.path import RelativeSourcePath
 from ....errors import ProjectsError
 from ...reports.adapters.architecture import ArchitectureAdapter
-from ...reports.model import ArchitectureSource
+from ...reports.model import ArchitectureCodeMapObservation, ArchitectureSource
 from ..correspondence.catalogue.runtime import ConformanceRuntimeIdentityService
+from .index import CodeMapIndexer
 
 
 @injectable
@@ -50,27 +51,58 @@ from ..correspondence.catalogue.runtime import ConformanceRuntimeIdentityService
 class ArchitectureEvidenceService:
     architecture: ArchitectureAdapter
     runtime: ConformanceRuntimeIdentityService
+    indexer: CodeMapIndexer
 
     def digest(self, payload: JsonValue) -> str:
         return sha256(
             json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
         ).hexdigest()
 
+    def capture(self, source: ArchitectureSource, scope: LanguageScope) -> ScopedCodeMapObservation:
+        observed = self.architecture.observe_scope(source, scope)
+        return self.index(self.architecture.code_map(source, observed))
+
+    def index(self, observed: ArchitectureCodeMapObservation) -> ScopedCodeMapObservation:
+        return ScopedCodeMapObservation(
+            scan=observed.source.scan,
+            observation=observed.source.observation,
+            code_map=observed.code_map,
+            index=self.indexer.index(observed.code_map),
+        )
+
     def observe(self, source: ArchitectureSource, manifest: ArchitectureContractManifest) -> SourceEvidence:
+        return self.collect(source, manifest, ())
+
+    def collect(
+        self,
+        source: ArchitectureSource,
+        manifest: ArchitectureContractManifest,
+        available: tuple[ArchitectureCodeMapObservation, ...],
+    ) -> SourceEvidence:
         runtime = self.runtime.capture()
-        scopes = {scope for unit in manifest.units for scope in unit.correspondence.scopes}
-        captures: list[ScopedCodeMapObservation] = []
-        for scope in sorted(scopes, key=lambda item: item.model_dump_json()):
-            observed = self.architecture.observe_scope(source, scope)
-            code_map = self.architecture.code_map(source, observed)
-            producer = code_map.code_map.code_map.producer
+        scopes = tuple(
+            sorted(
+                {scope for unit in manifest.units for scope in unit.correspondence.scopes},
+                key=LanguageScope.model_dump_json,
+            )
+        )
+        reports = {item.source.scan: item for item in available}
+        scans: dict[SourceScan, ScopedCodeMapObservation] = {}
+        revisions: list[SourceCaptureRevision] = []
+        for scope in scopes:
+            scan = scope.scan()
+            if scan not in scans:
+                scans[scan] = self.index(reports[scan]) if scan in reports else self.capture(source, scope)
+            capture = scans[scan]
+            source_digest = capture.observation.identity().digest
+            producer = capture.code_map.code_map.producer
             producer_revision = self.digest(producer.model_dump_json())
             capabilities_digest = self.digest([item.model_dump_json() for item in producer.capabilities])
             scope_digest = self.digest(scope.model_dump_json())
             payload: dict[str, JsonValue] = {
                 "scope_key": scope.key,
                 "profile": scope.profile.model_dump_json(),
-                "source_digest": observed.source_digest,
+                "source_digest": source_digest,
                 "producer_revision": producer_revision,
                 "capabilities_digest": capabilities_digest,
                 "scope_digest": scope_digest,
@@ -78,17 +110,13 @@ class ArchitectureEvidenceService:
             revision = SourceCaptureRevision(
                 scope_key=scope.key,
                 profile=scope.profile,
-                source_digest=observed.source_digest,
+                source_digest=source_digest,
                 producer_revision=producer_revision,
                 capabilities_digest=capabilities_digest,
                 scope_digest=scope_digest,
                 digest=self.digest(payload),
             )
-            captures.append(
-                ScopedCodeMapObservation(
-                    scope=scope, observation=observed.observation, code_map=code_map.code_map, revision=revision
-                )
-            )
+            revisions.append(revision)
         file_scopes = (
             FilesystemScope(root=root.source_root, scan_policy=manifest.inventory.file_scan_policy)
             for root in manifest.inventory.roots
@@ -98,7 +126,6 @@ class ArchitectureEvidenceService:
             for scope in sorted(file_scopes, key=FilesystemScope.model_dump_json)
         )
         filesystem_digest = self.digest([observation.revision.model_dump_json() for observation in filesystems])
-        revisions = tuple(capture.revision for capture in captures)
         model_revision = manifest.units[0].authoring.model.revision
         configuration_digest = self.digest(sorted({unit.correspondence.digest for unit in manifest.units}))
         inputs = ConformanceInputRevision(
@@ -106,7 +133,7 @@ class ArchitectureEvidenceService:
             model_revision=model_revision,
             configuration_digest=configuration_digest,
             filesystem_digest=filesystem_digest,
-            captures=revisions,
+            captures=tuple(revisions),
             runtime=runtime,
             digest=self.digest(
                 {
@@ -119,7 +146,7 @@ class ArchitectureEvidenceService:
                 }
             ),
         )
-        return SourceEvidence(inputs=inputs, filesystems=filesystems, captures=tuple(captures))
+        return SourceEvidence(inputs=inputs, filesystems=filesystems, captures=tuple(scans.values()), scopes=scopes)
 
     def verify(self, source: ArchitectureSource, evidence: SourceEvidence) -> None:
         if self.runtime.capture() != evidence.inputs.runtime:
@@ -128,9 +155,9 @@ class ArchitectureEvidenceService:
             observed = self.architecture.observe_files(source, filesystem.revision.scope)
             if self.architecture.file_revision(filesystem.revision.scope, observed) != filesystem.revision:
                 raise ProjectsError("File inventory changed during conformance evaluation.")
-        for capture in evidence.captures:
-            observed = self.architecture.observe_scope(source, capture.scope)
-            if observed.source_digest != capture.revision.source_digest:
+        for scope in {item.scan(): item for item in evidence.scopes}.values():
+            observed = self.architecture.observe_scope(source, scope)
+            if observed.source_digest != evidence.revisions[scope.key].source_digest:
                 raise ProjectsError("Source inventory changed during conformance evaluation.")
 
     def inventory(
@@ -191,27 +218,15 @@ class ArchitectureEvidenceService:
             for filesystem in evidence.filesystems
             for entry in filesystem.entries
         }
-        for capture in evidence.captures:
-            for file in capture.code_map.code_map.extraction.files.values():
-                payloads.update(
-                    (
-                        (
-                            capture.revision.digest,
-                            ObservationScope(LanguageObservationScope(scope_key=capture.scope.key)),
-                            ObservationIdentity(item.declaration_id),
-                        ),
-                        (EvidencePayloadSchema.MODWIRE_CODE_MAP_V20, item),
-                    )
-                    for item in (
-                        *file.declarations,
-                        *(
-                            method
-                            for owner in file.declarations
-                            for method in (*owner.methods, *owner.abstract_methods)
-                        ),
-                        *(prop for owner in file.declarations for prop in owner.properties),
-                    )
-                )
+        for scope in evidence.scopes:
+            index = evidence.capture(scope.scan()).index
+            digest = evidence.revisions[scope.key].digest
+            observation_scope = ObservationScope(LanguageObservationScope(scope_key=scope.key))
+            for declaration in index.declarations:
+                owner = declaration.declaration_id
+                for item in (declaration, *index.methods(owner), *index.properties(owner)):
+                    key = (digest, observation_scope, ObservationIdentity(item.declaration_id))
+                    payloads[key] = (EvidencePayloadSchema.MODWIRE_CODE_MAP_V20, item)
         serializer = TypeAdapter(FilesystemEntry | SourceDeclaration | SourceClassMethod | SourceClassProperty)
         document = TypeAdapter(dict[str, JsonValue])
         return tuple(

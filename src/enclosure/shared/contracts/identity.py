@@ -9,6 +9,7 @@ class ConformanceEngineRevision(StrEnum):
     UNIVERSAL_V4 = "universal-structural-v4"
     UNIVERSAL_V5 = "universal-structural-v5"
     UNIVERSAL_V6 = "universal-structural-v6"
+    UNIVERSAL_V7 = "universal-structural-v7"
 
 
 class ConformanceRuntimeRevision(BaseModel):

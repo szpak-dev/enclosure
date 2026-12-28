@@ -6,7 +6,7 @@ from pydantic import JsonValue
 from wireup import injectable
 
 from ......shared.contracts.correspondence import ProfileApplicability, ProfileRevision, RuleRevision
-from .model import CorrespondenceRule, CorrespondenceRuleDefinition
+from .model import CorrespondenceRuleDefinition, TypeMapping
 
 
 @injectable
@@ -27,14 +27,14 @@ class CorrespondenceRevisionService:
         language: str,
         version: str,
         applicability: ProfileApplicability,
-        rules: tuple[CorrespondenceRule, ...],
+        mappings: tuple[TypeMapping, ...],
     ) -> ProfileRevision:
         payload: JsonValue = {
             "profile_id": profile_id,
             "language": language,
             "version": version,
             "applicability": applicability.model_dump_json(),
-            "rules": sorted(rule.revision.model_dump_json() for rule in rules),
+            "rules": sorted(rule.revision.model_dump_json() for rule in mappings),
         }
         return ProfileRevision(profile_id=profile_id, version=version, digest=self.digest(payload))
 

@@ -6,11 +6,11 @@ class ProfileIdentity(StrEnum):
 
 
 class ProfileVersion(StrEnum):
-    CURRENT = "6"
+    CURRENT = "7"
 
 
 class RuleVersion(StrEnum):
-    CURRENT = "4"
+    CURRENT = "5"
 
 
 class SourceName(StrEnum):
@@ -25,16 +25,3 @@ class SourceName(StrEnum):
     FROZENSET = "frozenset"
     DICT = "dict"
     MAPPING_CLASS = "Mapping"
-    NONE = "None"
-    NONE_TYPE = "NoneType"
-    LITERAL = "Literal"
-    TYPING_LITERAL = "typing.Literal"
-    EXTENSIONS_LITERAL = "typing_extensions.Literal"
-    ANNOTATED = "Annotated"
-    TYPING_ANNOTATED = "typing.Annotated"
-    EXTENSIONS_ANNOTATED = "typing_extensions.Annotated"
-
-
-class LanguageRuleKey(StrEnum):
-    ANNOTATED = "annotated"
-    ENUM_MEMBER = "enum_member"

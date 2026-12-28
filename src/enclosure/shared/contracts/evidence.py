@@ -4,17 +4,21 @@ from functools import cached_property
 from typing import Annotated, Literal, Self
 
 from modwire.application import (
-    CapabilityStatus,
+    CapabilityCoverage,
     DeclarationIdentity,
-    FactCapability,
+    InventoryStatus,
     QueryableCodeMap,
+    SourceClassMethod,
+    SourceClassProperty,
+    SourceDeclaration,
     SourceObservation,
-    SourceScopeKind,
+    SourceTypeNode,
+    SourceTypeObservation,
 )
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
 
 from .architecture import ArchitectureContractExclusionContract
-from .correspondence import LanguageScope, ProfileRevision, RuleRevision, SourceScanPolicy, UnverifiedReason
+from .correspondence import LanguageScope, ProfileRevision, RuleRevision, SourceScan, SourceScanPolicy, UnverifiedReason
 from .identity import ConformanceInputRevision, SourceCaptureRevision
 from .path import RelativeSourcePath
 from .universal import TypeReference
@@ -166,55 +170,37 @@ class ResultFact(BaseModel):
     has_value: bool = Field(description="Has value carried by ResultFact.")
 
 
-class ScopedCodeMapObservation(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    scope: LanguageScope = Field(description="Scope carried by ScopedCodeMapObservation.")
-    observation: SourceObservation = Field(description="Observation carried by ScopedCodeMapObservation.")
-    code_map: QueryableCodeMap = Field(description="Code map carried by ScopedCodeMapObservation.")
-    revision: SourceCaptureRevision = Field(description="Revision carried by ScopedCodeMapObservation.")
+@dataclass(frozen=True)
+class CodeMapIndex:
+    declarations: tuple[SourceDeclaration, ...]
+    by_identity: dict[DeclarationIdentity, SourceDeclaration]
+    paths: dict[DeclarationIdentity, RelativeSourcePath]
+    owner_paths: dict[DeclarationIdentity, tuple[str, ...]]
+    inventories: dict[RelativeSourcePath, InventoryStatus]
 
-    @cached_property
-    def available_capabilities(self) -> frozenset[FactCapability]:
-        return frozenset(
-            item.capability
-            for item in self.code_map.code_map.producer.capabilities
-            if item.status in (CapabilityStatus.SUPPORTED, CapabilityStatus.PARTIAL)
-        )
+    def path(self, identity: DeclarationIdentity) -> RelativeSourcePath:
+        return self.paths[identity]
 
-    @cached_property
-    def declaration_owners(self) -> dict[DeclarationIdentity, tuple[str, ...]]:
-        resolved: dict[DeclarationIdentity, tuple[str, ...]] = {}
-        for file in self.code_map.code_map.extraction.files.values():
-            owners = {
-                item.declaration_id: (item.name, item.placement.lexical_scope)
-                for item in (
-                    *file.declarations,
-                    *file.canonical_callables(),
-                    *file.values,
-                    *(prop for owner in file.declarations for prop in owner.properties),
-                )
-            }
-            owners.update(
-                {
-                    item.declaration_id: (item.declaration_id.qualified_name, item.placement.lexical_scope)
-                    for item in (
-                        *file.namespaces,
-                        *file.callable_aliases,
-                        *(signature for owner in file.declarations for signature in owner.signatures),
-                    )
-                }
-            )
-            for declaration in file.declarations:
-                names = [declaration.name]
-                scope = declaration.placement.lexical_scope
-                while scope.kind != SourceScopeKind.FILE:
-                    if scope.kind == SourceScopeKind.BLOCK:
-                        scope = scope.container
-                        continue
-                    name, scope = owners[scope.declaration_id]
-                    names.insert(0, name)
-                resolved[declaration.declaration_id] = tuple(names)
-        return resolved
+    def owners(self, identity: DeclarationIdentity) -> tuple[str, ...]:
+        return self.owner_paths[identity]
+
+    def properties(self, owner: DeclarationIdentity) -> tuple[SourceClassProperty, ...]:
+        return self.by_identity[owner].properties
+
+    def methods(self, owner: DeclarationIdentity) -> tuple[SourceClassMethod, ...]:
+        declaration = self.by_identity[owner]
+        return (*declaration.methods, *declaration.abstract_methods)
+
+
+@dataclass(frozen=True)
+class ScopedCodeMapObservation:
+    scan: SourceScan
+    observation: SourceObservation
+    code_map: QueryableCodeMap
+    index: CodeMapIndex
+
+    def capabilities(self) -> tuple[CapabilityCoverage, ...]:
+        return self.code_map.code_map.producer.capabilities
 
 
 class TypeFact(BaseModel):
@@ -281,6 +267,19 @@ class EvidenceReference(BaseModel):
     observation: ObservationIdentity = Field(
         description="Typed Modwire declaration identity or the observed file path."
     )
+
+
+@dataclass(frozen=True)
+class TypeUse:
+    observation: SourceTypeObservation
+    reference: EvidenceReference
+    child_path: tuple[int, ...]
+
+    def node(self) -> SourceTypeNode:
+        return self.observation.node_at(self.child_path)
+
+    def child(self, position: int) -> "TypeUse":
+        return TypeUse(self.observation, self.reference, (*self.child_path, position))
 
 
 class CorrespondenceProvenance(BaseModel):
@@ -351,7 +350,9 @@ class EvidenceContext:
         facts: tuple[EstablishedFact, ...],
         unresolved: tuple[UnresolvedFact, ...],
     ) -> CorrespondenceProvenance:
-        provenances = tuple(item.provenance for item in (*facts, *unresolved))
+        return self.merge(tuple(item.provenance for item in (*facts, *unresolved)))
+
+    def merge(self, provenances: tuple[CorrespondenceProvenance, ...]) -> CorrespondenceProvenance:
         return CorrespondenceProvenance(
             inputs=self.inputs,
             profiles=tuple(
@@ -367,13 +368,23 @@ class EvidenceContext:
         )
 
 
-class SourceEvidence(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    inputs: ConformanceInputRevision = Field(description="Inputs carried by SourceEvidence.")
-    filesystems: tuple[FilesystemObservation, ...] = Field(
-        description="One file observation per distinct root and policy."
-    )
-    captures: tuple[ScopedCodeMapObservation, ...] = Field(description="Captures carried by SourceEvidence.")
+@dataclass(frozen=True)
+class SourceEvidence:
+    inputs: ConformanceInputRevision
+    filesystems: tuple[FilesystemObservation, ...]
+    captures: tuple[ScopedCodeMapObservation, ...]
+    scopes: tuple[LanguageScope, ...]
+
+    @cached_property
+    def scans(self) -> dict[SourceScan, ScopedCodeMapObservation]:
+        return {capture.scan: capture for capture in self.captures}
+
+    def capture(self, scan: SourceScan) -> ScopedCodeMapObservation:
+        return self.scans[scan]
+
+    @cached_property
+    def revisions(self) -> dict[str, SourceCaptureRevision]:
+        return {revision.scope_key: revision for revision in self.inputs.captures}
 
     @cached_property
     def filesystems_by_scope(self) -> dict[FilesystemScope, FilesystemObservation]:
@@ -382,13 +393,12 @@ class SourceEvidence(BaseModel):
     @cached_property
     def declarations_by_observation(self) -> dict[tuple[str, ObservationIdentity], tuple[str, DeclarationIdentity]]:
         return {
-            (capture.revision.digest, ObservationIdentity(declaration.declaration_id)): (
-                capture.scope.language,
+            (self.revisions[scope.key].digest, ObservationIdentity(declaration.declaration_id)): (
+                scope.language,
                 declaration.declaration_id,
             )
-            for capture in self.captures
-            for file in capture.code_map.code_map.extraction.files.values()
-            for declaration in file.declarations
+            for scope in self.scopes
+            for declaration in self.capture(scope.scan()).index.declarations
         }
 
 

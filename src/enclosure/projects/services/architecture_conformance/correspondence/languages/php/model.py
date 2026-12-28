@@ -6,11 +6,11 @@ class ProfileIdentity(StrEnum):
 
 
 class ProfileVersion(StrEnum):
-    CURRENT = "6"
+    CURRENT = "7"
 
 
 class RuleVersion(StrEnum):
-    CURRENT = "5"
+    CURRENT = "6"
 
 
 class SourceName(StrEnum):
@@ -18,4 +18,3 @@ class SourceName(StrEnum):
     INT = "int"
     FLOAT = "float"
     BOOL = "bool"
-    VOID = "void"

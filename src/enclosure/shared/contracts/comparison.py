@@ -96,6 +96,12 @@ class AssertionStatus(StrEnum):
     UNVERIFIED = "unverified"
 
 
+class AssertionRequirement(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    assertion_reference: ArchitectureAssertionReference
+    coordinate: StructuralCoordinate
+
+
 class AssertionReceipt(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     assertion_reference: ArchitectureAssertionReference = Field(

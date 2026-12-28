@@ -14,6 +14,6 @@ class ConformanceRuntimeIdentityService:
 
     def capture(self) -> ConformanceRuntimeRevision:
         return ConformanceRuntimeRevision(
-            engine_revision=ConformanceEngineRevision.UNIVERSAL_V6,
+            engine_revision=ConformanceEngineRevision.UNIVERSAL_V7,
             profiles=tuple(sorted(self.catalogue.profiles, key=ProfileRevision.model_dump_json)),
         )

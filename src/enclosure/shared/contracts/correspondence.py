@@ -1,15 +1,19 @@
 from enum import StrEnum, member
-from functools import cached_property
 from typing import Annotated, Literal
 
 from modwire.application import SourceTupleElementMode, SourceTypeKind
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_serializer
 
 from .path import RelativeSourcePath
-from .universal import ModelIdentity, UniversalContractModel
+from .universal import ModelIdentity
 
 
 class UnverifiedReason(StrEnum):
+    MISSING_RECEIPT = "missing_receipt"
+    DUPLICATE_RECEIPT = "duplicate_receipt"
+    CONFLICTING_RECEIPTS = "conflicting_receipts"
+    STALE_EVIDENCE = "stale_evidence"
+    UNEXPECTED_RECEIPT = "unexpected_receipt"
     EXTRACTION_UNSUPPORTED = "extraction_unsupported"
     TYPE_NOT_OBSERVED = "type_not_observed"
     INCOMPLETE_INVENTORY = "incomplete_inventory"
@@ -128,6 +132,13 @@ class SourceScanPolicy(BaseModel):
     follow_symlinks: bool = Field(description="Whether source traversal follows symbolic links.")
 
 
+class SourceScan(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    language: str
+    root: RelativeSourcePath
+    scan_policy: SourceScanPolicy
+
+
 class LanguageScope(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     key: str = Field(min_length=1, description="Key carried by LanguageScope.")
@@ -140,20 +151,8 @@ class LanguageScope(BaseModel):
         description="Explicit traversal policy for this language scope, independent of report and coverage exclusions."
     )
 
-
-class CorrespondenceContext(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    configuration_digest: str = Field(description="Configuration digest carried by CorrespondenceContext.")
-    scope: LanguageScope = Field(description="Scope carried by CorrespondenceContext.")
-    model: UniversalContractModel = Field(description="Model carried by CorrespondenceContext.")
-    profile: ProfileRevision = Field(description="Profile carried by CorrespondenceContext.")
-    nominal_bindings: tuple[NominalCorrespondence, ...] = Field(
-        description="Nominal bindings carried by CorrespondenceContext."
-    )
-
-    @cached_property
-    def nominal_bindings_by_source(self) -> dict[SourceNameReference, NominalCorrespondence]:
-        return {binding.source: binding for binding in self.nominal_bindings if binding.profile == self.profile}
+    def scan(self) -> SourceScan:
+        return SourceScan(language=self.language, root=self.root, scan_policy=self.scan_policy)
 
 
 class VersionConstraint(RootModel[Annotated[VersionIndependent | SupportedVersions, Field(discriminator="kind")]]):
