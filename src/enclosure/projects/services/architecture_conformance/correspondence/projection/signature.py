@@ -66,7 +66,7 @@ class SignatureCorrespondence:
         site = self.reference(method, context, FactFacet.RESULT_TYPE)
         resolved = self.structure.project(TypeUse(method.return_type, site, ()), context)
         origin = EvidenceContext(context.inputs).provenance(resolved.established, resolved.unresolved)
-        proof = context.provenance(reference, origin.rules, origin.nominal_binding_ids)
+        proof = context.derived_provenance(reference, origin.rules, origin.nominal_binding_ids, ())
         if resolved.unresolved:
             presence = context.unresolved(
                 proof,

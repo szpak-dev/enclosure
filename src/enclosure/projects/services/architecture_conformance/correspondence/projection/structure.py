@@ -31,7 +31,7 @@ class StructuralTypeCorrespondence:
         children = tuple(self.project(use.child(i), context) for i in range(len(use.node().children)))
         unresolved = tuple(item for child in children for item in child.unresolved)
         if unresolved:
-            proof = context.provenance(use.reference, children=children)
+            proof = context.derived_provenance(use.reference, (), (), children)
             return RuleProjectionResult(
                 (),
                 tuple(
@@ -50,7 +50,7 @@ class StructuralTypeCorrespondence:
             limitations = self.callables.limitations(form)
             if limitations:
                 return context.unresolved(
-                    context.provenance(reference, children=children),
+                    context.derived_provenance(reference, (), (), children),
                     limitations,
                     "A fixed ordered input list is required.",
                 )
@@ -71,7 +71,7 @@ class StructuralTypeCorrespondence:
         if form.kind == SourceTypeKind.NAMED:
             return self.named(use, context, form.name, children, nominal_only=False)
         return context.unresolved(
-            context.provenance(reference, children=children),
+            context.derived_provenance(reference, (), (), children),
             (UnverifiedReason.UNSUPPORTED_SOURCE_FORM,),
             "No structural correspondence for this form.",
         )
@@ -96,7 +96,7 @@ class StructuralTypeCorrespondence:
         mappings = context.profile.by_name
         if nominal_only or name not in mappings:
             return context.unresolved(
-                context.provenance(use.reference, children=children),
+                context.derived_provenance(use.reference, (), (), children),
                 (
                     UnverifiedReason.UNRESOLVED_NOMINAL_IDENTITY
                     if nominal_only
@@ -106,7 +106,7 @@ class StructuralTypeCorrespondence:
             )
         if len(mappings[name]) != 1:
             return context.unresolved(
-                context.provenance(use.reference, children=children),
+                context.derived_provenance(use.reference, (), (), children),
                 (UnverifiedReason.AMBIGUOUS_RULES,),
                 "Multiple mappings select the same source name.",
             )
@@ -123,7 +123,7 @@ class StructuralTypeCorrespondence:
         bindings: tuple[str, ...] = (),
     ) -> RuleProjectionResult:
         reference = use.reference
-        proof = context.provenance(reference, rules, bindings, children)
+        proof = context.derived_provenance(reference, rules, bindings, children)
         if target not in context.model.by_identity:
             return context.unresolved(
                 proof, (UnverifiedReason.UNSUPPORTED_SOURCE_FORM,), "This constructor is outside the pinned model."

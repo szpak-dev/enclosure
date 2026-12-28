@@ -120,12 +120,15 @@ class CorrespondenceContext:
             observation=ObservationIdentity(identity),
         )
 
-    def provenance(
+    def provenance(self, reference: EvidenceReference) -> CorrespondenceProvenance:
+        return self.derived_provenance(reference, (), (), ())
+
+    def derived_provenance(
         self,
         reference: EvidenceReference,
-        rules: tuple[RuleRevision, ...] = (),
-        bindings: tuple[str, ...] = (),
-        children: tuple[RuleProjectionResult, ...] = (),
+        rules: tuple[RuleRevision, ...],
+        bindings: tuple[str, ...],
+        children: tuple[RuleProjectionResult, ...],
     ) -> CorrespondenceProvenance:
         origin = CorrespondenceProvenance(
             inputs=self.inputs,
