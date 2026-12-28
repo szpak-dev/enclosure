@@ -170,13 +170,11 @@ def test_language_observation_survives_a_narrower_file_traversal(project: Projec
     project.inventory["exclusions"] = []
     scope["profile"] = factory.documents.retired_profile(Language.PYTHON)
     project.unit["correspondence"] = factory.configuration(project.authoring.model["revision"], [scope], [])
-    project.activate()
-    unknown = project.report()["comparison"]
-    (incomplete,) = [
-        item for item in unknown["findings"] if item["coordinate"]["path"] == "src/example/imported/service.py"
-    ]
-    assert incomplete["reason"] == "incomplete_inventory"
-    assert all(obs["coordinate"]["facet"] != Facet.FILE for obs in incomplete["observations"])
+    rejected = project.api.post(
+        project.publications_url(), project.publication_body([project.unit]), HTTPStatus.UNPROCESSABLE_ENTITY
+    )
+    assert "exact correspondence profile revision" in rejected["detail"]
+    assert project.report()["comparison"] == excluded
     link.unlink()
     project.accept(original)
     assert project.report()["comparison"]["conclusion"] == Conclusion.CONFORMS

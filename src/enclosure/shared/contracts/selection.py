@@ -1,7 +1,8 @@
 from enum import StrEnum
-from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
+
+from .variants import VariantTag
 
 
 class DiagramMemberKind(StrEnum):
@@ -12,40 +13,30 @@ class DiagramMemberKind(StrEnum):
 
 class DiagramPropertyReference(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[DiagramMemberKind.PROPERTY] = Field(
-        default=DiagramMemberKind.PROPERTY, description="An exact property name."
-    )
+    kind: DiagramMemberKind = VariantTag(DiagramMemberKind.PROPERTY).defaulted("An exact property name.")
     name: str = Field(min_length=1, description="Property name within its class depiction.")
 
 
 class DiagramOperationReference(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[DiagramMemberKind.OPERATION] = Field(
-        default=DiagramMemberKind.OPERATION, description="A revision-scoped operation."
-    )
+    kind: DiagramMemberKind = VariantTag(DiagramMemberKind.OPERATION).defaulted("A revision-scoped operation.")
     position: int = Field(ge=0, description="Zero-based operation position within the class depiction.")
     name: str = Field(min_length=1, description="Exact operation name at the selected position.")
 
 
 class DiagramParameterReference(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[DiagramMemberKind.PARAMETER] = Field(
-        default=DiagramMemberKind.PARAMETER, description="A revision-scoped operation parameter."
+    kind: DiagramMemberKind = VariantTag(DiagramMemberKind.PARAMETER).defaulted(
+        "A revision-scoped operation parameter."
     )
     operation_position: int = Field(ge=0, description="Zero-based owning operation position.")
     position: int = Field(ge=0, description="Zero-based parameter position within the operation.")
     name: str = Field(min_length=1, description="Exact parameter name at the selected position.")
 
 
-class DiagramMemberReference(
-    RootModel[
-        Annotated[
-            DiagramPropertyReference | DiagramOperationReference | DiagramParameterReference,
-            Field(discriminator="kind"),
-        ]
-    ]
-):
+class DiagramMemberReference(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: DiagramPropertyReference | DiagramOperationReference | DiagramParameterReference = Field(discriminator="kind")
 
 
 class DiagramFacet(StrEnum):

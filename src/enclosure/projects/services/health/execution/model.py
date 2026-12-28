@@ -1,6 +1,5 @@
 from abc import ABC
 from enum import StrEnum
-from typing import Annotated, Literal
 
 from modwire.application import CacheOutcome
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -9,6 +8,7 @@ from .....shared.contracts.comparison import ArchitectureComparison
 from .....shared.contracts.evidence import SourceEvidenceRecord
 from .....shared.contracts.health_storage import HealthSourceRevision
 from .....shared.contracts.manifest import ArchitectureContractManifest
+from .....shared.contracts.variants import VariantTag
 from ...reports.model import ArchitectureSource
 
 
@@ -47,13 +47,17 @@ class HealthExecutionPhase(StrEnum):
 
 
 class HealthPhaseToken(HealthExecutionValue):
-    kind: Literal[HealthWorkerMessageKind.PHASE_STARTED] = HealthWorkerMessageKind.PHASE_STARTED
+    kind: HealthWorkerMessageKind = VariantTag(HealthWorkerMessageKind.PHASE_STARTED).defaulted(
+        "Selects the HealthPhaseToken variant."
+    )
     phase: HealthExecutionPhase
     started_ns: int
 
 
 class HealthPhaseDiagnostic(HealthExecutionValue):
-    kind: Literal[HealthWorkerMessageKind.PHASE_DIAGNOSTIC] = HealthWorkerMessageKind.PHASE_DIAGNOSTIC
+    kind: HealthWorkerMessageKind = VariantTag(HealthWorkerMessageKind.PHASE_DIAGNOSTIC).defaulted(
+        "Selects the HealthPhaseDiagnostic variant."
+    )
     phase: HealthExecutionPhase
     duration_ns: int
     outcome: str
@@ -61,11 +65,15 @@ class HealthPhaseDiagnostic(HealthExecutionValue):
 
 
 class HealthWorkerReady(HealthExecutionValue):
-    kind: Literal[HealthWorkerMessageKind.WORKER_READY] = HealthWorkerMessageKind.WORKER_READY
+    kind: HealthWorkerMessageKind = VariantTag(HealthWorkerMessageKind.WORKER_READY).defaulted(
+        "Selects the HealthWorkerReady variant."
+    )
 
 
 class HealthCacheOutcomeDiagnostic(HealthExecutionValue):
-    kind: Literal[HealthWorkerMessageKind.CACHE_OUTCOMES] = HealthWorkerMessageKind.CACHE_OUTCOMES
+    kind: HealthWorkerMessageKind = VariantTag(HealthWorkerMessageKind.CACHE_OUTCOMES).defaulted(
+        "Selects the HealthCacheOutcomeDiagnostic variant."
+    )
     outcomes: tuple[CacheOutcome, ...]
 
 
@@ -82,7 +90,9 @@ class HealthExecutionResult(HealthExecutionValue, ABC):
 
 
 class CompletedHealthExecutionResult(HealthExecutionResult):
-    outcome: Literal[HealthRunOutcome.COMPLETED] = HealthRunOutcome.COMPLETED
+    outcome: HealthRunOutcome = VariantTag(HealthRunOutcome.COMPLETED).defaulted(
+        "Selects the CompletedHealthExecutionResult variant."
+    )
     healthy: bool
     reports: tuple[dict[str, JsonValue], ...]
     comparison: ArchitectureComparison
@@ -91,24 +101,22 @@ class CompletedHealthExecutionResult(HealthExecutionResult):
 
 
 class IncompleteHealthExecutionResult(HealthExecutionResult):
-    outcome: Literal[
-        HealthRunOutcome.CANCELED,
+    outcome: HealthRunOutcome = VariantTag(HealthRunOutcome.CANCELED).required(
+        "Selects the IncompleteHealthExecutionResult variant.",
         HealthRunOutcome.TIMED_OUT,
         HealthRunOutcome.REJECTED,
         HealthRunOutcome.FAILED,
-    ]
+    )
 
 
 class HealthExecutionResponse(HealthExecutionValue):
-    kind: Literal[HealthWorkerMessageKind.RESULT] = HealthWorkerMessageKind.RESULT
-    result: Annotated[
-        CompletedHealthExecutionResult | IncompleteHealthExecutionResult,
-        Field(discriminator="outcome"),
-    ]
+    kind: HealthWorkerMessageKind = VariantTag(HealthWorkerMessageKind.RESULT).defaulted(
+        "Selects the HealthExecutionResponse variant."
+    )
+    result: CompletedHealthExecutionResult | IncompleteHealthExecutionResult = Field(discriminator="outcome")
 
 
 class HealthWorkerMessage(HealthExecutionValue):
-    message: Annotated[
-        HealthPhaseToken | HealthPhaseDiagnostic | HealthCacheOutcomeDiagnostic | HealthExecutionResponse,
-        Field(discriminator="kind"),
-    ]
+    message: HealthPhaseToken | HealthPhaseDiagnostic | HealthCacheOutcomeDiagnostic | HealthExecutionResponse = Field(
+        discriminator="kind"
+    )

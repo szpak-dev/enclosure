@@ -1,11 +1,13 @@
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import cached_property
 from typing import TypedDict
 
 from modwire.application import QueryableCodeMap, SourceObservation
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from ....shared.contracts.comparison import ArchitectureComparison
+from ....shared.contracts.correspondence import SourceScan
 from ....shared.contracts.evidence import SourceEvidenceRecord
 from ....shared.contracts.health_storage import HealthSourceRevision
 
@@ -143,14 +145,22 @@ class ArchitectureSource(ReportValue):
 
 @dataclass(frozen=True)
 class ArchitectureSourceObservation:
+    scan: SourceScan
     observation: SourceObservation
-    source_digest: str
+
+    @cached_property
+    def source_digest(self) -> str:
+        return self.observation.identity().digest
 
 
 @dataclass(frozen=True)
 class ArchitectureCodeMapObservation:
     code_map: QueryableCodeMap
-    source_digest: str
+    source: ArchitectureSourceObservation
+
+    @property
+    def source_digest(self) -> str:
+        return self.source.source_digest
 
 
 class ArchitectureReportObservation(ReportValue):

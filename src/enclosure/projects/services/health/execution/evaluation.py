@@ -32,13 +32,14 @@ class HealthWorkerEvaluationService:
             observation = self.architecture.code_map(request.source, source)
             self.phases.finish(phase, item_count=len(observation.code_map.code_map.extraction.files))
             phase = self.phases.start(HealthExecutionPhase.ARCHITECTURE_CONFORMANCE)
-            evidence = self.evidence.observe(request.source, request.manifest)
+            evidence = self.evidence.collect(request.source, request.manifest, (observation,))
             comparison = self.conformance.compare(request.manifest, evidence)
             self.phases.finish(phase, item_count=len(comparison.findings))
             phase = self.phases.start(HealthExecutionPhase.MODWIRE_REPORTS)
             reports = self.architecture.observe_reports(request.source, observation).reports
             self.evidence.verify(request.source, evidence)
-            self.architecture.verify_source_identity(request.source, observation.source_digest)
+            if source.scan not in evidence.scans:
+                self.architecture.verify_source_identity(request.source, observation.source_digest)
             self.phases.finish(phase, item_count=len(reports))
             healthy = comparison.conclusion == ArchitectureComparisonConclusion.CONFORMS and all(
                 not report["violations"] for report in reports if "violations" in report
@@ -52,8 +53,8 @@ class HealthWorkerEvaluationService:
                     report_digest=source.source_digest,
                     filesystems=tuple(filesystem.revision for filesystem in evidence.filesystems),
                     scopes=tuple(
-                        HealthScopeRevision(scope=capture.scope, source_digest=capture.revision.source_digest)
-                        for capture in evidence.captures
+                        HealthScopeRevision(scope=scope, source_digest=evidence.revisions[scope.key].source_digest)
+                        for scope in evidence.scopes
                     ),
                 ),
                 cache_outcomes=self.cache.read(),

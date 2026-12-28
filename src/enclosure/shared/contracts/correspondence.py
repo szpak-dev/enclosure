@@ -1,15 +1,19 @@
 from enum import StrEnum, member
-from functools import cached_property
-from typing import Annotated, Literal
 
 from modwire.application import SourceTupleElementMode, SourceTypeKind
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_serializer
 
 from .path import RelativeSourcePath
-from .universal import ModelIdentity, UniversalContractModel
+from .universal import ModelIdentity
+from .variants import VariantTag
 
 
 class UnverifiedReason(StrEnum):
+    MISSING_RECEIPT = "missing_receipt"
+    DUPLICATE_RECEIPT = "duplicate_receipt"
+    CONFLICTING_RECEIPTS = "conflicting_receipts"
+    STALE_EVIDENCE = "stale_evidence"
+    UNEXPECTED_RECEIPT = "unexpected_receipt"
     EXTRACTION_UNSUPPORTED = "extraction_unsupported"
     TYPE_NOT_OBSERVED = "type_not_observed"
     INCOMPLETE_INVENTORY = "incomplete_inventory"
@@ -44,15 +48,15 @@ class SourceNameSelectorKind(StrEnum):
 
 class AnySourceName(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceNameSelectorKind.ANYSOURCENAME] = Field(
-        default=SourceNameSelectorKind.ANYSOURCENAME, description="Selects the AnySourceName variant."
+    kind: SourceNameSelectorKind = VariantTag(SourceNameSelectorKind.ANYSOURCENAME).defaulted(
+        "Selects the AnySourceName variant."
     )
 
 
 class ExactSourceNames(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceNameSelectorKind.EXACTSOURCENAMES] = Field(
-        default=SourceNameSelectorKind.EXACTSOURCENAMES, description="Selects the ExactSourceNames variant."
+    kind: SourceNameSelectorKind = VariantTag(SourceNameSelectorKind.EXACTSOURCENAMES).defaulted(
+        "Selects the ExactSourceNames variant."
     )
     names: frozenset[str] = Field(min_length=1, description="Names carried by ExactSourceNames.")
 
@@ -63,8 +67,8 @@ class ExactSourceNames(BaseModel):
 
 class KnownSourceVersion(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceVersionKind.KNOWNSOURCEVERSION] = Field(
-        default=SourceVersionKind.KNOWNSOURCEVERSION, description="Selects the KnownSourceVersion variant."
+    kind: SourceVersionKind = VariantTag(SourceVersionKind.KNOWNSOURCEVERSION).defaulted(
+        "Selects the KnownSourceVersion variant."
     )
     value: str = Field(description="Value carried by KnownSourceVersion.")
 
@@ -94,8 +98,8 @@ class NominalCorrespondence(BaseModel):
 
 class SupportedVersions(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[VersionConstraintKind.SUPPORTEDVERSIONS] = Field(
-        default=VersionConstraintKind.SUPPORTEDVERSIONS, description="Selects the SupportedVersions variant."
+    kind: VersionConstraintKind = VariantTag(VersionConstraintKind.SUPPORTEDVERSIONS).defaulted(
+        "Selects the SupportedVersions variant."
     )
     values: frozenset[str] = Field(min_length=1, description="Values carried by SupportedVersions.")
 
@@ -106,26 +110,34 @@ class SupportedVersions(BaseModel):
 
 class UnknownSourceVersion(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceVersionKind.UNKNOWNSOURCEVERSION] = Field(
-        default=SourceVersionKind.UNKNOWNSOURCEVERSION, description="Selects the UnknownSourceVersion variant."
+    kind: SourceVersionKind = VariantTag(SourceVersionKind.UNKNOWNSOURCEVERSION).defaulted(
+        "Selects the UnknownSourceVersion variant."
     )
 
 
 class VersionIndependent(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[VersionConstraintKind.VERSIONINDEPENDENT] = Field(
-        default=VersionConstraintKind.VERSIONINDEPENDENT, description="Selects the VersionIndependent variant."
+    kind: VersionConstraintKind = VariantTag(VersionConstraintKind.VERSIONINDEPENDENT).defaulted(
+        "Selects the VersionIndependent variant."
     )
 
 
-class SourceVersion(RootModel[Annotated[KnownSourceVersion | UnknownSourceVersion, Field(discriminator="kind")]]):
+class SourceVersion(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: KnownSourceVersion | UnknownSourceVersion = Field(discriminator="kind")
 
 
 class SourceScanPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     excluded_patterns: tuple[str, ...] = Field(description="Glob patterns excluded from source traversal.")
     follow_symlinks: bool = Field(description="Whether source traversal follows symbolic links.")
+
+
+class SourceScan(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    language: str
+    root: RelativeSourcePath
+    scan_policy: SourceScanPolicy
 
 
 class LanguageScope(BaseModel):
@@ -140,24 +152,13 @@ class LanguageScope(BaseModel):
         description="Explicit traversal policy for this language scope, independent of report and coverage exclusions."
     )
 
-
-class CorrespondenceContext(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    configuration_digest: str = Field(description="Configuration digest carried by CorrespondenceContext.")
-    scope: LanguageScope = Field(description="Scope carried by CorrespondenceContext.")
-    model: UniversalContractModel = Field(description="Model carried by CorrespondenceContext.")
-    profile: ProfileRevision = Field(description="Profile carried by CorrespondenceContext.")
-    nominal_bindings: tuple[NominalCorrespondence, ...] = Field(
-        description="Nominal bindings carried by CorrespondenceContext."
-    )
-
-    @cached_property
-    def nominal_bindings_by_source(self) -> dict[SourceNameReference, NominalCorrespondence]:
-        return {binding.source: binding for binding in self.nominal_bindings if binding.profile == self.profile}
+    def scan(self) -> SourceScan:
+        return SourceScan(language=self.language, root=self.root, scan_policy=self.scan_policy)
 
 
-class VersionConstraint(RootModel[Annotated[VersionIndependent | SupportedVersions, Field(discriminator="kind")]]):
+class VersionConstraint(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: VersionIndependent | SupportedVersions = Field(discriminator="kind")
 
 
 class ProfileApplicability(BaseModel):
@@ -166,8 +167,9 @@ class ProfileApplicability(BaseModel):
     dialects: VersionConstraint = Field(description="Dialects carried by ProfileApplicability.")
 
 
-class SourceNameSelector(RootModel[Annotated[ExactSourceNames | AnySourceName, Field(discriminator="kind")]]):
+class SourceNameSelector(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: ExactSourceNames | AnySourceName = Field(discriminator="kind")
 
 
 class SourceTypeSelectorKind(StrEnum):
@@ -178,35 +180,30 @@ class SourceTypeSelectorKind(StrEnum):
 
 class NamedSourceTypeSelector(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceTypeSelectorKind.NAMED] = Field(
-        default=SourceTypeSelectorKind.NAMED, description="Selects a named source type and its generic arguments."
+    kind: SourceTypeSelectorKind = VariantTag(SourceTypeSelectorKind.NAMED).defaulted(
+        "Selects a named source type and its generic arguments."
     )
     names: SourceNameSelector = Field(description="Source names selected by this rule.")
 
 
 class ArraySourceTypeSelector(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceTypeSelectorKind.ARRAY] = Field(
-        default=SourceTypeSelectorKind.ARRAY, description="Selects the producer's array type form."
+    kind: SourceTypeSelectorKind = VariantTag(SourceTypeSelectorKind.ARRAY).defaulted(
+        "Selects the producer's array type form."
     )
 
 
 class TupleSourceTypeSelector(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[SourceTypeSelectorKind.TUPLE] = Field(
-        default=SourceTypeSelectorKind.TUPLE, description="Selects the producer's tuple type form."
+    kind: SourceTypeSelectorKind = VariantTag(SourceTypeSelectorKind.TUPLE).defaulted(
+        "Selects the producer's tuple type form."
     )
     element_mode: SourceTupleElementMode = Field(description="Exact fixed or repeated tuple element mode.")
 
 
-class SourceTypeSelector(
-    RootModel[
-        Annotated[
-            NamedSourceTypeSelector | ArraySourceTypeSelector | TupleSourceTypeSelector, Field(discriminator="kind")
-        ]
-    ]
-):
+class SourceTypeSelector(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: NamedSourceTypeSelector | ArraySourceTypeSelector | TupleSourceTypeSelector = Field(discriminator="kind")
 
 
 class CorrespondenceRuleFamily(StrEnum):
@@ -219,9 +216,8 @@ class CorrespondenceRuleFamily(StrEnum):
 
 class TypeRuleReference(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    family: Literal[CorrespondenceRuleFamily.TYPE] = Field(
-        default=CorrespondenceRuleFamily.TYPE,
-        description="Rule maps an explicit source type form to a universal identity.",
+    family: CorrespondenceRuleFamily = VariantTag(CorrespondenceRuleFamily.TYPE).defaulted(
+        "Rule maps an explicit source type form to a universal identity."
     )
     language: str = Field(min_length=1, description="Source language identifier supplied by its profile provider.")
     selector: SourceTypeSelector = Field(description="Exact source form and names selected by this rule.")
@@ -230,19 +226,16 @@ class TypeRuleReference(BaseModel):
 
 class StructuralRuleReference(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    family: Literal[
-        CorrespondenceRuleFamily.DECLARATIONS,
-        CorrespondenceRuleFamily.SIGNATURES,
-    ] = Field(
-        description="Structural facts supplied by the rule.",
+    family: CorrespondenceRuleFamily = VariantTag(CorrespondenceRuleFamily.DECLARATIONS).required(
+        "Structural facts supplied by the rule.", CorrespondenceRuleFamily.SIGNATURES
     )
     language: str = Field(min_length=1, description="Source language identifier supplied by its profile provider.")
 
 
 class LanguageRuleReference(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    family: Literal[CorrespondenceRuleFamily.LANGUAGE] = Field(
-        default=CorrespondenceRuleFamily.LANGUAGE, description="Rule owned by an injected language profile provider."
+    family: CorrespondenceRuleFamily = VariantTag(CorrespondenceRuleFamily.LANGUAGE).defaulted(
+        "Rule owned by an injected language profile provider."
     )
     language: str = Field(min_length=1, description="Source language identifier supplied by its profile provider.")
     key: str = Field(min_length=1, description="Exact rule key owned by the language package.")
@@ -250,22 +243,17 @@ class LanguageRuleReference(BaseModel):
 
 class NominalRuleReference(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    family: Literal[CorrespondenceRuleFamily.NOMINAL] = Field(
-        default=CorrespondenceRuleFamily.NOMINAL,
-        description="Rule derives from an explicitly published nominal binding.",
+    family: CorrespondenceRuleFamily = VariantTag(CorrespondenceRuleFamily.NOMINAL).defaulted(
+        "Rule derives from an explicitly published nominal binding."
     )
     binding_id: str = Field(description="Exact nominal binding identifier within the pinned configuration.")
 
 
-class RuleReference(
-    RootModel[
-        Annotated[
-            TypeRuleReference | StructuralRuleReference | NominalRuleReference | LanguageRuleReference,
-            Field(discriminator="family"),
-        ]
-    ]
-):
+class RuleReference(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: TypeRuleReference | StructuralRuleReference | NominalRuleReference | LanguageRuleReference = Field(
+        discriminator="family"
+    )
 
 
 class RuleRevision(BaseModel):

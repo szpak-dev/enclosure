@@ -1,5 +1,4 @@
 from enum import StrEnum
-from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
@@ -15,6 +14,7 @@ from .evidence import (
 from .path import RelativeSourcePath
 from .structure import OperationContract, TypeRequirement
 from .universal import ModelIdentity
+from .variants import VariantTag
 
 
 class ArchitectureAssertionKind(StrEnum):
@@ -27,9 +27,8 @@ class ArchitectureAssertionKind(StrEnum):
 
 class FileAssertionReference(BaseModel, frozen=True):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal[ArchitectureAssertionKind.FILE] = Field(
-        default=ArchitectureAssertionKind.FILE,
-        description="Reference to one declared file.",
+    kind: ArchitectureAssertionKind = VariantTag(ArchitectureAssertionKind.FILE).defaulted(
+        "Reference to one declared file."
     )
     unit_key: str = Field(description="Contract unit containing the file assertion.")
     diagram_id: str = Field(description="TreeView containing the file element.")
@@ -38,9 +37,8 @@ class FileAssertionReference(BaseModel, frozen=True):
 
 class ClassAssertionReference(BaseModel, frozen=True):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal[ArchitectureAssertionKind.CLASS] = Field(
-        default=ArchitectureAssertionKind.CLASS,
-        description="Reference to one independent class depiction.",
+    kind: ArchitectureAssertionKind = VariantTag(ArchitectureAssertionKind.CLASS).defaulted(
+        "Reference to one independent class depiction."
     )
     unit_key: str = Field(description="Contract unit containing the class assertion.")
     diagram_id: str = Field(description="ClassDiagram containing this class depiction.")
@@ -49,9 +47,8 @@ class ClassAssertionReference(BaseModel, frozen=True):
 
 class PropertyAssertionReference(BaseModel, frozen=True):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal[ArchitectureAssertionKind.PROPERTY] = Field(
-        default=ArchitectureAssertionKind.PROPERTY,
-        description="Reference to a declared property.",
+    kind: ArchitectureAssertionKind = VariantTag(ArchitectureAssertionKind.PROPERTY).defaulted(
+        "Reference to a declared property."
     )
     owner: ClassAssertionReference = Field(description="Class depiction declaring the property.")
     name: str = Field(description="Exact property name within that depiction.")
@@ -59,9 +56,8 @@ class PropertyAssertionReference(BaseModel, frozen=True):
 
 class MethodAssertionReference(BaseModel, frozen=True):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal[ArchitectureAssertionKind.METHOD] = Field(
-        default=ArchitectureAssertionKind.METHOD,
-        description="Reference to a revision-scoped operation.",
+    kind: ArchitectureAssertionKind = VariantTag(ArchitectureAssertionKind.METHOD).defaulted(
+        "Reference to a revision-scoped operation."
     )
     owner: ClassAssertionReference = Field(description="Class depiction declaring the operation.")
     position: int = Field(ge=0, description="Zero-based operation position within the accepted depiction.")
@@ -69,26 +65,21 @@ class MethodAssertionReference(BaseModel, frozen=True):
 
 class CoverageAssertionReference(BaseModel, frozen=True):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal[ArchitectureAssertionKind.COVERAGE] = Field(
-        default=ArchitectureAssertionKind.COVERAGE,
-        description="Reference to an inventory root's coverage requirement.",
+    kind: ArchitectureAssertionKind = VariantTag(ArchitectureAssertionKind.COVERAGE).defaulted(
+        "Reference to an inventory root's coverage requirement."
     )
     unit_key: str = Field(description="Inventory root key governed by the coverage requirement.")
 
 
-class ArchitectureAssertionReference(
-    RootModel[
-        Annotated[
-            FileAssertionReference
-            | ClassAssertionReference
-            | PropertyAssertionReference
-            | MethodAssertionReference
-            | CoverageAssertionReference,
-            Field(discriminator="kind"),
-        ]
-    ]
-):
+class ArchitectureAssertionReference(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: (
+        FileAssertionReference
+        | ClassAssertionReference
+        | PropertyAssertionReference
+        | MethodAssertionReference
+        | CoverageAssertionReference
+    ) = Field(discriminator="kind")
 
 
 class ArchitectureAssertion(BaseModel, frozen=True):
@@ -98,9 +89,8 @@ class ArchitectureAssertion(BaseModel, frozen=True):
 
 class FileAssertion(ArchitectureAssertion, frozen=True):
     unit_key: str = Field(description="Contract unit that owns this assertion.")
-    kind: Literal[ArchitectureAssertionKind.FILE] = Field(
-        default=ArchitectureAssertionKind.FILE,
-        description="Discriminator selecting the structural assertion, difference, or finding variant.",
+    kind: ArchitectureAssertionKind = VariantTag(ArchitectureAssertionKind.FILE).defaulted(
+        "Discriminator selecting the structural assertion, difference, or finding variant."
     )
     diagram_id: str = Field(description="Identifier of the accepted source diagram.")
     element_id: str = Field(description="Stable element identifier inside the accepted diagram.")
@@ -131,9 +121,8 @@ class FileAssertion(ArchitectureAssertion, frozen=True):
 class ClassAssertion(ArchitectureAssertion, frozen=True):
     identity: ModelIdentity = Field(description="Universal nominal identity assigned to this independent class view.")
     unit_key: str = Field(description="Contract unit that owns this assertion.")
-    kind: Literal[ArchitectureAssertionKind.CLASS] = Field(
-        default=ArchitectureAssertionKind.CLASS,
-        description="Discriminator selecting the structural assertion, difference, or finding variant.",
+    kind: ArchitectureAssertionKind = VariantTag(ArchitectureAssertionKind.CLASS).defaulted(
+        "Discriminator selecting the structural assertion, difference, or finding variant."
     )
     diagram_id: str = Field(description="Identifier of the accepted source diagram.")
     element_id: str = Field(description="Stable element identifier inside the accepted diagram.")
@@ -150,9 +139,8 @@ class ClassAssertion(ArchitectureAssertion, frozen=True):
 
 
 class PropertyAssertion(ArchitectureAssertion, frozen=True):
-    kind: Literal[ArchitectureAssertionKind.PROPERTY] = Field(
-        default=ArchitectureAssertionKind.PROPERTY,
-        description="Discriminator selecting the structural assertion, difference, or finding variant.",
+    kind: ArchitectureAssertionKind = VariantTag(ArchitectureAssertionKind.PROPERTY).defaulted(
+        "Discriminator selecting the structural assertion, difference, or finding variant."
     )
     owner: ClassAssertionReference = Field(description="Exact class assertion that owns this property.")
     name: str = Field(description="Exact declared name; aliases and spelling variants are not normalized.")
@@ -163,9 +151,8 @@ class PropertyAssertion(ArchitectureAssertion, frozen=True):
 
 
 class MethodAssertion(ArchitectureAssertion, frozen=True):
-    kind: Literal[ArchitectureAssertionKind.METHOD] = Field(
-        default=ArchitectureAssertionKind.METHOD,
-        description="Discriminator selecting the structural assertion, difference, or finding variant.",
+    kind: ArchitectureAssertionKind = VariantTag(ArchitectureAssertionKind.METHOD).defaulted(
+        "Discriminator selecting the structural assertion, difference, or finding variant."
     )
     owner: ClassAssertionReference = Field(description="Exact class assertion that owns this operation.")
     operation: OperationContract = Field(
@@ -182,8 +169,8 @@ class MethodAssertion(ArchitectureAssertion, frozen=True):
 
 
 class CoverageAssertion(ArchitectureAssertion, frozen=True):
-    kind: Literal[ArchitectureAssertionKind.COVERAGE] = Field(
-        default=ArchitectureAssertionKind.COVERAGE, description="Explicit coverage requirement."
+    kind: ArchitectureAssertionKind = VariantTag(ArchitectureAssertionKind.COVERAGE).defaulted(
+        "Explicit coverage requirement."
     )
     root: ArchitectureInventoryRoot = Field(description="Exact source root governed by this coverage assertion.")
 
@@ -191,12 +178,5 @@ class CoverageAssertion(ArchitectureAssertion, frozen=True):
         return ArchitectureAssertionReference(CoverageAssertionReference(unit_key=self.root.key))
 
 
-class ArchitectureAssertionDocument(
-    RootModel[
-        Annotated[
-            FileAssertion | ClassAssertion | PropertyAssertion | MethodAssertion,
-            Field(discriminator="kind"),
-        ]
-    ]
-):
+class ArchitectureAssertionDocument(RootModel):
     root: FileAssertion | ClassAssertion | PropertyAssertion | MethodAssertion = Field(discriminator="kind")

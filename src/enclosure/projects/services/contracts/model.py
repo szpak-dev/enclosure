@@ -1,9 +1,9 @@
 from enum import StrEnum
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from ....shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
+from ....shared.contracts.variants import VariantTag
 
 
 class OperatingContractUpdatePolicy(StrEnum):
@@ -41,7 +41,9 @@ class OperatingContractRevision(BaseModel):
 class ConfiguredOperatingContractBinding(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    state: Literal[OperatingContractBindingState.CONFIGURED] = OperatingContractBindingState.CONFIGURED
+    state: OperatingContractBindingState = VariantTag(OperatingContractBindingState.CONFIGURED).defaulted(
+        "Selects the ConfiguredOperatingContractBinding variant."
+    )
     project_id: str
     contract: OperatingContract
     update_policy: OperatingContractUpdatePolicy
@@ -52,5 +54,7 @@ class ConfiguredOperatingContractBinding(BaseModel):
 class UnconfiguredOperatingContractBinding(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    state: Literal[OperatingContractBindingState.UNCONFIGURED] = OperatingContractBindingState.UNCONFIGURED
+    state: OperatingContractBindingState = VariantTag(OperatingContractBindingState.UNCONFIGURED).defaulted(
+        "Selects the UnconfiguredOperatingContractBinding variant."
+    )
     project_id: str

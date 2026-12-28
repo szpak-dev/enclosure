@@ -11,6 +11,7 @@ from .applicability import GuidanceApplicabilityService
 from .budget import GuidanceBudgetService
 from .model import (
     GuidanceCandidate,
+    GuidanceReason,
     GuidanceRequirement,
     GuidanceRoute,
     GuidanceRouteItem,
@@ -86,7 +87,7 @@ class WorkspaceRoutingService:
                     GuidanceRouteItem(
                         guidance=guidance,
                         requirement=GuidanceRequirement.MANDATORY,
-                        reason="operating-contract",
+                        reason=GuidanceReason.OPERATING_CONTRACT,
                     )
                     for guidance in mandatory
                 ),
@@ -94,7 +95,9 @@ class WorkspaceRoutingService:
                     GuidanceRouteItem(
                         guidance=candidate.guidance,
                         requirement=GuidanceRequirement.SUPPLEMENTAL,
-                        reason="task-applicable" if candidate.guidance.applies_when else "project-default",
+                        reason=GuidanceReason.TASK_APPLICABLE
+                        if candidate.guidance.applies_when
+                        else GuidanceReason.PROJECT_DEFAULT,
                     )
                     for candidate in budget.selected
                 ),

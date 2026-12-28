@@ -1,10 +1,11 @@
 from enum import StrEnum
 from functools import cached_property
-from typing import Annotated, Literal, Self
+from typing import Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, RootModel, model_validator
+from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
 from .errors import UniversalContractError
+from .variants import VariantTag
 
 
 class ModelIdentity(BaseModel):
@@ -23,6 +24,11 @@ class StructuralElementKind(StrEnum):
     CLASS = "class"
 
 
+class VocabularyRevision(StrEnum):
+    V1 = "v1"
+    V2 = "v2"
+
+
 class UniversalNamespace(StrEnum):
     CORE = "uml.core"
 
@@ -35,22 +41,19 @@ class ArityLimitKind(StrEnum):
 class FiniteArity(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    kind: Literal[ArityLimitKind.FINITE] = Field(
-        default=ArityLimitKind.FINITE, description="A finite generic argument limit."
-    )
+    kind: ArityLimitKind = VariantTag(ArityLimitKind.FINITE).defaulted("A finite generic argument limit.")
     value: int = Field(ge=0, description="Maximum number of ordered type arguments.")
 
 
 class UnboundedArity(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    kind: Literal[ArityLimitKind.UNBOUNDED] = Field(
-        default=ArityLimitKind.UNBOUNDED, description="No upper generic argument limit."
-    )
+    kind: ArityLimitKind = VariantTag(ArityLimitKind.UNBOUNDED).defaulted("No upper generic argument limit.")
 
 
-class ArityLimit(RootModel[Annotated[FiniteArity | UnboundedArity, Field(discriminator="kind")]]):
+class ArityLimit(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: FiniteArity | UnboundedArity = Field(discriminator="kind")
 
 
 class TypeArity(BaseModel):
@@ -90,14 +93,15 @@ class TypeDeclaration(BaseModel):
     kind: TypeDeclarationKind = Field(description="Universal declaration category.")
     parameters: tuple[ModelIdentity, ...] = Field(description="Ordered identities of nominal generic parameters.")
     arity: TypeArity = Field(description="Permitted number of ordered generic arguments.")
-    alternatives: Annotated[
-        tuple[ModelIdentity, ...],
-        AfterValidator(lambda items: tuple(sorted(items, key=lambda item: (item.namespace, item.key)))),
-    ] = Field(
+    alternatives: tuple[ModelIdentity, ...] = Field(
         default=(),
         exclude_if=lambda value: not value,
         description="Distinct registered named alternatives for a closed nominal choice, in canonical order.",
     )
+
+    def canonical(self) -> Self:
+        ordered = tuple(sorted(self.alternatives, key=lambda item: (item.namespace, item.key)))
+        return self.model_copy(update={"alternatives": ordered}) if ordered != self.alternatives else self
 
 
 class TypeReference(BaseModel):
@@ -110,6 +114,11 @@ class TypeReference(BaseModel):
 class UniversalContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    vocabulary_revision: VocabularyRevision = Field(
+        default=VocabularyRevision.V1,
+        exclude_if=lambda revision: revision == VocabularyRevision.V1,
+        description="Original model documents without a vocabulary field belong to V1.",
+    )
     revision: str = Field(min_length=1, description="Content digest of this immutable universal model.")
     types: tuple[TypeDeclaration, ...] = Field(description="Complete registry of universal type declarations.")
 

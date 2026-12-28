@@ -1,17 +1,20 @@
 from dataclasses import dataclass
-from typing import Literal
 
 from wireup import injectable
 
-from ..routing.model import GuidanceRoute
+from ..routing.model import GuidanceReason, GuidanceRoute
 from .model import (
     ContextBudget,
     ContextCoverage,
+    ContextCoverageStatus,
     ContextOmission,
+    ContextOmissionCode,
     ContextReceipt,
+    ContextStopCondition,
     ReceiptItem,
     WorkspaceAuthority,
     WorkspaceContextDiagnostic,
+    WorkspaceReadiness,
 )
 
 
@@ -23,12 +26,12 @@ class ContextReceiptService:
         route: GuidanceRoute,
         authority: WorkspaceAuthority,
         diagnostics: tuple[WorkspaceContextDiagnostic, ...],
-        readiness: Literal["ready", "incomplete", "conflicted"],
+        readiness: WorkspaceReadiness,
     ) -> ContextReceipt:
         explanations = {
-            "operating-contract": "Required by the active project operating contract.",
-            "task-applicable": "Matched the current task through its applicability conditions.",
-            "project-default": "Applies to every task in this project.",
+            GuidanceReason.OPERATING_CONTRACT: "Required by the active project operating contract.",
+            GuidanceReason.TASK_APPLICABLE: "Matched the current task through its applicability conditions.",
+            GuidanceReason.PROJECT_DEFAULT: "Applies to every task in this project.",
         }
         items = tuple(
             ReceiptItem(
@@ -51,7 +54,7 @@ class ContextReceiptService:
         omissions = (
             (
                 ContextOmission(
-                    code="optional-budget-exhausted",
+                    code=ContextOmissionCode.OPTIONAL_BUDGET_EXHAUSTED,
                     guidance_ids=route.omitted_optional_ids,
                     message="Supplemental guidance was omitted because the workspace-context budget was exhausted.",
                 ),
@@ -59,7 +62,7 @@ class ContextReceiptService:
             if route.omitted_optional_ids
             else ()
         )
-        coverage_status = "partial" if diagnostics or omissions else "complete"
+        coverage_status = ContextCoverageStatus.PARTIAL if diagnostics or omissions else ContextCoverageStatus.COMPLETE
         return ContextReceipt(
             authority=authority,
             items=items,
@@ -77,8 +80,8 @@ class ContextReceiptService:
             omissions=omissions,
             diagnostics=diagnostics,
             stop_condition=(
-                "selected-guidance-and-checks"
-                if readiness == "ready" and coverage_status == "complete"
-                else "resolve-context-gaps"
+                ContextStopCondition.SELECTED_GUIDANCE_AND_CHECKS
+                if readiness == WorkspaceReadiness.READY and coverage_status == ContextCoverageStatus.COMPLETE
+                else ContextStopCondition.RESOLVE_CONTEXT_GAPS
             ),
         )

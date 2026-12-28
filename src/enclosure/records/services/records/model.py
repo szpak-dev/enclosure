@@ -1,7 +1,9 @@
 from abc import ABC, abstractmethod
-from typing import Literal
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, JsonValue
+
+from ....shared.contracts.variants import VariantTag
 
 
 class RecordResourceInput(BaseModel):
@@ -22,6 +24,11 @@ class RecordInput(BaseModel):
     resources: tuple[RecordResourceInput, ...]
 
 
+class EmbeddingKind(StrEnum):
+    UNAVAILABLE = "unavailable"
+    VECTOR = "vector"
+
+
 class Embedding(BaseModel, ABC):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -31,14 +38,14 @@ class Embedding(BaseModel, ABC):
 
 
 class UnavailableEmbedding(Embedding):
-    kind: Literal["unavailable"] = "unavailable"
+    kind: EmbeddingKind = VariantTag(EmbeddingKind.UNAVAILABLE).defaulted("Embedding state.")
 
     def vector(self) -> None:
         return None
 
 
 class VectorEmbedding(Embedding):
-    kind: Literal["vector"] = "vector"
+    kind: EmbeddingKind = VariantTag(EmbeddingKind.VECTOR).defaulted("Embedding state.")
     values: tuple[float, ...]
 
     def vector(self) -> list[float]:

@@ -1,5 +1,4 @@
 from enum import StrEnum
-from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_serializer
 
@@ -9,6 +8,7 @@ from .correspondence import UnverifiedReason
 from .evidence import CorrespondenceProvenance, EvidenceReference, FactValue, InventoryEvidence, StructuralCoordinate
 from .identity import ConformanceInputRevision, DigestAlgorithm, StructuralDocumentVersion
 from .selection import OmittedDiagramFacet
+from .variants import VariantTag
 
 
 class ArchitectureStructuralDifference(BaseModel):
@@ -41,15 +41,15 @@ class ArchitectureFinding(BaseModel):
 
 
 class ArchitectureMissingFinding(ArchitectureFinding):
-    kind: Literal[ArchitectureFindingKind.MISSING] = Field(
-        default=ArchitectureFindingKind.MISSING, description="Proven absence in a complete local inventory."
+    kind: ArchitectureFindingKind = VariantTag(ArchitectureFindingKind.MISSING).defaulted(
+        "Proven absence in a complete local inventory."
     )
     inventory: InventoryEvidence = Field(description="Complete local inventory proving this absence.")
 
 
 class ArchitectureMismatchFinding(ArchitectureFinding):
-    kind: Literal[ArchitectureFindingKind.MISMATCHED] = Field(
-        default=ArchitectureFindingKind.MISMATCHED, description="A proven contradiction of an asserted fact."
+    kind: ArchitectureFindingKind = VariantTag(ArchitectureFindingKind.MISMATCHED).defaulted(
+        "A proven contradiction of an asserted fact."
     )
     differences: tuple[ArchitectureDifferenceDocument, ...] = Field(
         description="Established universal facts contradicting the requirement."
@@ -57,17 +57,16 @@ class ArchitectureMismatchFinding(ArchitectureFinding):
 
 
 class ArchitectureUnexpectedFinding(ArchitectureFinding):
-    kind: Literal[ArchitectureFindingKind.UNEXPECTED] = Field(
-        default=ArchitectureFindingKind.UNEXPECTED,
-        description="Observed structure outside the closed accepted inventory.",
+    kind: ArchitectureFindingKind = VariantTag(ArchitectureFindingKind.UNEXPECTED).defaulted(
+        "Observed structure outside the closed accepted inventory."
     )
     observed: EvidenceReference = Field(description="Capture-local identity of the unexpected observation.")
     inventory: InventoryEvidence = Field(description="Local inventory governing the closed coverage requirement.")
 
 
 class ArchitectureUnverifiedFinding(ArchitectureFinding):
-    kind: Literal[ArchitectureFindingKind.UNVERIFIED] = Field(
-        default=ArchitectureFindingKind.UNVERIFIED, description="Evidence does not establish a conformance verdict."
+    kind: ArchitectureFindingKind = VariantTag(ArchitectureFindingKind.UNVERIFIED).defaulted(
+        "Evidence does not establish a conformance verdict."
     )
     reason: UnverifiedReason = Field(description="Explicit reason this asserted fact cannot be verified.")
     detail: str = Field(description="Concrete limitation affecting this coordinate.")
@@ -76,24 +75,26 @@ class ArchitectureUnverifiedFinding(ArchitectureFinding):
     )
 
 
-class ArchitectureFindingDocument(
-    RootModel[
-        Annotated[
-            ArchitectureMissingFinding
-            | ArchitectureMismatchFinding
-            | ArchitectureUnexpectedFinding
-            | ArchitectureUnverifiedFinding,
-            Field(discriminator="kind"),
-        ]
-    ]
-):
+class ArchitectureFindingDocument(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: (
+        ArchitectureMissingFinding
+        | ArchitectureMismatchFinding
+        | ArchitectureUnexpectedFinding
+        | ArchitectureUnverifiedFinding
+    ) = Field(discriminator="kind")
 
 
 class AssertionStatus(StrEnum):
     VERIFIED = "verified"
     MISMATCHED = "mismatched"
     UNVERIFIED = "unverified"
+
+
+class AssertionRequirement(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    assertion_reference: ArchitectureAssertionReference
+    coordinate: StructuralCoordinate
 
 
 class AssertionReceipt(BaseModel):

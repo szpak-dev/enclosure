@@ -20,8 +20,9 @@ from wireup import injectable
 from yaml import YAMLError
 
 from .....diagnostics.services import CacheDiagnosticsContext
-from .....shared.contracts.correspondence import LanguageScope
+from .....shared.contracts.correspondence import LanguageScope, SourceScan, SourceScanPolicy
 from .....shared.contracts.evidence import FileObservationRevision, FilesystemScope, InventoryCompleteness
+from .....shared.contracts.path import RelativeSourcePath
 from ....errors import ProjectsError
 from ..model import (
     ArchitectureCodeMapObservation,
@@ -68,16 +69,19 @@ class ArchitectureAdapter:
         source: ArchitectureSource,
         scope: LanguageScope,
     ) -> ArchitectureSourceObservation:
-        root = Path(source.architecture_root) / scope.root.root
+        return self.observe_scan(source, scope.scan())
+
+    def observe_scan(self, source: ArchitectureSource, scan: SourceScan) -> ArchitectureSourceObservation:
+        root = Path(source.architecture_root) / scan.root.root
         policy = ScanPolicy(
-            excluded_patterns=scope.scan_policy.excluded_patterns,
-            follow_symlinks=scope.scan_policy.follow_symlinks,
+            excluded_patterns=scan.scan_policy.excluded_patterns,
+            follow_symlinks=scan.scan_policy.follow_symlinks,
         )
         try:
-            observation = self.application.observe_sources(scope.language, str(root), policy)
+            observation = self.application.observe_sources(scan.language, str(root), policy)
         except ExtractionError as error:
-            raise ProjectsError(f"Conformance source could not be observed: {error}") from error
-        return ArchitectureSourceObservation(observation=observation, source_digest=observation.identity().digest)
+            raise ProjectsError(f"Project source could not be observed: {error}") from error
+        return ArchitectureSourceObservation(scan=scan, observation=observation)
 
     def validate_yaml_config(self, boundaries_yaml: str, shape_yaml: str) -> None:
         self.build_configuration(boundaries_yaml, shape_yaml)
@@ -92,18 +96,12 @@ class ArchitectureAdapter:
 
     def observe_source(self, source: ArchitectureSource) -> ArchitectureSourceObservation:
         config = self.build_configuration(source.boundaries_yaml, source.shape_yaml)
-        try:
-            observation = self.application.observe_sources(
-                source.report_language,
-                source.architecture_root,
-                ScanPolicy(excluded_patterns=config.excluded_patterns),
-            )
-        except ExtractionError as error:
-            raise ProjectsError(f"Project source could not be observed: {error}") from error
-        return ArchitectureSourceObservation(
-            observation=observation,
-            source_digest=observation.identity().digest,
+        scan = SourceScan(
+            language=source.report_language,
+            root=RelativeSourcePath("."),
+            scan_policy=SourceScanPolicy(excluded_patterns=config.excluded_patterns, follow_symlinks=False),
         )
+        return self.observe_scan(source, scan)
 
     def code_map(
         self,
@@ -123,7 +121,7 @@ class ArchitectureAdapter:
         self.cache_diagnostics.record(result.outcomes)
         return ArchitectureCodeMapObservation(
             code_map=result.value,
-            source_digest=source_observation.source_digest,
+            source=source_observation,
         )
 
     def observe_reports(

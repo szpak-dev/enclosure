@@ -9,6 +9,7 @@ from .....shared.contracts.comparison import (
     ArchitectureComparisonContent,
     ArchitectureFindingKind,
     AssertionScopeSummary,
+    AssertionStatus,
     ExcludedCharacteristic,
     StructuralEvaluation,
 )
@@ -20,6 +21,7 @@ from .contract_coverage import ArchitectureContractCoverageEvaluator
 from .identity import ArchitectureComparisonIdentity
 from .model import ArchitectureUnitEvaluation
 from .observation_coverage import ArchitectureObservationCoverageEvaluator
+from .receipts import ReceiptReconciler
 from .signatures import ArchitectureSignatureComparator
 
 
@@ -31,6 +33,7 @@ class ArchitectureContractComparator:
     observation_coverage: ArchitectureObservationCoverageEvaluator
     contract_coverage: ArchitectureContractCoverageEvaluator
     identity: ArchitectureComparisonIdentity
+    receipts: ReceiptReconciler
 
     def evaluate(
         self,
@@ -59,37 +62,28 @@ class ArchitectureContractComparator:
     ) -> ArchitectureComparison:
         coverage = self.contract_coverage.compare(manifest, evidence, evaluations)
         results = (*(evaluation.result for evaluation in evaluations), coverage.result)
-        findings = tuple(
-            sorted(
-                (finding for result in results for finding in result.findings),
-                key=lambda finding: finding.model_dump_json(),
-            )
+        reconciled = self.receipts.reconcile(
+            manifest,
+            evidence.inputs,
+            StructuralEvaluation(
+                receipts=tuple(receipt for result in results for receipt in result.receipts),
+                findings=tuple(finding for result in results for finding in result.findings),
+            ),
         )
-        receipts = tuple(
-            sorted(
-                (receipt for result in results for receipt in result.receipts),
-                key=lambda receipt: receipt.model_dump_json(),
-            )
-        )
+        findings = reconciled.findings
+        receipts = reconciled.receipts
         unverified_count = sum(finding.root.kind == ArchitectureFindingKind.UNVERIFIED for finding in findings)
         failed_count = len(findings) - unverified_count
-        conclusion = (
-            ArchitectureComparisonConclusion.DOES_NOT_CONFORM
-            if failed_count
-            else ArchitectureComparisonConclusion.UNVERIFIED
-            if unverified_count
-            else ArchitectureComparisonConclusion.CONFORMS
-        )
         content = ArchitectureComparisonContent(
             schema_version=StructuralDocumentVersion.UNIVERSAL_V2,
             inputs=evidence.inputs,
-            conclusion=conclusion,
+            conclusion=self.conclusion(reconciled),
             receipts=receipts,
             findings=findings,
             scope=AssertionScopeSummary(
                 inventory=manifest.inventory,
                 inventory_counts=coverage.counts,
-                omitted_assertions=self.signatures.omitted(manifest),
+                omitted_assertions=self.receipts.requirements.omitted(manifest),
                 excluded_characteristics=frozenset(ExcludedCharacteristic),
             ),
             digest_algorithm=DigestAlgorithm.SHA256,
@@ -108,3 +102,13 @@ class ArchitectureContractComparator:
             unverified_count=content.unverified_count,
             digest=self.identity.digest(content),
         )
+
+    def conclusion(self, reconciled: StructuralEvaluation) -> ArchitectureComparisonConclusion:
+        if any(finding.root.kind != ArchitectureFindingKind.UNVERIFIED for finding in reconciled.findings):
+            return ArchitectureComparisonConclusion.DOES_NOT_CONFORM
+        statuses = {receipt.status for receipt in reconciled.receipts}
+        if AssertionStatus.MISMATCHED in statuses:
+            return ArchitectureComparisonConclusion.DOES_NOT_CONFORM
+        if reconciled.findings or statuses != {AssertionStatus.VERIFIED}:
+            return ArchitectureComparisonConclusion.UNVERIFIED
+        return ArchitectureComparisonConclusion.CONFORMS

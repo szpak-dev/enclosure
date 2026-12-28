@@ -20,6 +20,7 @@ from ...errors import ProjectsError
 from ..adapters.diagrams import DiagramStructureAdapter
 from ..architecture_manifests.compiler import ArchitectureContractCompiler
 from ..architecture_manifests.inventory import ArchitectureInventoryValidator
+from .correspondence import CorrespondenceValidator
 from .repository import ArchitectureContractRepository
 
 
@@ -29,6 +30,7 @@ class ArchitectureContractsService:
     diagrams: DiagramStructureAdapter
     compiler: ArchitectureContractCompiler
     inventory_validator: ArchitectureInventoryValidator
+    correspondence: CorrespondenceValidator
     repository: ArchitectureContractRepository
 
     def publish(
@@ -50,10 +52,7 @@ class ArchitectureContractsService:
             unit_keys.add(unit.key)
             if self.diagrams.diagrams.get_authoring_context(unit.diagram_set_id) != unit.authoring:
                 raise ProjectsError("Publication authoring context is stale or does not belong to this set.")
-            if unit.correspondence.model_revision != unit.authoring.model.revision:
-                raise ProjectsError("Correspondence and authoring must pin the same universal model.")
-            for binding in unit.correspondence.nominal_bindings:
-                unit.authoring.model.resolve(binding.universal_identity)
+            self.correspondence.validate(unit)
             resolved_diagrams: list[DiagramContractSnapshot] = []
             kinds: set[StructuralDiagramKind] = set()
             for member in unit.diagrams:

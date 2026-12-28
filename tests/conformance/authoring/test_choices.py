@@ -24,7 +24,7 @@ def test_choice_model_requires_distinct_registered_concrete_alternatives(factory
         choice = next(t for t in invalid["types"] if t["name"] == "TextOrFlag")
         choice["alternatives"] = alternatives
         factory.api.post(url, invalid, HTTPStatus.UNPROCESSABLE_ENTITY)
-    without_constructor = {"types": [t for t in model["types"] if t["name"] != "Choice"]}
+    without_constructor = {**model, "types": [t for t in model["types"] if t["name"] != "Choice"]}
     factory.api.post(url, without_constructor, HTTPStatus.UNPROCESSABLE_ENTITY)
     accepted = factory.api.post(url, model)
     choice = next(t for t in model["types"] if t["name"] == "TextOrFlag")
