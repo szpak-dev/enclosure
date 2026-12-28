@@ -102,9 +102,7 @@ class AssertionRequirements:
                 if parameter.type.root.kind == TypeRequirementKind.ASSERTED:
                     parameter_coordinate = coordinate.at(
                         FactFacet.PARAMETER_TYPE,
-                        MemberCoordinate(
-                            ParameterCoordinate(operation=operation.name, position=parameter.position)
-                        ),
+                        MemberCoordinate(ParameterCoordinate(operation=operation.name, position=parameter.position)),
                     )
                     requirements.append(
                         (

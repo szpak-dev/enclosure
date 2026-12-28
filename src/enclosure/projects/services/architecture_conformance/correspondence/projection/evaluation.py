@@ -104,16 +104,16 @@ class RuleProjectionEvaluator:
                 yield self.resolve(TypeUse(parameter.type, reference, ()), context)
         yield self.signatures.result(method, context)
 
-    def name(
-        self, reference: EvidenceReference, name: str, context: CorrespondenceContext
-    ) -> RuleProjectionResult:
+    def name(self, reference: EvidenceReference, name: str, context: CorrespondenceContext) -> RuleProjectionResult:
         if not self.eligibility.supported(reference.coordinate.facet, context.capture.capabilities()):
             return self.unsupported(reference, context)
         return context.established(reference, FactValue(NameFact(name=name)), context.provenance(reference))
 
     def unsupported(self, reference: EvidenceReference, context: CorrespondenceContext) -> RuleProjectionResult:
         return context.unresolved(
-            reference, (UnverifiedReason.EXTRACTION_UNSUPPORTED,), "The producer did not establish this facet."
+            context.provenance(reference),
+            (UnverifiedReason.EXTRACTION_UNSUPPORTED,),
+            "The producer did not establish this facet.",
         )
 
     def inventory(

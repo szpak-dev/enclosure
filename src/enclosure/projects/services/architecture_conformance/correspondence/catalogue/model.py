@@ -20,6 +20,7 @@ from ......shared.contracts.correspondence import (
 from ......shared.contracts.evidence import (
     CorrespondenceProvenance,
     EstablishedFact,
+    EvidenceContext,
     EvidenceReference,
     FactFacet,
     FactValue,
@@ -97,9 +98,7 @@ class CorrespondenceContext:
     @cached_property
     def nominal_bindings_by_source(self) -> dict[SourceNameReference, NominalCorrespondence]:
         return {
-            binding.source: binding
-            for binding in self.nominal_bindings
-            if binding.source.scope_key == self.scope.key
+            binding.source: binding for binding in self.nominal_bindings if binding.source.scope_key == self.scope.key
         }
 
     @cached_property
@@ -122,15 +121,23 @@ class CorrespondenceContext:
         )
 
     def provenance(
-        self, reference: EvidenceReference, rules: tuple[RuleRevision, ...] = (), bindings: tuple[str, ...] = ()
+        self,
+        reference: EvidenceReference,
+        rules: tuple[RuleRevision, ...] = (),
+        bindings: tuple[str, ...] = (),
+        children: tuple[RuleProjectionResult, ...] = (),
     ) -> CorrespondenceProvenance:
-        return CorrespondenceProvenance(
+        origin = CorrespondenceProvenance(
             inputs=self.inputs,
             profiles=(self.profile.revision,),
             rules=rules,
             nominal_binding_ids=bindings,
             source_evidence=(reference,),
         )
+        if not children:
+            return origin
+        nested = tuple(fact.provenance for child in children for fact in (*child.established, *child.unresolved))
+        return EvidenceContext(self.inputs).merge((origin, *nested))
 
     def established(
         self, reference: EvidenceReference, value: FactValue, provenance: CorrespondenceProvenance
@@ -139,9 +146,9 @@ class CorrespondenceContext:
         return RuleProjectionResult((EstablishedFact(fact=fact, provenance=provenance),), ())
 
     def unresolved(
-        self, reference: EvidenceReference, reasons: tuple[UnverifiedReason, ...], detail: str
+        self, provenance: CorrespondenceProvenance, reasons: tuple[UnverifiedReason, ...], detail: str
     ) -> RuleProjectionResult:
-        provenance = self.provenance(reference)
+        (reference,) = provenance.source_evidence
         return RuleProjectionResult(
             (),
             tuple(

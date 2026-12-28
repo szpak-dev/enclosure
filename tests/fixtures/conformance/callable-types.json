@@ -1,0 +1,19 @@
+{
+  "types": [
+    {
+      "identity": {
+        "namespace": "uml.core",
+        "key": "Callable"
+      },
+      "name": "Callable",
+      "kind": "constructor",
+      "parameters": [],
+      "arity": {
+        "minimum": 1,
+        "maximum": {
+          "kind": "unbounded"
+        }
+      }
+    }
+  ]
+}

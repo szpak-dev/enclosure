@@ -4,7 +4,7 @@ from modwire.application import SourceTupleElementMode, SourceTypeKind
 from wireup import injectable
 
 from ......shared.contracts.correspondence import RuleRevision, SourceNameReference, UnverifiedReason
-from ......shared.contracts.evidence import EvidenceContext, FactValue, FactValueKind, TypeFact, TypeUse
+from ......shared.contracts.evidence import FactValue, FactValueKind, TypeFact, TypeUse, UnresolvedFact
 from ......shared.contracts.universal import ModelIdentity, TypeReference
 from ......shared.contracts.vocabulary import ConstructorKind
 from .....errors import ProjectsError
@@ -24,12 +24,21 @@ class StructuralTypeCorrespondence:
         reasons = self.eligibility.limitations(use, context.capture.capabilities())
         if reasons:
             return context.unresolved(
-                use.reference, reasons, f"Insufficient public type evidence at child path {use.child_path}."
+                context.provenance(use.reference),
+                reasons,
+                f"Insufficient public type evidence at child path {use.child_path}.",
             )
         children = tuple(self.project(use.child(i), context) for i in range(len(use.node().children)))
         unresolved = tuple(item for child in children for item in child.unresolved)
         if unresolved:
-            return RuleProjectionResult((), unresolved)
+            proof = context.provenance(use.reference, children=children)
+            return RuleProjectionResult(
+                (),
+                tuple(
+                    UnresolvedFact(coordinate=item.coordinate, reason=item.reason, detail=item.detail, provenance=proof)
+                    for item in unresolved
+                ),
+            )
         return self.resolve(use, context, children)
 
     def resolve(
@@ -40,10 +49,10 @@ class StructuralTypeCorrespondence:
         if form.kind == SourceTypeKind.CALLABLE:
             limitations = self.callables.limitations(form)
             if limitations:
-                return context.unresolved(reference, limitations, "A fixed ordered input list is required.")
-            if len(children) != len(form.parameter_metadata) + 1:
                 return context.unresolved(
-                    reference, (UnverifiedReason.ASSERTED_FACT_LOSS,), "Callable input or result evidence is incomplete."
+                    context.provenance(reference, children=children),
+                    limitations,
+                    "A fixed ordered input list is required.",
                 )
             return self.typed(use, context, self.callables.target, children)
         if form.kind == SourceTypeKind.ARRAY:
@@ -62,7 +71,9 @@ class StructuralTypeCorrespondence:
         if form.kind == SourceTypeKind.NAMED:
             return self.named(use, context, form.name, children, nominal_only=False)
         return context.unresolved(
-            reference, (UnverifiedReason.UNSUPPORTED_SOURCE_FORM,), "No structural correspondence for this form."
+            context.provenance(reference, children=children),
+            (UnverifiedReason.UNSUPPORTED_SOURCE_FORM,),
+            "No structural correspondence for this form.",
         )
 
     def named(
@@ -85,13 +96,19 @@ class StructuralTypeCorrespondence:
         mappings = context.profile.by_name
         if nominal_only or name not in mappings:
             return context.unresolved(
-                use.reference,
-                (UnverifiedReason.UNRESOLVED_NOMINAL_IDENTITY if nominal_only else UnverifiedReason.NO_APPLICABLE_RULE,),
+                context.provenance(use.reference, children=children),
+                (
+                    UnverifiedReason.UNRESOLVED_NOMINAL_IDENTITY
+                    if nominal_only
+                    else UnverifiedReason.NO_APPLICABLE_RULE,
+                ),
                 "No accepted correspondence establishes this source reference.",
             )
         if len(mappings[name]) != 1:
             return context.unresolved(
-                use.reference, (UnverifiedReason.AMBIGUOUS_RULES,), "Multiple mappings select the same source name."
+                context.provenance(use.reference, children=children),
+                (UnverifiedReason.AMBIGUOUS_RULES,),
+                "Multiple mappings select the same source name.",
             )
         mapping = mappings[name][0]
         return self.typed(use, context, mapping.target, children, rules=(mapping.revision,))
@@ -106,33 +123,30 @@ class StructuralTypeCorrespondence:
         bindings: tuple[str, ...] = (),
     ) -> RuleProjectionResult:
         reference = use.reference
+        proof = context.provenance(reference, rules, bindings, children)
         if target not in context.model.by_identity:
             return context.unresolved(
-                reference, (UnverifiedReason.UNSUPPORTED_SOURCE_FORM,), "This constructor is outside the pinned model."
+                proof, (UnverifiedReason.UNSUPPORTED_SOURCE_FORM,), "This constructor is outside the pinned model."
             )
         declaration = context.model.resolve(target)
         if declaration.alternatives:
             return context.unresolved(
-                reference,
+                proof,
                 (UnverifiedReason.RULE_PRECONDITION_UNPROVEN,),
                 "A name alone cannot establish the alternatives of a closed choice.",
             )
         arguments: list[TypeReference] = []
-        origins = [context.provenance(reference, rules, bindings)]
         for child in children:
             (fact,) = child.established
             value = fact.fact.value.root
             if value.kind != FactValueKind.TYPEFACT:
                 raise ProjectsError("A type argument must establish a type fact.")
             arguments.append(value.reference)
-            origins.append(fact.provenance)
         result = TypeReference(declaration=target, arguments=tuple(arguments))
         if target == ConstructorKind.CHOICE.identity:
             result = ConstructorKind.CHOICE.reference(result.arguments)
         if not declaration.arity.accepts(len(result.arguments)):
             return context.unresolved(
-                reference, (UnverifiedReason.ASSERTED_FACT_LOSS,), "Arguments do not satisfy the declared arity."
+                proof, (UnverifiedReason.ASSERTED_FACT_LOSS,), "Arguments do not satisfy the declared arity."
             )
-        return context.established(
-            reference, FactValue(TypeFact(reference=result)), EvidenceContext(context.inputs).merge(tuple(origins))
-        )
+        return context.established(reference, FactValue(TypeFact(reference=result)), proof)

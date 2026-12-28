@@ -35,9 +35,7 @@ class EvidenceEligibility:
             if item.status in (CapabilityStatus.SUPPORTED, CapabilityStatus.PARTIAL)
         )
 
-    def limitations(
-        self, use: TypeUse, capabilities: tuple[CapabilityCoverage, ...]
-    ) -> tuple[UnverifiedReason, ...]:
+    def limitations(self, use: TypeUse, capabilities: tuple[CapabilityCoverage, ...]) -> tuple[UnverifiedReason, ...]:
         reasons: set[UnverifiedReason] = set()
         if not self.supported(use.reference.coordinate.facet, capabilities):
             reasons.add(UnverifiedReason.RULE_PRECONDITION_UNPROVEN)

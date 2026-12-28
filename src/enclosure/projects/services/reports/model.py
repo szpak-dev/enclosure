@@ -7,8 +7,8 @@ from modwire.application import QueryableCodeMap, SourceObservation
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from ....shared.contracts.comparison import ArchitectureComparison
-from ....shared.contracts.evidence import SourceEvidenceRecord
 from ....shared.contracts.correspondence import SourceScan
+from ....shared.contracts.evidence import SourceEvidenceRecord
 from ....shared.contracts.health_storage import HealthSourceRevision
 
 

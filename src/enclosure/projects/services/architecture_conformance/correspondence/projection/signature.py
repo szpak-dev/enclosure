@@ -5,6 +5,7 @@ from wireup import injectable
 
 from ......shared.contracts.correspondence import UnverifiedReason
 from ......shared.contracts.evidence import (
+    EvidenceContext,
     EvidenceReference,
     FactFacet,
     FactValue,
@@ -40,7 +41,9 @@ class SignatureCorrespondence:
         reference = self.reference(method, context, FactFacet.PARAMETERS)
         if not self.eligibility.supported(FactFacet.PARAMETERS, context.capture.capabilities()):
             return context.unresolved(
-                reference, (UnverifiedReason.EXTRACTION_UNSUPPORTED,), "The producer cannot establish parameters."
+                context.provenance(reference),
+                (UnverifiedReason.EXTRACTION_UNSUPPORTED,),
+                "The producer cannot establish parameters.",
             )
         names: list[str] = []
         for parameter in method.parameters:
@@ -49,7 +52,7 @@ class SignatureCorrespondence:
                 or parameter.binding.kind != SourceParameterBindingKind.NAMED
             ):
                 return context.unresolved(
-                    reference,
+                    context.provenance(reference),
                     (UnverifiedReason.UNSUPPORTED_SOURCE_FORM,),
                     "The operation lacks a complete ordered sequence of parameter names.",
                 )
@@ -62,14 +65,15 @@ class SignatureCorrespondence:
         reference = self.reference(method, context, FactFacet.RESULT)
         site = self.reference(method, context, FactFacet.RESULT_TYPE)
         resolved = self.structure.project(TypeUse(method.return_type, site, ()), context)
+        origin = EvidenceContext(context.inputs).provenance(resolved.established, resolved.unresolved)
+        proof = context.provenance(reference, origin.rules, origin.nominal_binding_ids)
         if resolved.unresolved:
             presence = context.unresolved(
-                reference,
+                proof,
                 tuple(sorted({item.reason for item in resolved.unresolved})),
                 "The observation does not establish a mapped value or an explicit no-result contract.",
             )
             return RuleProjectionResult((), (*presence.unresolved, *resolved.unresolved))
         (value,) = resolved.established
-        proof = context.provenance(reference, value.provenance.rules, value.provenance.nominal_binding_ids)
         presence = context.established(reference, FactValue(ResultFact(has_value=True)), proof)
         return RuleProjectionResult((*presence.established, value), ())

@@ -27,7 +27,8 @@ class CallableCorrespondence:
         for parameter in form.parameter_metadata:
             if (
                 parameter.kind != SourceParameterKind.POSITIONAL_ONLY
-                or parameter.binding.kind not in (SourceParameterBindingKind.ANONYMOUS, SourceParameterBindingKind.NAMED)
+                or parameter.binding.kind
+                not in (SourceParameterBindingKind.ANONYMOUS, SourceParameterBindingKind.NAMED)
                 or parameter.default.kind != SourceDefaultKind.ABSENT
                 or parameter.is_optional
                 or parameter.is_by_reference

@@ -60,9 +60,7 @@ class ArchitectureProjectionService:
             )
         )
 
-    def unavailable(
-        self, scope: LanguageScope, evidence: SourceEvidence, reason: UnverifiedReason
-    ) -> ProjectionResult:
+    def unavailable(self, scope: LanguageScope, evidence: SourceEvidence, reason: UnverifiedReason) -> ProjectionResult:
         index = evidence.capture(scope.scan()).index
         unresolved: list[UnresolvedFact] = []
         for declaration in index.declarations:

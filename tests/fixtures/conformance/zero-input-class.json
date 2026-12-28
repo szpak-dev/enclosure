@@ -1,0 +1,34 @@
+{
+  "classes": [
+    {
+      "element_id": "example-service",
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleService"
+      }
+    }
+  ],
+  "commands": [
+    {
+      "operation": "add_class",
+      "arguments": {
+        "id": "example-service",
+        "label": "ExampleService",
+        "attributes": [
+          {
+            "name": "value",
+            "type": {
+              "name": "Callable",
+              "arguments": [
+                {
+                  "name": "String",
+                  "arguments": []
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
