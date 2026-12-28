@@ -2,7 +2,7 @@ import yaml
 from wireup import injectable
 
 from ..errors import LanguagesError
-from ..model import Language, PackageManager, Tool, VersionProvider
+from ..model import Language, PackageManager, Tool, VersionProvider, VersionProviderKind
 
 
 @injectable(as_type=Language, qualifier="yaml")
@@ -28,7 +28,7 @@ class Yaml(Language):
     tools: tuple[Tool, ...] = ()
     stable_version: str = ""
     version_provider: VersionProvider = VersionProvider(
-        kind="npm",
+        kind=VersionProviderKind.NPM,
         url="https://registry.npmjs.org/mermaid/latest",
         result_path=("version",),
     )

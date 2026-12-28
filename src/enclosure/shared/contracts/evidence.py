@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import cached_property
-from typing import Annotated, Literal, Self
+from typing import Self
 
 from modwire.application import (
     CapabilityCoverage,
@@ -22,6 +22,7 @@ from .correspondence import LanguageScope, ProfileRevision, RuleRevision, Source
 from .identity import ConformanceInputRevision, SourceCaptureRevision
 from .path import RelativeSourcePath
 from .universal import TypeReference
+from .variants import VariantTag
 
 
 class FactFacet(StrEnum):
@@ -74,23 +75,21 @@ class FactValueKind(StrEnum):
 
 class DeclarationCoordinate(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[MemberCoordinateKind.DECLARATIONCOORDINATE] = Field(
-        default=MemberCoordinateKind.DECLARATIONCOORDINATE, description="Selects the DeclarationCoordinate variant."
+    kind: MemberCoordinateKind = VariantTag(MemberCoordinateKind.DECLARATIONCOORDINATE).defaulted(
+        "Selects the DeclarationCoordinate variant."
     )
 
 
 class ExistenceFact(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[FactValueKind.EXISTENCEFACT] = Field(
-        default=FactValueKind.EXISTENCEFACT, description="Selects the ExistenceFact variant."
-    )
+    kind: FactValueKind = VariantTag(FactValueKind.EXISTENCEFACT).defaulted("Selects the ExistenceFact variant.")
     present: bool = Field(description="Present carried by ExistenceFact.")
 
 
 class FilesystemScope(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[ObservationScopeKind.FILESYSTEMSCOPE] = Field(
-        default=ObservationScopeKind.FILESYSTEMSCOPE, description="Selects the FilesystemScope variant."
+    kind: ObservationScopeKind = VariantTag(ObservationScopeKind.FILESYSTEMSCOPE).defaulted(
+        "Selects the FilesystemScope variant."
     )
     root: RelativeSourcePath = Field(description="Workspace-relative root of the file observation.")
     scan_policy: SourceScanPolicy = Field(description="Exact traversal policy defining this file observation scope.")
@@ -107,48 +106,45 @@ class FileObservationRevision(BaseModel):
 
 class KnownContentDigest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[ContentDigestKind.KNOWNCONTENTDIGEST] = Field(
-        default=ContentDigestKind.KNOWNCONTENTDIGEST, description="Selects the KnownContentDigest variant."
+    kind: ContentDigestKind = VariantTag(ContentDigestKind.KNOWNCONTENTDIGEST).defaulted(
+        "Selects the KnownContentDigest variant."
     )
     value: str = Field(description="Value carried by KnownContentDigest.")
 
 
 class LanguageObservationScope(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[ObservationScopeKind.LANGUAGEOBSERVATIONSCOPE] = Field(
-        default=ObservationScopeKind.LANGUAGEOBSERVATIONSCOPE,
-        description="Selects the LanguageObservationScope variant.",
+    kind: ObservationScopeKind = VariantTag(ObservationScopeKind.LANGUAGEOBSERVATIONSCOPE).defaulted(
+        "Selects the LanguageObservationScope variant."
     )
     scope_key: str = Field(description="Scope key carried by LanguageObservationScope.")
 
 
 class NameFact(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[FactValueKind.NAMEFACT] = Field(
-        default=FactValueKind.NAMEFACT, description="Selects the NameFact variant."
-    )
+    kind: FactValueKind = VariantTag(FactValueKind.NAMEFACT).defaulted("Selects the NameFact variant.")
     name: str = Field(description="Name carried by NameFact.")
 
 
 class NamedMemberCoordinate(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[MemberCoordinateKind.NAMEDMEMBERCOORDINATE] = Field(
-        default=MemberCoordinateKind.NAMEDMEMBERCOORDINATE, description="Selects the NamedMemberCoordinate variant."
+    kind: MemberCoordinateKind = VariantTag(MemberCoordinateKind.NAMEDMEMBERCOORDINATE).defaulted(
+        "Selects the NamedMemberCoordinate variant."
     )
     name: str = Field(description="Name carried by NamedMemberCoordinate.")
 
 
 class NoFileContent(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[ContentDigestKind.NOFILECONTENT] = Field(
-        default=ContentDigestKind.NOFILECONTENT, description="Selects the NoFileContent variant."
+    kind: ContentDigestKind = VariantTag(ContentDigestKind.NOFILECONTENT).defaulted(
+        "Selects the NoFileContent variant."
     )
 
 
 class ParameterCoordinate(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[MemberCoordinateKind.PARAMETERCOORDINATE] = Field(
-        default=MemberCoordinateKind.PARAMETERCOORDINATE, description="Selects the ParameterCoordinate variant."
+    kind: MemberCoordinateKind = VariantTag(MemberCoordinateKind.PARAMETERCOORDINATE).defaulted(
+        "Selects the ParameterCoordinate variant."
     )
     operation: str = Field(description="Operation carried by ParameterCoordinate.")
     position: int = Field(ge=0, description="Position carried by ParameterCoordinate.")
@@ -156,17 +152,13 @@ class ParameterCoordinate(BaseModel):
 
 class ParametersFact(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[FactValueKind.PARAMETERSFACT] = Field(
-        default=FactValueKind.PARAMETERSFACT, description="Selects the ParametersFact variant."
-    )
+    kind: FactValueKind = VariantTag(FactValueKind.PARAMETERSFACT).defaulted("Selects the ParametersFact variant.")
     names: tuple[str, ...] = Field(description="Names carried by ParametersFact.")
 
 
 class ResultFact(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[FactValueKind.RESULTFACT] = Field(
-        default=FactValueKind.RESULTFACT, description="Selects the ResultFact variant."
-    )
+    kind: FactValueKind = VariantTag(FactValueKind.RESULTFACT).defaulted("Selects the ResultFact variant.")
     has_value: bool = Field(description="Has value carried by ResultFact.")
 
 
@@ -205,24 +197,21 @@ class ScopedCodeMapObservation:
 
 class TypeFact(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[FactValueKind.TYPEFACT] = Field(
-        default=FactValueKind.TYPEFACT, description="Selects the TypeFact variant."
-    )
+    kind: FactValueKind = VariantTag(FactValueKind.TYPEFACT).defaulted("Selects the TypeFact variant.")
     reference: TypeReference = Field(description="Reference carried by TypeFact.")
 
 
 class UnavailableContentDigest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[ContentDigestKind.UNAVAILABLECONTENTDIGEST] = Field(
-        default=ContentDigestKind.UNAVAILABLECONTENTDIGEST, description="Selects the UnavailableContentDigest variant."
+    kind: ContentDigestKind = VariantTag(ContentDigestKind.UNAVAILABLECONTENTDIGEST).defaulted(
+        "Selects the UnavailableContentDigest variant."
     )
     reason: UnverifiedReason = Field(description="Reason carried by UnavailableContentDigest.")
 
 
-class ContentDigest(
-    RootModel[Annotated[KnownContentDigest | NoFileContent | UnavailableContentDigest, Field(discriminator="kind")]]
-):
+class ContentDigest(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: KnownContentDigest | NoFileContent | UnavailableContentDigest = Field(discriminator="kind")
 
 
 class FilesystemEntry(BaseModel):
@@ -232,16 +221,14 @@ class FilesystemEntry(BaseModel):
     content_digest: ContentDigest = Field(description="Content digest carried by FilesystemEntry.")
 
 
-class ObservationScope(RootModel[Annotated[FilesystemScope | LanguageObservationScope, Field(discriminator="kind")]]):
+class ObservationScope(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: FilesystemScope | LanguageObservationScope = Field(discriminator="kind")
 
 
-class MemberCoordinate(
-    RootModel[
-        Annotated[DeclarationCoordinate | NamedMemberCoordinate | ParameterCoordinate, Field(discriminator="kind")]
-    ]
-):
+class MemberCoordinate(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: DeclarationCoordinate | NamedMemberCoordinate | ParameterCoordinate = Field(discriminator="kind")
 
 
 class StructuralCoordinate(BaseModel):
@@ -323,10 +310,9 @@ class UnresolvedFact(BaseModel):
     provenance: CorrespondenceProvenance = Field(description="Provenance carried by UnresolvedFact.")
 
 
-class FactValue(
-    RootModel[Annotated[NameFact | TypeFact | ParametersFact | ResultFact | ExistenceFact, Field(discriminator="kind")]]
-):
+class FactValue(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: NameFact | TypeFact | ParametersFact | ResultFact | ExistenceFact = Field(discriminator="kind")
 
 
 class UniversalFact(BaseModel):

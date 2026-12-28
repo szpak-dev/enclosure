@@ -1,9 +1,7 @@
-from typing import Literal
-
 from pydantic import BaseModel, ConfigDict
 
 from ..adapters.model import WorkspaceGuidance
-from ..receipts.model import ContextReceipt
+from ..receipts.model import ContextReceipt, WorkspaceReadiness
 
 
 class WorkspaceContext(BaseModel):
@@ -11,6 +9,6 @@ class WorkspaceContext(BaseModel):
 
     project_id: str
     root: str
-    readiness: Literal["ready", "incomplete", "conflicted"]
+    readiness: WorkspaceReadiness
     guidance: tuple[WorkspaceGuidance, ...]
     receipt: ContextReceipt

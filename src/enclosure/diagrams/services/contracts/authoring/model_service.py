@@ -26,7 +26,10 @@ class UniversalModelService:
     repository: UniversalModelRepository
 
     def publish(self, input: PublishUniversalModel) -> UniversalContractModel:
-        ordered = tuple(sorted(input.types, key=lambda item: (item.identity.namespace, item.identity.key)))
+        ordered = tuple(
+            item.canonical()
+            for item in sorted(input.types, key=lambda item: (item.identity.namespace, item.identity.key))
+        )
         payload = input.model_copy(update={"types": ordered})
         if input.vocabulary_revision == VocabularyRevision.V1:
             revision = self.digest(payload.model_dump_json(exclude={"vocabulary_revision"}))

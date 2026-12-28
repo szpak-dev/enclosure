@@ -11,7 +11,7 @@ from ..contracts.model import (
 from ..health.graph import GuidanceGraphService
 from ..health.model import GuidanceRequirement, GuidanceRule
 from ..health.validation import GuidanceHealthService
-from ..receipts.model import WorkspaceAuthority, WorkspaceContextDiagnostic
+from ..receipts.model import WorkspaceAuthority, WorkspaceAuthorityKind, WorkspaceContextDiagnostic, WorkspaceReadiness
 from ..receipts.service import ContextReceiptService
 from ..routing.model import GuidanceRoute
 from ..routing.service import WorkspaceRoutingService
@@ -43,7 +43,7 @@ class WorkspaceContextService:
                 optional_character_limit=self.max_optional_characters,
             )
             authority = WorkspaceAuthority(
-                kind="project-operating-contract",
+                kind=WorkspaceAuthorityKind.PROJECT_OPERATING_CONTRACT,
                 id=f"project:{project_id}:operating-contract",
                 revision="unconfigured",
                 provenance="unconfigured",
@@ -58,9 +58,9 @@ class WorkspaceContextService:
             return WorkspaceContext(
                 project_id=project_id,
                 root=root,
-                readiness="incomplete",
+                readiness=WorkspaceReadiness.INCOMPLETE,
                 guidance=(),
-                receipt=self.receipts.build(route, authority, diagnostics, "incomplete"),
+                receipt=self.receipts.build(route, authority, diagnostics, WorkspaceReadiness.INCOMPLETE),
             )
 
         guidance_references = tuple(
@@ -88,9 +88,15 @@ class WorkspaceContextService:
             ),
             *self._guidance_health_diagnostics(project_id, binding),
         )
-        readiness = "conflicted" if self._has_conflict(diagnostics) else "incomplete" if diagnostics else "ready"
+        readiness = (
+            WorkspaceReadiness.CONFLICTED
+            if self._has_conflict(diagnostics)
+            else WorkspaceReadiness.INCOMPLETE
+            if diagnostics
+            else WorkspaceReadiness.READY
+        )
         authority = WorkspaceAuthority(
-            kind="project-operating-contract",
+            kind=WorkspaceAuthorityKind.PROJECT_OPERATING_CONTRACT,
             id=binding.contract.authority,
             revision=str(binding.effective_revision.version),
             provenance=binding.contract.provenance,

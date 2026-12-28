@@ -1,47 +1,56 @@
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from enum import StrEnum
+from typing import Protocol
 
 from .errors import LanguagesError
 
-type PackageManagerCommand = Literal[
-    "init",
-    "install",
-    "add_runtime",
-    "add_development",
-    "add_optional",
-    "add_peer",
-    "remove",
-    "update",
-    "lock",
-    "run",
-    "publish",
-    "audit",
-]
-type ToolCommand = Literal[
-    "init",
-    "check",
-    "fix",
-    "test",
-    "coverage",
-    "build",
-    "serve",
-    "audit",
-    "render",
-]
-type ToolRole = Literal[
-    "build",
-    "coverage",
-    "development_runner",
-    "diagram_renderer",
-    "diagram_validator",
-    "documentation",
-    "formatter",
-    "linter",
-    "security",
-    "test_runner",
-    "type_checker",
-]
-type VersionProviderKind = Literal["endoflife", "npm"]
+
+class PackageManagerCommand(StrEnum):
+    INIT = "init"
+    INSTALL = "install"
+    ADD_RUNTIME = "add_runtime"
+    ADD_DEVELOPMENT = "add_development"
+    ADD_OPTIONAL = "add_optional"
+    ADD_PEER = "add_peer"
+    REMOVE = "remove"
+    UPDATE = "update"
+    LOCK = "lock"
+    RUN = "run"
+    PUBLISH = "publish"
+    AUDIT = "audit"
+
+
+class ToolCommand(StrEnum):
+    INIT = "init"
+    CHECK = "check"
+    FIX = "fix"
+    TEST = "test"
+    COVERAGE = "coverage"
+    BUILD = "build"
+    SERVE = "serve"
+    AUDIT = "audit"
+    RENDER = "render"
+
+
+class ToolRole(StrEnum):
+    BUILD = "build"
+    COVERAGE = "coverage"
+    DEVELOPMENT_RUNNER = "development_runner"
+    DIAGRAM_RENDERER = "diagram_renderer"
+    DIAGRAM_VALIDATOR = "diagram_validator"
+    DOCUMENTATION = "documentation"
+    FORMATTER = "formatter"
+    LINTER = "linter"
+    SECURITY = "security"
+    TEST_RUNNER = "test_runner"
+    TYPE_CHECKER = "type_checker"
+
+
+class VersionProviderKind(StrEnum):
+    ENDOFLIFE = "endoflife"
+    NPM = "npm"
+
+
 type VersionPathItem = str | int
 
 

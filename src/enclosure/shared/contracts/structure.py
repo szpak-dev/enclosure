@@ -1,10 +1,10 @@
 from enum import StrEnum
-from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from .path import RelativeSourcePath
 from .universal import ModelIdentity, TypeReference, UniversalContractModel
+from .variants import VariantTag
 
 
 class TypeRequirementKind(StrEnum):
@@ -20,49 +20,49 @@ class ResultRequirementKind(StrEnum):
 
 class TypeNotAsserted(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[TypeRequirementKind.NOT_ASSERTED] = Field(
-        default=TypeRequirementKind.NOT_ASSERTED, description="The type facet is explicitly omitted."
+    kind: TypeRequirementKind = VariantTag(TypeRequirementKind.NOT_ASSERTED).defaulted(
+        "The type facet is explicitly omitted."
     )
 
 
 class AssertedType(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[TypeRequirementKind.ASSERTED] = Field(
-        default=TypeRequirementKind.ASSERTED, description="The universal type must be verified."
+    kind: TypeRequirementKind = VariantTag(TypeRequirementKind.ASSERTED).defaulted(
+        "The universal type must be verified."
     )
     reference: TypeReference = Field(description="Required recursive universal type.")
 
 
-class TypeRequirement(RootModel[Annotated[TypeNotAsserted | AssertedType, Field(discriminator="kind")]]):
+class TypeRequirement(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: TypeNotAsserted | AssertedType = Field(discriminator="kind")
 
 
 class ResultNotAsserted(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[ResultRequirementKind.NOT_ASSERTED] = Field(
-        default=ResultRequirementKind.NOT_ASSERTED, description="Result facets are explicitly omitted."
+    kind: ResultRequirementKind = VariantTag(ResultRequirementKind.NOT_ASSERTED).defaulted(
+        "Result facets are explicitly omitted."
     )
 
 
 class ResultValue(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[ResultRequirementKind.VALUE] = Field(
-        default=ResultRequirementKind.VALUE, description="A result value with an asserted type is required."
+    kind: ResultRequirementKind = VariantTag(ResultRequirementKind.VALUE).defaulted(
+        "A result value with an asserted type is required."
     )
     type: TypeReference = Field(description="Required universal result type.")
 
 
 class NoResultValue(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    kind: Literal[ResultRequirementKind.NO_VALUE] = Field(
-        default=ResultRequirementKind.NO_VALUE, description="Positive evidence of no result value is required."
+    kind: ResultRequirementKind = VariantTag(ResultRequirementKind.NO_VALUE).defaulted(
+        "Positive evidence of no result value is required."
     )
 
 
-class ResultRequirement(
-    RootModel[Annotated[ResultNotAsserted | ResultValue | NoResultValue, Field(discriminator="kind")]]
-):
+class ResultRequirement(RootModel):
     model_config = ConfigDict(frozen=True)
+    root: ResultNotAsserted | ResultValue | NoResultValue = Field(discriminator="kind")
 
 
 class PropertyContract(BaseModel):

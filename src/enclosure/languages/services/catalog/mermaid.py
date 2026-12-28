@@ -1,6 +1,6 @@
 from wireup import injectable
 
-from ..model import Language, PackageManager, Tool, VersionProvider
+from ..model import Language, PackageManager, Tool, ToolCommand, ToolRole, VersionProvider, VersionProviderKind
 
 
 @injectable(as_type=Language, qualifier="mermaid")
@@ -20,19 +20,19 @@ class Mermaid(Language):
         Tool(
             id="mermaid-cli",
             name="Mermaid CLI",
-            roles=("diagram_renderer", "diagram_validator"),
+            roles=(ToolRole.DIAGRAM_RENDERER, ToolRole.DIAGRAM_VALIDATOR),
             executable="mmdc",
             package_name="@mermaid-js/mermaid-cli",
             stable_version="",
             homepage_url="https://mermaid.js.org/",
             config_paths=("mermaid.config.json",),
             default_enabled=True,
-            commands={"render": "mmdc -i {input} -o {output}"},
+            commands={ToolCommand.RENDER: "mmdc -i {input} -o {output}"},
         ),
     )
     stable_version: str = ""
     version_provider: VersionProvider = VersionProvider(
-        kind="npm",
+        kind=VersionProviderKind.NPM,
         url="https://registry.npmjs.org/mermaid/latest",
         result_path=("version",),
     )

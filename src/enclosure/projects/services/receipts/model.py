@@ -1,14 +1,39 @@
-from typing import Literal
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
 from ..health.model import GuidanceRequirement
+from ..routing.model import GuidanceReason
+
+
+class WorkspaceReadiness(StrEnum):
+    READY = "ready"
+    INCOMPLETE = "incomplete"
+    CONFLICTED = "conflicted"
+
+
+class WorkspaceAuthorityKind(StrEnum):
+    PROJECT_OPERATING_CONTRACT = "project-operating-contract"
+
+
+class ContextCoverageStatus(StrEnum):
+    COMPLETE = "complete"
+    PARTIAL = "partial"
+
+
+class ContextOmissionCode(StrEnum):
+    OPTIONAL_BUDGET_EXHAUSTED = "optional-budget-exhausted"
+
+
+class ContextStopCondition(StrEnum):
+    SELECTED_GUIDANCE_AND_CHECKS = "selected-guidance-and-checks"
+    RESOLVE_CONTEXT_GAPS = "resolve-context-gaps"
 
 
 class WorkspaceAuthority(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    kind: Literal["project-operating-contract"]
+    kind: WorkspaceAuthorityKind
     id: str
     revision: str
     provenance: str
@@ -28,7 +53,7 @@ class ReceiptItem(BaseModel):
     record_id: str
     title: str
     requirement: GuidanceRequirement
-    reason: Literal["operating-contract", "task-applicable", "project-default"]
+    reason: GuidanceReason
     explanation: str
     authority: str
     revision: str
@@ -45,7 +70,7 @@ class ContextBudget(BaseModel):
 class ContextCoverage(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    status: Literal["complete", "partial"]
+    status: ContextCoverageStatus
     selected_count: int
     omitted_count: int
     diagnostic_count: int
@@ -54,7 +79,7 @@ class ContextCoverage(BaseModel):
 class ContextOmission(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    code: Literal["optional-budget-exhausted"]
+    code: ContextOmissionCode
     guidance_ids: tuple[str, ...]
     message: str
 
@@ -69,4 +94,4 @@ class ContextReceipt(BaseModel):
     coverage: ContextCoverage
     omissions: tuple[ContextOmission, ...]
     diagnostics: tuple[WorkspaceContextDiagnostic, ...]
-    stop_condition: Literal["selected-guidance-and-checks", "resolve-context-gaps"]
+    stop_condition: ContextStopCondition

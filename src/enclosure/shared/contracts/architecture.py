@@ -1,9 +1,9 @@
 from enum import IntEnum, StrEnum
 from functools import cached_property
 from pathlib import PurePosixPath
-from typing import Annotated
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, field_serializer, model_validator
 
 from .authoring import DiagramAuthoringContext
 from .configuration import CorrespondenceConfiguration
@@ -27,9 +27,16 @@ class ArchitectureClassPlacement(BaseModel):
     tree_diagram_id: str = Field(description="Accepted TreeView containing the destination file.")
     file_element_id: str = Field(description="Exact file element identifier within the accepted TreeView.")
     scope_key: str = Field(min_length=1, description="Published language scope owning this source declaration.")
-    source_owner: tuple[Annotated[str, Field(pattern=r"^\S(?:[\s\S]*\S)?$")], ...] = Field(
-        description="Exact lexical owner chain enclosing the source class."
+    source_owner: tuple[str, ...] = Field(
+        description="Exact lexical owner chain enclosing the source class.",
+        json_schema_extra={"items": {"type": "string", "pattern": r"^\S(?:[\s\S]*\S)?$"}},
     )
+
+    @model_validator(mode="after")
+    def validate_owners(self) -> Self:
+        if any(not owner or owner != owner.strip() for owner in self.source_owner):
+            raise ValueError("Source owner names must be nonempty and have no surrounding whitespace.")
+        return self
 
 
 class ArchitectureContractCoverage(StrEnum):
@@ -59,9 +66,15 @@ class ArchitectureInventoryRoot(BaseModel):
         pattern=r"^\S(?:[\s\S]*\S)?$", description="Unique key identifying this root in coverage receipts."
     )
     source_root: RelativeSourcePath = Field(description="Workspace-relative root of one independent file observation.")
-    scope_keys: frozenset[Annotated[str, Field(min_length=1)]] = Field(
+    scope_keys: frozenset[str] = Field(
         min_length=1, description="Language scopes responsible for declarations under this root."
     )
+
+    @model_validator(mode="after")
+    def validate_keys(self) -> Self:
+        if "" in self.scope_keys:
+            raise ValueError("Scope keys must be nonempty.")
+        return self
 
     @field_serializer("scope_keys")
     def ordered_scopes(self, values: frozenset[str]) -> tuple[str, ...]:

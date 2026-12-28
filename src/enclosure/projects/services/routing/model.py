@@ -1,9 +1,15 @@
-from typing import Literal
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
 from ..adapters.model import WorkspaceGuidance
 from ..health.model import GuidanceRequirement
+
+
+class GuidanceReason(StrEnum):
+    OPERATING_CONTRACT = "operating-contract"
+    TASK_APPLICABLE = "task-applicable"
+    PROJECT_DEFAULT = "project-default"
 
 
 class GuidanceScope(BaseModel):
@@ -45,7 +51,7 @@ class GuidanceRouteItem(BaseModel):
 
     guidance: WorkspaceGuidance
     requirement: GuidanceRequirement
-    reason: Literal["operating-contract", "task-applicable", "project-default"]
+    reason: GuidanceReason
 
 
 class GuidanceRoute(BaseModel):

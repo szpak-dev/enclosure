@@ -1,9 +1,9 @@
 from enum import StrEnum
-from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from .comparison import ArchitectureComparison
+from .variants import VariantTag
 
 
 class HealthOutcome(StrEnum):
@@ -35,7 +35,7 @@ class HealthFinding(BaseModel):
 
 
 class ShapeHealthFinding(HealthFinding):
-    kind: Literal[HealthEvidenceKind.SHAPE] = Field(description="Shape-evidence discriminator.")
+    kind: HealthEvidenceKind = VariantTag(HealthEvidenceKind.SHAPE).required("Shape-evidence discriminator.")
     source_file: str = Field(description="Exact source file containing the violation.")
     realm: str = Field(description="Configured shape realm that selected the source file.")
     symbol_kind: str = Field(description="Kind of source symbol evaluated by the rule.")
@@ -45,7 +45,7 @@ class ShapeHealthFinding(HealthFinding):
 
 
 class FlowHealthFinding(HealthFinding):
-    kind: Literal[HealthEvidenceKind.FLOW] = Field(description="Dependency-flow evidence discriminator.")
+    kind: HealthEvidenceKind = VariantTag(HealthEvidenceKind.FLOW).required("Dependency-flow evidence discriminator.")
     violation_type: str = Field(description="Analyzer-defined flow violation type.")
     path: tuple[str, ...] = Field(description="Ordered dependency path containing the violation.")
     violation_index: int = Field(description="Index of the violating path destination or item.", ge=0)
@@ -54,14 +54,12 @@ class FlowHealthFinding(HealthFinding):
 
 
 class GuidanceHealthFinding(HealthFinding):
-    kind: Literal[HealthEvidenceKind.GUIDANCE] = Field(description="Guidance-evidence discriminator.")
+    kind: HealthEvidenceKind = VariantTag(HealthEvidenceKind.GUIDANCE).required("Guidance-evidence discriminator.")
     related_ids: tuple[str, ...] = Field(description="Stable guidance identifiers related to the finding.")
     remediation: str = Field(description="Remediation category supplied by the owning guidance rule.")
 
 
-class HealthFindingDocument(
-    RootModel[Annotated[ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding, Field(discriminator="kind")]]
-):
+class HealthFindingDocument(RootModel):
     root: ShapeHealthFinding | FlowHealthFinding | GuidanceHealthFinding = Field(
         discriminator="kind", description="Typed architecture or guidance finding."
     )
