@@ -92,11 +92,7 @@ function identifyingProperty(item: object): string | undefined {
     ([name, value]) => /^(title|name|label)$/i.test(name) && text(value),
   );
   if (display) return text(display[1]);
-  const identifier = entries.find(
-    ([name, value]) =>
-      /(^id$|(^|[_-])(id|key|code|slug)$)/i.test(name) && text(value),
-  );
-  return identifier ? text(identifier[1]) : undefined;
+  return undefined;
 }
 
 export function collectionLabel(entity: Entity): string {
@@ -111,10 +107,9 @@ export function collectionLabel(entity: Entity): string {
 
 export function entityLabel(entity: Entity): string {
   return (
-    title(entity.title) ??
     identifyingProperty(entity) ??
+    title(entity.title) ??
     resourceClass(entity.class) ??
-    (selfLink(entity) && linkPath(selfLink(entity)!)) ??
     "Resource"
   );
 }
@@ -128,21 +123,10 @@ export function collectionItemLabel(
   index: number,
   ambiguousTitle: boolean,
 ): string {
-  const itemProperties = properties(item);
-  if (itemProperties.title && itemProperties.id)
-    return `${itemProperties.title} (${itemProperties.id})`;
+  const identity = identifyingProperty(item);
+  if (identity) return identity;
   const projected = itemTitle(item);
   if (projected && !ambiguousTitle) return projected;
-  const identity = identifyingProperty(item);
-  if (identity)
-    return projected && projected !== identity
-      ? `${projected} — ${identity}`
-      : identity;
-  const directHref = (item as { href?: unknown }).href;
-  const link: { href: string } | undefined =
-    typeof directHref === "string" ? { href: directHref } : selfLink(item);
-  const path = link && linkPath(link);
-  if (path) return projected ? `${projected} — ${path}` : path;
   const className = resourceClass(item.class) ?? "Resource";
   return `${className} ${index + 1}`;
 }
@@ -166,8 +150,7 @@ export function collectionItemPresentation(
   ambiguousTitle: boolean,
 ): CollectionItemPresentation {
   const itemProperties = properties(item);
-  const label = collectionItemLabel(item, index, ambiguousTitle);
-  const primary = text(itemProperties.title) ?? itemTitle(item) ?? label;
+  const primary = collectionItemLabel(item, index, ambiguousTitle);
   const updatedAt = text(itemProperties.updated_at);
   if (updatedAt)
     return {
@@ -175,19 +158,10 @@ export function collectionItemPresentation(
       title: primary,
       updatedAt,
     };
-  const identity = text(itemProperties.id);
-  if (identity && identity !== primary)
-    return {
-      kind: "title-and-description",
-      title: primary,
-      description: `ID ${identity}`,
-    };
-  if (label !== primary)
-    return {
-      kind: "title-and-description",
-      title: primary,
-      description: label,
-    };
+  const description =
+    text(itemProperties.description) ?? text(itemProperties.summary);
+  if (description && description !== primary)
+    return { kind: "title-and-description", title: primary, description };
   return { kind: "title", title: primary };
 }
 

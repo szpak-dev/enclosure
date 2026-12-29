@@ -5,12 +5,14 @@ from django.db.models import QuerySet
 from wireup import injectable
 
 from ... import models
+from ..contracts.repository import OperatingContractRepository
 from .model import GuidanceRelationshipInput
 
 
 @injectable
 @dataclass
 class GuidanceRelationshipRepository:
+    contracts: OperatingContractRepository
     model: type[models.GuidanceRelationship] = field(default=models.GuidanceRelationship, init=False)
 
     def find(self, project_id: str) -> QuerySet[models.GuidanceRelationship]:
@@ -25,6 +27,7 @@ class GuidanceRelationshipRepository:
         project_id: str,
         relationships: tuple[GuidanceRelationshipInput, ...],
     ) -> QuerySet[models.GuidanceRelationship]:
+        self.contracts.lock_guidance()
         self.model.objects.filter(project_id=project_id).delete()
         self.model.objects.bulk_create(
             self.model(

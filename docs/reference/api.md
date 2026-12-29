@@ -62,6 +62,7 @@ that operation.
 | `POST` | `/api/projects/discoveries` | `discover_project` | Discover a project |
 | `POST` | `/api/projects/operating-contracts` | `create_operating_contract` | Create an operating contract |
 | `GET` | `/api/projects/operating-contracts/{contract_id}` | `get_operating_contract` | Get an operating contract |
+| `POST` | `/api/projects/operating-contracts/{contract_id}/revision-preview` | `preview_operating_contract_revision` | Preview contract publication |
 | `POST` | `/api/projects/operating-contracts/{contract_id}/revisions` | `publish_operating_contract_revision` | Publish an operating-contract revision |
 | `GET` | `/api/projects/operating-contracts/{contract_id}/revisions/{version}` | `get_operating_contract_revision` | Get an operating-contract revision |
 | `POST` | `/api/projects/root-search-results` | `find_project_by_root` | Find a project by root |
@@ -84,6 +85,7 @@ that operation.
 | `PUT` | `/api/projects/{project_id}/guidance-scopes` | `replace_guidance_scopes` | Replace guidance scopes |
 | `GET` | `/api/projects/{project_id}/operating-contract-binding` | `get_project_operating_contract_binding` | Get a project operating-contract binding |
 | `PUT` | `/api/projects/{project_id}/operating-contract-binding` | `replace_project_operating_contract_binding` | Replace a project operating-contract binding |
+| `POST` | `/api/projects/{project_id}/operating-contract-binding-preview` | `preview_operating_contract_binding` | Preview a project binding |
 | `POST` | `/api/projects/{project_id}/operating-contract-bindings` | `bind_project_operating_contract` | Bind a project operating contract |
 | `GET` | `/api/projects/{project_id}/workspaces` | `find_workspaces` | List project workspaces |
 | `POST` | `/api/projects/{project_id}/workspaces` | `bind_workspace` | Bind a workspace |
@@ -130,11 +132,17 @@ that operation.
 | `PUT` | `/api/records/categories/{category_id}/content-schema` | `update_record_category_content_schema` | Update a record category content schema |
 | `POST` | `/api/records/search-results` | `search_records` | Search records |
 | `GET` | `/api/records/{record_id}` | `get_record` | Get a record |
-| `PUT` | `/api/records/{record_id}` | `update_record` | Update a record |
-| `DELETE` | `/api/records/{record_id}` | `delete_record` | Delete a record |
+| `PUT` | `/api/records/{record_id}` | `update_record` | Save a reviewed record against its original version |
+| `DELETE` | `/api/records/{record_id}` | `delete_record` | Permanently delete the reviewed record and history |
 | `GET` | `/api/records/{record_id}/content` | `read_record_content` | Read record content |
+| `POST` | `/api/records/{record_id}/delete-preview` | `preview_record_delete` | Preview deletion and affected projects |
 | `GET` | `/api/records/{record_id}/resource-manifests` | `read_record_resource_manifests` | Read record resource manifests |
 | `GET` | `/api/records/{record_id}/resources/content` | `read_record_resource` | Read a record resource |
+| `POST` | `/api/records/{record_id}/update-preview` | `preview_record_update` | Review the full replacement and affected projects |
+| `GET` | `/api/records/{record_id}/versions` | `find_record_versions` | List saved versions |
+| `GET` | `/api/records/{record_id}/versions/{revision}` | `read_record_snapshot` | Read a saved version |
+| `POST` | `/api/records/{record_id}/versions/{revision}/restore` | `restore_record` | Restore a reviewed version as a new save |
+| `POST` | `/api/records/{record_id}/versions/{revision}/restore-preview` | `preview_record_restore` | Preview restoring a saved version |
 
 ## Root
 
@@ -161,6 +169,8 @@ that operation.
 
 | Method | Path | Operation ID | Summary |
 | --- | --- | --- | --- |
+| `GET` | `/api/security/approval-requests/guidance-reviews/{approval_request_id}` | `get_guidance_review` | Inspect the proposed guidance change |
+| `POST` | `/api/security/approval-requests/guidance-reviews/{approval_request_id}/approve` | `approve_guidance_review` | Confirm a reviewed guidance scope |
 | `GET` | `/api/security/approval-requests/{approval_request_id}` | `get_approval_request` | Get an approval request |
 | `POST` | `/api/security/approval-requests/{approval_request_id}/approvals` | `approve_operation` | Approve an operation once |
 | `POST` | `/api/security/approval-requests/{approval_request_id}/rejections` | `reject_operation` | Reject an operation |
@@ -184,6 +194,12 @@ The OpenAPI components define these named transport schemas:
 
 - `AcceptedCoverageView`
 - `AcceptedDiagramView`
+- `AffectedBinding`
+- `AffectedContract`
+- `AffectedProject`
+- `AffectedRelationship`
+- `AffectedRevision`
+- `AffectedScope`
 - `AnySourceName`
 - `ApplyDiagramCommand`
 - `ApplyDiagramCommandBatch`
@@ -239,6 +255,8 @@ The OpenAPI components define these named transport schemas:
 - `ClassAssertion`
 - `ClassAssertionReference`
 - `ConfiguredOperatingContractBinding`
+- `ConfirmRecordChange`
+- `ConfirmReview`
 - `ConformanceEngineRevision`
 - `ConformanceInputRevision`
 - `ConformanceRuntimeRevision`
@@ -307,7 +325,11 @@ The OpenAPI components define these named transport schemas:
 - `GenerateProjectSource`
 - `GeneratedProjectSource`
 - `GetWorkspaceContext`
+- `GuidanceChange`
+- `GuidanceDecision`
 - `GuidanceHealthFinding`
+- `GuidanceImpact`
+- `GuidancePreview`
 - `GuidanceRelationship`
 - `GuidanceRelationshipInput`
 - `GuidanceRelationshipPage`
@@ -387,11 +409,14 @@ The OpenAPI components define these named transport schemas:
 - `ReadTemplateManifests`
 - `ReceiptItem`
 - `Record`
+- `RecordBase`
 - `RecordCategory`
 - `RecordCategoryContentSchema`
+- `RecordHistoryPage`
 - `RecordJsonContent`
 - `RecordPage`
 - `RecordResourceContent`
+- `RecordRevision`
 - `RecordSummary`
 - `RegisterProject`
 - `RelativeSourcePath`
@@ -401,6 +426,7 @@ The OpenAPI components define these named transport schemas:
 - `RenderingPage`
 - `ReplaceGuidanceRelationships`
 - `ReplaceGuidanceScopes`
+- `ReplaceRecord`
 - `ReplaceWorkspaceBinding`
 - `Resource`
 - `ResourceManifest`
@@ -409,8 +435,11 @@ The OpenAPI components define these named transport schemas:
 - `ResultNotAsserted`
 - `ResultRequirement`
 - `ResultValue`
+- `ReviewedBinding`
+- `ReviewedPublication`
 - `RuleReference`
 - `RuleRevision`
+- `SaveRecord`
 - `Scaffolding`
 - `ScaffoldingInput`
 - `ScaffoldingPage`
@@ -424,6 +453,7 @@ The OpenAPI components define these named transport schemas:
 - `SearchRecords`
 - `SearchScaffoldings`
 - `ShapeHealthFinding`
+- `SnapshotWindow`
 - `SourceCaptureRevision`
 - `SourceEvidenceRecord`
 - `SourceNameReference`
@@ -432,6 +462,7 @@ The OpenAPI components define these named transport schemas:
 - `SourceTupleElementMode`
 - `SourceTypeSelector`
 - `SourceVersion`
+- `StaleRecord`
 - `StructuralCoordinate`
 - `StructuralDiagramKind`
 - `StructuralDocumentVersion`

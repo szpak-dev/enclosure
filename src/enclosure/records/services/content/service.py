@@ -2,13 +2,17 @@ import hashlib
 import json
 import mimetypes
 from dataclasses import dataclass
+from difflib import unified_diff
 
 from wireup import injectable
 
+from ....shared.contracts.guidance import GuidanceChange
 from ...errors import RecordsError
 from ...models import Category, CategorySchemaRevision, Record
 from ..categories.service import CategoryService
+from ..records.model import RecordInput
 from ..records.service import RecordService
+from ..tags.service import TagService
 from .model import (
     CategorySchemaRevisionReceipt,
     RecordCategory,
@@ -17,6 +21,7 @@ from .model import (
     RecordDetail,
     RecordJsonContent,
     RecordResourceContent,
+    RecordSnapshot,
     RecordSummary,
     RecordTag,
     ResourceManifest,
@@ -29,6 +34,7 @@ from .model import (
 class RecordContentService:
     records: RecordService
     categories: CategoryService
+    tags: TagService
 
     def record_summary(self, record: Record) -> RecordSummary:
         return RecordSummary(
@@ -44,25 +50,48 @@ class RecordContentService:
         )
 
     def record_detail(self, record: Record) -> RecordDetail:
-        content = self._canonical_json(record.content)
-        resources = self._resource_manifests(record)
-        resources_document = self._canonical_json([item.model_dump(mode="json") for item in resources])
-        return RecordDetail(
-            id=record.id,
-            title=record.title,
-            category=RecordCategory(
-                id=record.category.id,
-                title=record.category.title,
-                schema_version=record.category.schema_version,
-            ),
-            schema_version=record.schema_version,
-            tags=tuple(RecordTag(id=tag.id, name=tag.name) for tag in record.tags.all()),
-            content=record.content,
-            content_revision=self._revision(content),
-            content_total_characters=len(content),
-            resources=resources,
-            resources_revision=self._revision(resources_document),
-            resource_count=len(resources),
+        return self.records.repository.document(record).detail(record.id, record.title, record.revision)
+
+    def read_snapshot(self, snapshot: RecordSnapshot, offset: int, limit: int) -> RecordJsonContent:
+        document = self._canonical_json(snapshot.model_dump(mode="json"))
+        size = self._effective_limit(len(document), offset, limit)
+        end = self._next_offset(document, offset, size)
+        return RecordJsonContent(
+            record_id=snapshot.detail.id,
+            revision=self._revision(document),
+            offset=offset,
+            limit=size,
+            total_characters=len(document),
+            content=document[offset:end],
+            has_more=end < len(document),
+            next_offset=end,
+        )
+
+    def changes(self, current: RecordSnapshot, proposed: RecordInput, schema_version: int) -> GuidanceChange:
+        previous = current.input.model_dump(mode="json")
+        desired = proposed.model_dump(mode="json")
+        previous["schema_version"] = current.detail.schema_version
+        desired["schema_version"] = schema_version
+        self.categories.validate_content(proposed.category_id, schema_version, proposed.content)
+        payload_digest = self._revision(self._canonical_json([current.detail.revision, desired]))
+        previous["category"] = current.detail.category.title
+        previous["tags"] = sorted(tag.name for tag in current.detail.tags)
+        desired["category"] = self.categories.get(proposed.category_id).title
+        desired["tags"] = sorted(self.tags.get(tag_id).name for tag_id in proposed.tag_ids)
+        for document in (previous, desired):
+            del document["category_id"], document["tag_ids"]
+        diff = unified_diff(
+            json.dumps(previous, sort_keys=True, ensure_ascii=False, indent=2).splitlines(),
+            json.dumps(desired, sort_keys=True, ensure_ascii=False, indent=2).splitlines(),
+            fromfile="Saved version",
+            tofile="Proposed version",
+            lineterm="",
+        )
+        return GuidanceChange(
+            operation="record.update",
+            target=current.detail.id,
+            payload_digest=payload_digest,
+            differences=tuple(diff),
         )
 
     def read_record_content(
@@ -206,16 +235,7 @@ class RecordContentService:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
     def _resource_manifests(self, record: Record) -> tuple[ResourceManifest, ...]:
-        return tuple(
-            ResourceManifest(
-                path=resource.path,
-                language=resource.language,
-                media_type=self.media_type(resource.path),
-                size_bytes=len(resource.content.encode("utf-8")),
-                revision=self._revision(resource.content),
-            )
-            for resource in sorted(record.resources.all(), key=lambda item: item.path)
-        )
+        return self.records.repository.document(record).manifests()
 
     def _effective_limit(self, total: int, offset: int, limit: int) -> int:
         return max(1, total - offset) if limit == 0 else limit

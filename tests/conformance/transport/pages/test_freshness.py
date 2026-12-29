@@ -1,7 +1,9 @@
 from http import HTTPStatus
 
 import pytest
-from django.test import override_settings
+from django.test import Client, override_settings
+
+from tests.guidance_reviews import approve_guidance
 
 from ...artifacts_fixture import ArtifactPages, Collection, missing_directory
 from ...fixtures import Project, Source
@@ -69,7 +71,7 @@ def test_page_revision_cannot_cross_workspace(project: Project) -> None:
     pages.read()
 
 
-def test_guidance_change_invalidates_pages(project: Project) -> None:
+def test_guidance_change_invalidates_pages(project: Project, admin_client: Client) -> None:
     project.activate()
     report = project.report()
     pages = ArtifactPages(project, report["revision"])
@@ -77,16 +79,18 @@ def test_guidance_change_invalidates_pages(project: Project) -> None:
     binding = project.api.get(f"/api/projects/{project_id}/operating-contract-binding")
     reference = next(item for item in binding["effective_revision"]["references"] if item["kind"] == "guidance")
     record = project.api.get(f"/api/records/{reference['id']}")
-    project.api.put(
-        f"/api/records/{record['id']}",
-        {
-            "title": record["title"],
-            "category_id": record["category"]["id"],
-            "tag_ids": [tag["id"] for tag in record["tags"]],
-            "content": {**record["content"], "summary": "Example revised guidance"},
-            "resources": [],
-        },
-    )
+    url = f"/api/records/{record['id']}"
+    replacement = {
+        "title": record["title"],
+        "expected_revision": record["revision"],
+        "category_id": record["category"]["id"],
+        "tag_ids": [tag["id"] for tag in record["tags"]],
+        "content": {**record["content"], "summary": "Example revised guidance"},
+        "resources": [],
+    }
+    preview = project.api.post(url + "/update-preview", replacement, HTTPStatus.OK)
+    approve_guidance(admin_client, preview["receipt"])
+    project.api.put(url, {**replacement, "receipt": preview["receipt"]})
     for rejected in pages.read(HTTPStatus.UNPROCESSABLE_ENTITY).values():
         assert "inputs changed" in rejected["detail"]
     after = project.report()

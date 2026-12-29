@@ -1,0 +1,88 @@
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class AffectedProject(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(description="Identifier of a project affected by the proposal.")
+    title: str = Field(description="Project name shown to the reviewer.")
+
+
+class AffectedScope(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(description="Guidance scope identifier.")
+    project_id: str = Field(description="Project that owns the scope.")
+    position: int = Field(description="Position in the project guidance order.")
+    record_id: str = Field(description="Record selected by the scope.")
+
+
+class AffectedRelationship(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(description="Guidance relationship identifier.")
+    project_id: str = Field(description="Project that owns the relationship.")
+    source_record_id: str = Field(description="Record at the start of the relationship.")
+    target_record_id: str = Field(description="Record at the end of the relationship.")
+    kind: str = Field(description="How the two records are related.")
+
+
+class AffectedContract(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(description="Operating contract identifier.")
+    title: str = Field(description="Operating contract name shown to the reviewer.")
+
+
+class AffectedRevision(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(description="Immutable publication identifier.")
+    contract_id: str = Field(description="Contract that owns this revision.")
+    version: int = Field(description="Revision number within the contract.")
+
+
+class AffectedBinding(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    project_id: str = Field(description="Project using the contract.")
+    contract: AffectedContract = Field(description="Operating contract selected by the project.")
+    update_policy: str = Field(
+        pattern=r"^(pinned|follow-latest)$", description="Whether the project follows new publications or stays pinned."
+    )
+    bound_revision: int = Field(description="Revision selected when the binding was saved.")
+    effective_revision: AffectedRevision = Field(description="Revision currently used by the project.")
+
+
+class GuidanceChange(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    operation: str = Field(description="Proposed operation, including the saved version for a restore.")
+    target: str = Field(description="Record, contract or project targeted by the operation.")
+    payload_digest: str = Field(description="Fingerprint of the exact proposal and its base.")
+    differences: tuple[str, ...] = Field(description="Ordered changes for the reviewer to inspect.")
+
+
+class GuidanceImpact(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    projects: tuple[AffectedProject, ...] = Field(description="Projects that consume the affected guidance.")
+    scopes: tuple[AffectedScope, ...] = Field(description="Direct project references to affected records.")
+    relationships: tuple[AffectedRelationship, ...] = Field(
+        description="Guidance relationships that involve affected records."
+    )
+    revisions: tuple[AffectedRevision, ...] = Field(
+        description="Published revisions that reference the affected guidance."
+    )
+    bindings: tuple[AffectedBinding, ...] = Field(
+        description="Project bindings with their pinned or follow-latest behavior."
+    )
+
+
+class GuidancePreview(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    change: GuidanceChange = Field(description="Exact change under review.")
+    impact: GuidanceImpact = Field(description="Affected projects and published guidance.")
+    receipt: str = Field(description="Single-use receipt for this proposal, actor and audience.")
+    requires_approval: bool = Field(description="Whether a permitted human must approve this change before saving.")

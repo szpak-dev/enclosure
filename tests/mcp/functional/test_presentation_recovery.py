@@ -128,7 +128,8 @@ def test_oversized_mutation_stays_compact_and_recoverable() -> None:
     assert "content" not in data
     assert "resources" not in data
     assert created.structured_content["follow_ups"] == [
-        {"operation_id": "get_record", "arguments": {"record_id": data["id"]}}
+        {"operation_id": "find_record_versions", "arguments": {"record_id": data["id"]}},
+        {"operation_id": "get_record", "arguments": {"record_id": data["id"]}},
     ]
     assert_bounded(created)
 
@@ -140,6 +141,7 @@ def test_oversized_mutation_stays_compact_and_recoverable() -> None:
     assert {follow_up["operation_id"] for follow_up in verified.structured_content["follow_ups"]} == {
         "read_record_content",
         "read_record_resource_manifests",
+        "find_record_versions",
     }
     assert_bounded(verified)
 
@@ -176,22 +178,24 @@ def test_document_follow_up_uses_the_presentation_budget_and_reconstructs_exact_
             assert created.is_error is False, json.dumps(created.structured_content, indent=2)
             assert created.structured_content["status"] == "ok", json.dumps(created.structured_content, indent=2)
             record_id = created.structured_content["data"]["id"]
-            updated = await http_client.put(
-                f"/api/records/{record_id}",
-                json={
-                    "title": "Example document record",
-                    "content": {},
-                    "category_id": category.structured_content["data"]["id"],
-                    "tag_ids": [tag.structured_content["data"]["id"]],
-                    "resources": [
-                        {
-                            "path": "examples/document.py",
-                            "language": "python",
-                            "content": source,
-                        }
-                    ],
-                },
-            )
+            url = f"/api/records/{record_id}"
+            draft = {
+                "expected_revision": created.structured_content["data"]["revision"],
+                "title": "Example document record",
+                "content": {},
+                "category_id": category.structured_content["data"]["id"],
+                "tag_ids": [tag.structured_content["data"]["id"]],
+                "resources": [
+                    {
+                        "path": "examples/document.py",
+                        "language": "python",
+                        "content": source,
+                    }
+                ],
+            }
+            preview = await http_client.post(url + "/update-preview", json=draft)
+            assert preview.status_code == 200
+            updated = await http_client.put(url, json={**draft, "receipt": preview.json()["receipt"]})
             assert updated.status_code == 200
             record = await session.call_tool("get_record", {"record_id": record_id})
             manifest_follow_up = next(

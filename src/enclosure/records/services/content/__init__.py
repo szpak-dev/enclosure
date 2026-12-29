@@ -12,14 +12,12 @@ from .model import (
     ResourceManifestPage,
     TagPage,
 )
-from .service import RecordContentService
 
 __all__ = [
     "CategoryPage",
     "CategorySchemaRevisionReceipt",
     "RecordCategoryContentSchema",
     "RecordCategoryDetail",
-    "RecordContentService",
     "RecordDetail",
     "RecordJsonContent",
     "RecordPage",

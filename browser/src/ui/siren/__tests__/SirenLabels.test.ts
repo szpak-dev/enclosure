@@ -43,7 +43,7 @@ function collection(title?: string): Entity {
 }
 
 describe("Siren labels", () => {
-  it("shows titled resources with their identifiers", () => {
+  it("shows the title without exposing identifiers", () => {
     expect(
       collectionItemLabel(
         item(
@@ -53,7 +53,7 @@ describe("Siren labels", () => {
         0,
         true,
       ),
-    ).toBe("Enclosure (project-42)");
+    ).toBe("Enclosure");
   });
 
   it("keeps meaningful projected collection titles", () => {
@@ -80,20 +80,20 @@ describe("Siren labels", () => {
         0,
         true,
       ),
-    ).toBe("Record Category — Architecture");
+    ).toBe("Architecture");
     expect(
       collectionItemLabel(
         item({ name: "Testing" }, { title: "Record Category" }),
         1,
         true,
       ),
-    ).toBe("Record Category — Testing");
+    ).toBe("Testing");
   });
 
-  it("falls back through identifiers, self paths, and stable row numbers", () => {
+  it("uses row numbers without exposing identifiers or self paths", () => {
     expect(
       collectionItemLabel(item({ project_id: "project-42" }), 0, false),
-    ).toBe("project-42");
+    ).toBe("Record Category 1");
     expect(
       collectionItemLabel(
         Object.assign(new EmbeddedLink(), {
@@ -105,7 +105,7 @@ describe("Siren labels", () => {
         1,
         false,
       ),
-    ).toBe("42");
+    ).toBe("Resource 2");
     expect(collectionItemLabel(item({}), 2, false)).toBe("Record Category 3");
   });
 

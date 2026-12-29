@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Stack } from "@mantine/core";
+import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, type ReactNode } from "react";
 import { SirenResponseError } from "../../client/SirenError";
@@ -7,7 +7,6 @@ import {
   type ResourceActionErrorResolution,
 } from "../resource/ResourceActions";
 import { recordContract as contract } from "./RecordContract";
-import { RecordValue } from "./RecordPrimitives";
 
 type ActionsProps = {
   actions: readonly Action[];
@@ -63,6 +62,9 @@ export class RecordActions extends Component<ActionsProps> {
       Object.hasOwn(data, "category_id") && Object.hasOwn(data, "version");
     return (
       <Stack>
+        {this.props.collection === "tags" && (
+          <Text>{contract.string(data.name)}</Text>
+        )}
         {schemaReceipt ? (
           <Alert
             color="teal.9"
@@ -75,7 +77,7 @@ export class RecordActions extends Component<ActionsProps> {
         ) : (
           <></>
         )}
-        <RecordValue value={contract.jsonObject(data)} />
+
         <Group>
           <Button onClick={this.props.onRefresh}>Refresh view</Button>
           {entity.links

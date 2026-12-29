@@ -1,10 +1,14 @@
 from dataclasses import dataclass
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.db.models import QuerySet
 from wireup import injectable
 
+from ...security.services.actors import Actor
+from ...shared.contracts.guidance import GuidanceChange, GuidancePreview
 from ..api import schemas
+from ..errors import RecordConflict, RecordsError
 from ..models import Category, CategorySchemaRevision, Record, Tag
 from .categories.service import CategoryService
 from .content import (
@@ -12,7 +16,6 @@ from .content import (
     CategorySchemaRevisionReceipt,
     RecordCategoryContentSchema,
     RecordCategoryDetail,
-    RecordContentService,
     RecordDetail,
     RecordJsonContent,
     RecordPage,
@@ -21,9 +24,14 @@ from .content import (
     ResourceManifestPage,
     TagPage,
 )
-from .records.model import RecordInput, RecordResourceInput
+from .content.model import RecordRevision, RecordSnapshot
+from .content.service import RecordContentService
+from .records.impact import RecordImpact
+from .records.model import RecordInput
 from .records.service import RecordService
 from .tags.service import TagService
+
+__all__ = ["Actor", "RecordConflict", "RecordDetail", "RecordsService"]
 
 
 @injectable
@@ -33,6 +41,7 @@ class RecordsService:
     tags: TagService
     records: RecordService
     content: RecordContentService
+    impact: RecordImpact
 
     def create_category(self, data: schemas.CreateCategory) -> Category:
         return self.categories.create(data.title, data.content_schema)
@@ -113,20 +122,7 @@ class RecordsService:
 
     @transaction.atomic
     def create_record(self, data: schemas.WriteRecord) -> Record:
-        record_input = RecordInput(
-            title=data.title,
-            content=data.content,
-            category_id=data.category_id,
-            tag_ids=tuple(data.tag_ids),
-            resources=tuple(
-                RecordResourceInput(
-                    path=resource.path,
-                    language=resource.language,
-                    content=resource.content,
-                )
-                for resource in data.resources
-            ),
-        )
+        record_input = RecordInput.model_validate(data, from_attributes=True)
         schema_version = self.categories.current_schema_version(record_input.category_id)
         self.categories.validate_content(record_input.category_id, schema_version, record_input.content)
         self.tags.require_all(record_input.tag_ids)
@@ -162,37 +158,116 @@ class RecordsService:
     ) -> list[RecordSummary]:
         return [self.content.record_summary(record) for record in self.records.search(query, limit, record_ids)]
 
+    def record_history(self, id: str, offset: int, limit: int) -> tuple[RecordRevision, ...]:
+        return self.records.history(id, offset, limit)
+
+    def read_record_snapshot(self, id: str, revision: int, offset: int, limit: int) -> RecordJsonContent:
+        return self.content.read_snapshot(self.records.snapshot(id, revision), offset, limit)
+
+    def replacement(self, id: str, data: schemas.ReplaceRecord) -> tuple[RecordInput, int, GuidanceChange]:
+        current = self.records.snapshot(id, data.expected_revision)
+        proposed = RecordInput.model_validate(data, from_attributes=True)
+        version = (
+            current.detail.schema_version
+            if current.detail.category.id == proposed.category_id
+            else self.categories.current_schema_version(proposed.category_id)
+        )
+        return proposed, version, self.content.changes(current, proposed, version)
+
+    def restoration(self, id: str, revision: int, expected_revision: int) -> tuple[RecordSnapshot, GuidanceChange]:
+        current = self.records.snapshot(id, expected_revision)
+        source = self.records.snapshot(id, revision)
+        try:
+            change = self.content.changes(current, source.input, source.detail.schema_version)
+        except ObjectDoesNotExist as error:
+            raise RecordsError(
+                "A saved category, schema or tag is unavailable. You can still inspect the saved version."
+            ) from error
+        return source, change.model_copy(update={"operation": f"record.restore.{revision}"})
+
+    def deletion(self, id: str, expected_revision: int) -> GuidanceChange:
+        current = self.records.snapshot(id, expected_revision)
+        return GuidanceChange(
+            operation="record.delete",
+            target=id,
+            payload_digest=str(expected_revision),
+            differences=(f"Delete {current.detail.title} and its entire version history.",),
+        )
+
     @transaction.atomic
-    def update_record(self, id: str, data: schemas.WriteRecord) -> Record:
-        record_input = RecordInput(
-            title=data.title,
-            content=data.content,
-            category_id=data.category_id,
-            tag_ids=tuple(data.tag_ids),
-            resources=tuple(
-                RecordResourceInput(
-                    path=resource.path,
-                    language=resource.language,
-                    content=resource.content,
-                )
-                for resource in data.resources
-            ),
-        )
-        current_schema_version = self.categories.current_schema_version(record_input.category_id)
-        schema_version = self.records.schema_version(
-            id,
-            record_input.category_id,
-            current_schema_version,
-        )
-        self.categories.validate_content(record_input.category_id, schema_version, record_input.content)
-        self.tags.require_all(record_input.tag_ids)
-        return self.records.update(id, record_input, schema_version)
+    def preview_record_update(
+        self,
+        id: str,
+        data: schemas.ReplaceRecord,
+        actor: Actor,
+    ) -> GuidancePreview:
+        impact = self.impact.record(id)
+        self.records.lock_revision(id, data.expected_revision)
+        _, _, change = self.replacement(id, data)
+        return self.impact.preview(actor, change, impact)
 
-    def update_record_detail(self, id: str, data: schemas.WriteRecord) -> RecordDetail:
-        return self.content.record_detail(self.update_record(id, data))
+    @transaction.atomic
+    def update_record_detail(
+        self,
+        id: str,
+        data: schemas.ReplaceRecord,
+        actor: Actor,
+        receipt: str,
+    ) -> RecordDetail:
+        impact = self.impact.record(id)
+        proposed, version, change = self.replacement(id, data)
+        self.impact.authorize(actor, change, impact, receipt)
+        return self.content.record_detail(self.records.update(id, proposed, version, data.expected_revision))
 
-    def delete_record(self, id: str) -> None:
-        self.records.delete(id)
+    @transaction.atomic
+    def preview_record_restore(
+        self,
+        id: str,
+        revision: int,
+        expected_revision: int,
+        actor: Actor,
+    ) -> GuidancePreview:
+        impact = self.impact.record(id)
+        self.records.lock_revision(id, expected_revision)
+        _, change = self.restoration(id, revision, expected_revision)
+        return self.impact.preview(actor, change, impact)
+
+    @transaction.atomic
+    def restore_record(
+        self,
+        id: str,
+        revision: int,
+        expected_revision: int,
+        actor: Actor,
+        receipt: str,
+    ) -> RecordDetail:
+        impact = self.impact.record(id)
+        source, change = self.restoration(id, revision, expected_revision)
+        self.impact.authorize(actor, change, impact, receipt)
+        return self.content.record_detail(self.records.restore(id, source, expected_revision))
+
+    @transaction.atomic
+    def preview_record_delete(
+        self,
+        id: str,
+        expected_revision: int,
+        actor: Actor,
+    ) -> GuidancePreview:
+        impact = self.impact.record(id)
+        self.records.lock_revision(id, expected_revision)
+        return self.impact.preview(actor, self.deletion(id, expected_revision), impact)
+
+    @transaction.atomic
+    def delete_record(
+        self,
+        id: str,
+        expected_revision: int,
+        actor: Actor,
+        receipt: str,
+    ) -> None:
+        impact = self.impact.record(id)
+        self.impact.authorize(actor, self.deletion(id, expected_revision), impact, receipt)
+        self.records.delete(id, expected_revision)
 
     def read_record_resource(
         self,

@@ -1,5 +1,7 @@
+from collections.abc import Callable
 from typing import Annotated
 
+from django.http import HttpRequest
 from modwire_hex.django import DjangoRequest
 from ninja import Path, Query, Status
 from ninja_extra import ControllerBase, api_controller, http_get, route
@@ -13,8 +15,10 @@ from sirenity import (
     siren_pagination,
 )
 
+from ...shared.contracts.guidance import GuidancePreview
+from ...shared.http.authentication import DjangoActorAuthenticator
 from ...shared.http.permissions import ReadSecurityPermission, SecurityPermission
-from ..services.facade import RecordsService
+from ..services.facade import Actor, RecordConflict, RecordDetail, RecordsService
 from . import schemas
 
 
@@ -93,6 +97,19 @@ class TagsController(ControllerBase):
 
 @api_controller("/records", tags=["Records"], permissions=[SecurityPermission])
 class RecordsController(ControllerBase):
+    def guarded[T](
+        self,
+        request: HttpRequest,
+        operation: Callable[[RecordsService, Actor], T],
+        status: int,
+    ) -> Status[T] | Status[schemas.StaleRecord]:
+        records = DjangoRequest.resolve(request, RecordsService)
+        actor = DjangoRequest.resolve(request, DjangoActorAuthenticator).bound_actor(request)
+        try:
+            return Status(status, operation(records, actor))
+        except RecordConflict as error:
+            return Status(409, schemas.StaleRecord(detail=str(error)))
+
     @route.post(
         "",
         response={201: schemas.Record},
@@ -308,6 +325,12 @@ class RecordsController(ControllerBase):
                 rel="item",
                 scope=SirenScope.ENTITY,
             ),
+            "versions": SirenFollowUp(
+                operation_id="find_record_versions",
+                parameters={"path.record_id": "id"},
+                rel="collection",
+                scope=SirenScope.COLLECTION,
+            ),
             "resource_manifests": SirenFollowUp(
                 operation_id="read_record_resource_manifests",
                 parameters={
@@ -421,31 +444,186 @@ class RecordsController(ControllerBase):
             query.limit,
         )
 
+    @siren_pagination(
+        http_get,
+        "/{record_id}/versions",
+        response=schemas.RecordHistoryPage,
+        operation_id="find_record_versions",
+        continuation={"offset": "next_offset", "limit": "limit"},
+        source_inputs={"record_id": SirenSourceInput(location="path", name="record_id")},
+        item_follow_ups={
+            "snapshot": SirenItemFollowUp(
+                operation_id="read_record_snapshot",
+                parameters={"path.revision": "revision"},
+                source_inputs={"record_id": SirenSourceInput(location="path", name="record_id")},
+                rel="item",
+                scope=SirenScope.ENTITY,
+                item_collection="items",
+            ),
+        },
+        status=200,
+        summary="List saved versions",
+        description="Read a page of the record history, newest first.",
+    )
+    def history(
+        self,
+        request: HttpRequest,
+        record_id: Annotated[str, Path(description="Record identifier.")],
+        query: Query[schemas.FindPage],
+    ) -> schemas.RecordHistoryPage:
+        versions = DjangoRequest.resolve(request, RecordsService).record_history(
+            record_id, query.offset, query.limit + 1
+        )
+        items = [schemas.RecordRevision.model_validate(version) for version in versions[: query.limit]]
+        return schemas.RecordHistoryPage(
+            items=items,
+            has_more=len(versions) > query.limit,
+            next_offset=query.offset + len(items),
+            limit=query.limit,
+        )
+
+    @SirenContinuation(
+        http_get,
+        "/{record_id}/versions/{revision}",
+        response=schemas.RecordJsonContent,
+        operation_id="read_record_snapshot",
+        continuation={"offset": "next_offset", "limit": "limit"},
+        source_inputs={
+            "record_id": SirenSourceInput(location="path", name="record_id"),
+            "revision": SirenSourceInput(location="path", name="revision"),
+        },
+        summary="Read a saved version",
+        description="Read a bounded portion of a saved record including the original attachments.",
+    )
+    def snapshot(
+        self,
+        request: HttpRequest,
+        record_id: Annotated[str, Path(description="Record identifier.")],
+        revision: Annotated[int, Path(ge=1, description="Saved version.")],
+        query: Query[schemas.SnapshotWindow],
+    ) -> schemas.RecordJsonContent:
+        page = DjangoRequest.resolve(request, RecordsService).read_record_snapshot(
+            record_id,
+            revision,
+            query.offset,
+            query.limit,
+        )
+        return schemas.RecordJsonContent.model_validate(page)
+
+    @route.post(
+        "/{record_id}/update-preview",
+        response={200: GuidancePreview, 409: schemas.StaleRecord},
+        operation_id="preview_record_update",
+        summary="Review the full replacement and affected projects",
+        description="Review the full replacement and affected projects.",
+    )
+    def preview_record_update(
+        self,
+        request: HttpRequest,
+        record_id: Annotated[str, Path(description="Record identifier.")],
+        body: schemas.ReplaceRecord,
+    ) -> Status[GuidancePreview] | Status[schemas.StaleRecord]:
+        return self.guarded(
+            request,
+            lambda records, actor: records.preview_record_update(record_id, body, actor),
+            200,
+        )
+
     @route.put(
         "/{record_id}",
-        response=schemas.Record,
+        response={200: schemas.Record, 409: schemas.StaleRecord},
         operation_id="update_record",
-        summary="Update a record",
-        description="Replace a record's category, tags, content, and source resources.",
+        summary="Save a reviewed record against its original version",
+        description="Save a reviewed record against its original version.",
     )
-    def update(
+    def update_record(
         self,
-        request,
+        request: HttpRequest,
         record_id: Annotated[str, Path(description="Record identifier.")],
-        body: schemas.WriteRecord,
-    ):
-        return DjangoRequest.resolve(request, RecordsService).update_record_detail(
-            record_id,
-            body,
+        body: schemas.SaveRecord,
+    ) -> Status[RecordDetail] | Status[schemas.StaleRecord]:
+        return self.guarded(
+            request,
+            lambda records, actor: records.update_record_detail(record_id, body, actor, body.receipt),
+            200,
+        )
+
+    @route.post(
+        "/{record_id}/versions/{revision}/restore-preview",
+        response={200: GuidancePreview, 409: schemas.StaleRecord},
+        operation_id="preview_record_restore",
+        summary="Preview restoring a saved version",
+        description="Preview restoring a saved version.",
+    )
+    def preview_record_restore(
+        self,
+        request: HttpRequest,
+        record_id: Annotated[str, Path(description="Record identifier.")],
+        revision: Annotated[int, Path(ge=1, description="Version to restore.")],
+        body: schemas.RecordBase,
+    ) -> Status[GuidancePreview] | Status[schemas.StaleRecord]:
+        return self.guarded(
+            request,
+            lambda records, actor: records.preview_record_restore(record_id, revision, body.expected_revision, actor),
+            200,
+        )
+
+    @route.post(
+        "/{record_id}/versions/{revision}/restore",
+        response={200: schemas.Record, 409: schemas.StaleRecord},
+        operation_id="restore_record",
+        summary="Restore a reviewed version as a new save",
+        description="Restore a reviewed version as a new save.",
+    )
+    def restore_record(
+        self,
+        request: HttpRequest,
+        record_id: Annotated[str, Path(description="Record identifier.")],
+        revision: Annotated[int, Path(ge=1, description="Version to restore.")],
+        body: schemas.ConfirmRecordChange,
+    ) -> Status[RecordDetail] | Status[schemas.StaleRecord]:
+        return self.guarded(
+            request,
+            lambda records, actor: records.restore_record(
+                record_id, revision, body.expected_revision, actor, body.receipt
+            ),
+            200,
+        )
+
+    @route.post(
+        "/{record_id}/delete-preview",
+        response={200: GuidancePreview, 409: schemas.StaleRecord},
+        operation_id="preview_record_delete",
+        summary="Preview deletion and affected projects",
+        description="Preview deletion and affected projects.",
+    )
+    def preview_record_delete(
+        self,
+        request: HttpRequest,
+        record_id: Annotated[str, Path(description="Record identifier.")],
+        body: schemas.RecordBase,
+    ) -> Status[GuidancePreview] | Status[schemas.StaleRecord]:
+        return self.guarded(
+            request,
+            lambda records, actor: records.preview_record_delete(record_id, body.expected_revision, actor),
+            200,
         )
 
     @route.delete(
         "/{record_id}",
-        response={204: None},
+        response={204: None, 409: schemas.StaleRecord},
         operation_id="delete_record",
-        summary="Delete a record",
-        description="Permanently delete a record and its source resources.",
+        summary="Permanently delete the reviewed record and history",
+        description="Permanently delete the reviewed record and history.",
     )
-    def delete(self, request, record_id: Annotated[str, Path(description="Record identifier.")]):
-        DjangoRequest.resolve(request, RecordsService).delete_record(record_id)
-        return Status(204, None)
+    def delete_record(
+        self,
+        request: HttpRequest,
+        record_id: Annotated[str, Path(description="Record identifier.")],
+        query: Query[schemas.ConfirmRecordChange],
+    ) -> Status[None] | Status[schemas.StaleRecord]:
+        return self.guarded(
+            request,
+            lambda records, actor: records.delete_record(record_id, query.expected_revision, actor, query.receipt),
+            204,
+        )

@@ -29,7 +29,7 @@ export const Records: Story = {
       "",
     );
     await userEvent.click(
-      canvas.getByRole("link", { name: "Open Example decisions" }),
+      canvas.getByRole("link", { name: /Example decisions/ }),
     );
     await expect(
       await canvas.findByRole("heading", { name: "Example decisions" }),
@@ -58,7 +58,7 @@ export const RecordDetails: Story = {
     await expect(canvas.getByText(/"summary":/)).toBeVisible();
     await userEvent.click(canvas.getByRole("radio", { name: "Reading" }));
     await userEvent.click(
-      canvas.getByRole("button", { name: "Open examples/notes.md" }),
+      canvas.getByRole("link", { name: /examples\/notes.md/ }),
     );
     await expect(await canvas.findByText(/Example notes/)).toBeVisible();
   },
@@ -109,10 +109,12 @@ export const EditRecord: Story = {
       name: "Title",
     });
     await waitFor(() =>
-      expect(body.getByRole("button", { name: "Save changes" })).toBeEnabled(),
+      expect(
+        body.getByRole("button", { name: "Review changes" }),
+      ).toBeEnabled(),
     );
     await userEvent.clear(title);
-    await userEvent.click(body.getByRole("button", { name: "Save changes" }));
+    await userEvent.click(body.getByRole("button", { name: "Review changes" }));
     await waitFor(() => expect(title).toHaveFocus());
     await expect(normal.writes).not.toHaveBeenCalled();
     await userEvent.type(title, "Example revised record");
@@ -123,11 +125,20 @@ export const EditRecord: Story = {
       ).toBeVisible(),
     );
     await userEvent.click(body.getByRole("button", { name: "Keep editing" }));
-    await userEvent.click(body.getByRole("button", { name: "Save changes" }));
+    await userEvent.click(body.getByRole("button", { name: "Review changes" }));
+    await expect(
+      await body.findByText("Example proposed change"),
+    ).toBeVisible();
+    await expect(normal.writes).not.toHaveBeenCalled();
+    await userEvent.click(
+      await body.findByRole("button", { name: "Save changes" }),
+    );
     await waitFor(() =>
       expect(normal.writes).toHaveBeenCalledWith(
         expect.objectContaining({
           title: "Example revised record",
+          expected_revision: 1,
+          receipt: "example-receipt",
           category_id: "example-notes",
           tag_ids: ["example-reference", "example-reviewed"],
           content: normal.content,
@@ -171,7 +182,7 @@ export const PreparingEditor: Story = {
       await body.findByRole("status", { name: "Preparing editor" }),
     ).toBeVisible();
     await expect(
-      body.queryByRole("button", { name: "Save changes" }),
+      body.queryByRole("button", { name: "Review changes" }),
     ).not.toBeInTheDocument();
   },
   args: { initial: "editor", scenario: "loading" },
@@ -186,14 +197,16 @@ export const ResourceLoadFailure: Story = {
     const body = within(canvasElement.ownerDocument.body);
     await expect(await body.findByText("Editor unavailable")).toBeVisible();
     await expect(
-      body.queryByRole("button", { name: "Save changes" }),
+      body.queryByRole("button", { name: "Review changes" }),
     ).not.toBeInTheDocument();
     loadFailureData.recover();
     await userEvent.click(
       body.getByRole("button", { name: "Reload and retry" }),
     );
     await waitFor(() =>
-      expect(body.getByRole("button", { name: "Save changes" })).toBeEnabled(),
+      expect(
+        body.getByRole("button", { name: "Review changes" }),
+      ).toBeEnabled(),
     );
   },
   args: { initial: "editor", scenario: "load-failure" },
@@ -208,7 +221,7 @@ export const StaleResources: Story = {
       await body.findByText(/Resource content changed/),
     ).toBeVisible();
     await expect(
-      body.queryByRole("button", { name: "Save changes" }),
+      body.queryByRole("button", { name: "Review changes" }),
     ).not.toBeInTheDocument();
   },
   args: { initial: "editor", scenario: "stale" },
@@ -220,11 +233,9 @@ export const Categories: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Next page" }));
     await expect(
-      await canvas.findByRole("button", { name: "Open Decisions" }),
+      await canvas.findByRole("link", { name: /Decisions/ }),
     ).toBeVisible();
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Open Decisions" }),
-    );
+    await userEvent.click(canvas.getByRole("link", { name: /Decisions/ }));
     await expect(
       await canvas.findByRole("heading", { name: "Decisions" }),
     ).toBeVisible();
@@ -295,7 +306,7 @@ export const Resources: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("examples/notes.md")).toBeVisible();
     await userEvent.click(
-      canvas.getByRole("button", { name: "Open examples/notes.md" }),
+      canvas.getByRole("link", { name: /examples\/notes.md/ }),
     );
     await expect(await canvas.findByText(/Example notes/)).toBeVisible();
   },
@@ -317,16 +328,16 @@ export const SourcePages: Story = {
 export const ProtectedRecord: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
-    await userEvent.click(body.getByRole("button", { name: "Delete record" }));
     await userEvent.click(
-      await body.findByRole("button", { name: "Continue" }),
+      body.getByRole("button", { name: "Review deletion" }),
     );
-    const dialog = await body.findByRole("dialog", { name: "Delete record" });
     await userEvent.click(
-      within(dialog).getByRole("button", { name: "Delete record" }),
+      await body.findByRole("button", {
+        name: "Permanently delete record and history",
+      }),
     );
     await expect(
-      await body.findByText("Action could not proceed", { exact: true }),
+      await body.findByText(/in use and cannot be deleted/),
     ).toBeVisible();
     await expect(
       body.getByRole("heading", { name: "Example decisions", hidden: true }),
@@ -340,13 +351,13 @@ export const ProtectedRecord: Story = {
 export const ApprovalRequired: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
-    await userEvent.click(body.getByRole("button", { name: "Delete record" }));
     await userEvent.click(
-      await body.findByRole("button", { name: "Continue" }),
+      body.getByRole("button", { name: "Review deletion" }),
     );
-    const dialog = await body.findByRole("dialog", { name: "Delete record" });
     await userEvent.click(
-      within(dialog).getByRole("button", { name: "Delete record" }),
+      await body.findByRole("button", {
+        name: "Permanently delete record and history",
+      }),
     );
     await expect(
       await body.findByText("One-time approval required", { exact: true }),
@@ -372,11 +383,16 @@ export const SaveFailure: Story = {
       name: "Title",
     });
     await waitFor(() =>
-      expect(body.getByRole("button", { name: "Save changes" })).toBeEnabled(),
+      expect(
+        body.getByRole("button", { name: "Review changes" }),
+      ).toBeEnabled(),
     );
     await userEvent.clear(title);
     await userEvent.type(title, "Example preserved draft");
-    await userEvent.click(body.getByRole("button", { name: "Save changes" }));
+    await userEvent.click(body.getByRole("button", { name: "Review changes" }));
+    await userEvent.click(
+      await body.findByRole("button", { name: "Save changes" }),
+    );
     await expect(
       await body.findByText(/Example temporary failure/),
     ).toBeVisible();
@@ -399,13 +415,13 @@ export const DeleteRecord: Story = {
   beforeEach: () => deleteData.reset(),
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
-    await userEvent.click(body.getByRole("button", { name: "Delete record" }));
     await userEvent.click(
-      await body.findByRole("button", { name: "Continue" }),
+      body.getByRole("button", { name: "Review deletion" }),
     );
-    const dialog = await body.findByRole("dialog", { name: "Delete record" });
     await userEvent.click(
-      within(dialog).getByRole("button", { name: "Delete record" }),
+      await body.findByRole("button", {
+        name: "Permanently delete record and history",
+      }),
     );
     await expect(
       await within(canvasElement).findByText("No records yet"),
@@ -428,7 +444,7 @@ export const EmptySearch: Story = {
     await expect(await canvas.findByText("No matching records")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: /Clear/ }));
     await expect(
-      canvas.getByRole("link", { name: "Open Example decisions" }),
+      canvas.getByRole("link", { name: /Example decisions/ }),
     ).toBeVisible();
   },
 };
@@ -450,7 +466,29 @@ export const SearchFailure: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Retry search" }));
     await expect(await canvas.findByText(/Results for/)).toBeVisible();
     await expect(
-      canvas.getByRole("link", { name: "Open Example decisions" }),
+      canvas.getByRole("link", { name: /Example decisions/ }),
     ).toBeVisible();
+  },
+};
+
+export const ConcurrentEdit: Story = {
+  args: { initial: "editor", scenario: "conflict" },
+  parameters: {
+    msw: { handlers: new RecordsPreviewData("conflict").handlers() },
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const title = await body.findByRole("textbox", { name: "Title" });
+    await userEvent.clear(title);
+    await userEvent.type(title, "Example unsaved title");
+    await userEvent.click(body.getByRole("button", { name: "Review changes" }));
+    await userEvent.click(
+      await body.findByRole("button", { name: "Compare latest save" }),
+    );
+    await expect(await body.findByText("Example decisions")).toBeVisible();
+    await expect(title).toHaveValue("Example unsaved title");
+    await expect(
+      body.getByRole("button", { name: "Review changes" }),
+    ).toBeDisabled();
   },
 };

@@ -1,6 +1,8 @@
 import pytest
 from django.test import Client
 
+from ..guidance_reviews import previewed
+
 
 def create_dependencies(client: Client) -> tuple[dict, dict]:
     category_response = client.post(
@@ -167,9 +169,10 @@ def test_record_replacement_attack_preserves_complete_public_state_and_the_corre
     original = created.json()
     valid = record_input(category["id"], tag["id"])
     valid["title"] = "Recovered replacement"
+    valid["expected_revision"] = original["revision"]
 
-    rejected = client.put(
-        f"/api/records/{original['id']}",
+    rejected = client.post(
+        f"/api/records/{original['id']}/update-preview",
         data={**valid, "content": {"name": 7}},
         content_type="application/json",
     )
@@ -180,7 +183,7 @@ def test_record_replacement_attack_preserves_complete_public_state_and_the_corre
 
     recovered = client.put(
         f"/api/records/{original['id']}",
-        data=valid,
+        data=previewed(client, f"/api/records/{original['id']}/update-preview", valid),
         content_type="application/json",
     )
 

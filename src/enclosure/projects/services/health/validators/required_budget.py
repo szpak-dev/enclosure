@@ -25,7 +25,10 @@ class RequiredBudgetValidator(GuidanceValidator):
                 GuidanceRule.GUIDANCE_OVERSIZED,
                 graph.project_id,
                 guidance_ids,
-                f"Required guidance uses {used} characters; the project limit is {self.max_characters}.",
+                (
+                    f"Required guidance uses {used} characters. The project limit is {self.max_characters}. "
+                    "Read in bounded pages or fork and rebind locally. Do not trim shared records."
+                ),
                 RemediationCategory.BUDGET,
             ),
         )

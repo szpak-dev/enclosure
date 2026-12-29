@@ -1,20 +1,6 @@
-import {
-  Accordion,
-  Alert,
-  Badge,
-  Button,
-  Group,
-  List,
-  Skeleton,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Alert, Button, Group, List, Skeleton, Stack } from "@mantine/core";
 import { Component, type ReactNode } from "react";
-import {
-  Identity,
-  ResourcePage,
-  Section,
-} from "../resource/ResourcePrimitives";
+import { ResourcePage, Section } from "../resource/ResourcePrimitives";
 import type { SirenEntityProps } from "../siren/SirenEntity";
 import { SirenContinuation } from "../siren/SirenContinuation";
 import { recordContract as contract, type JsonObject } from "./RecordContract";
@@ -54,7 +40,7 @@ function ClassificationCollectionView(props: SirenEntityProps): ReactNode {
       {props.entity.entities.length ? (
         <List
           listStyleType="none"
-          spacing="md"
+          spacing="xs"
           styles={{
             itemWrapper: { width: "100%" },
             itemLabel: { width: "100%" },
@@ -67,38 +53,16 @@ function ClassificationCollectionView(props: SirenEntityProps): ReactNode {
             const target = contract.target(item);
             return (
               <List.Item key={id}>
-                <Group justify="space-between" wrap="nowrap" w="100%">
-                  <Stack gap={4} miw={0}>
-                    {target.kind === "available" ? (
-                      <RecordLink
-                        target={target.value}
-                        onFollow={props.onFollow}
-                      >
-                        {label}
-                      </RecordLink>
-                    ) : (
-                      <Text>{label}</Text>
-                    )}
-                    {category ? (
-                      <Badge variant="light">
-                        Schema v{contract.number(data.schema_version)}
-                      </Badge>
-                    ) : (
-                      <></>
-                    )}
-                  </Stack>
-                  {target.kind === "available" ? (
-                    <Button
-                      variant="light"
-                      aria-label={`Open ${label}`}
-                      onClick={() => props.onFollow(target.value)}
-                    >
-                      Open
-                    </Button>
-                  ) : (
-                    <Text>Navigation unavailable</Text>
-                  )}
-                </Group>
+                <RecordLink
+                  label={label}
+                  target={target}
+                  onFollow={props.onFollow}
+                  description={
+                    category
+                      ? `Schema v${contract.number(data.schema_version)}`
+                      : ""
+                  }
+                />
               </List.Item>
             );
           })}
@@ -194,9 +158,8 @@ class CategoryDetailView extends Component<SirenEntityProps, SchemaLoad> {
     return (
       <ResourcePage
         title={contract.string(data.title)}
-        description="Record category and its current content schema."
+        description={`Schema v${contract.number(data.schema_version)}`}
       >
-        <Badge>Schema v{contract.number(data.schema_version)}</Badge>
         <RecordActions
           actions={actions}
           values={values}
@@ -229,23 +192,6 @@ class CategoryDetailView extends Component<SirenEntityProps, SchemaLoad> {
             <RecordContent value={this.state.value} />
           )}
         </Section>
-        <Accordion>
-          <Accordion.Item value="technical">
-            <Accordion.Control>Technical details</Accordion.Control>
-            <Accordion.Panel>
-              <Stack>
-                <Identity
-                  label="Category ID"
-                  value={contract.string(data.id)}
-                />
-                <Identity
-                  label="Schema revision"
-                  value={contract.string(data.content_schema_revision)}
-                />
-              </Stack>
-            </Accordion.Panel>
-          </Accordion.Item>
-        </Accordion>
         <RecordActions
           actions={this.props.entity.actions.filter(
             (action) => action.name === "delete_record_category",
@@ -279,7 +225,6 @@ function TagDetailView(props: SirenEntityProps): ReactNode {
         danger={false}
         collection="tags"
       />
-      <Identity label="Tag ID" value={tag.id} />
       <RecordActions
         actions={props.entity.actions.filter(
           (action) => action.name === "delete_record_tag",

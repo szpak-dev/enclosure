@@ -1,4 +1,4 @@
-import type { Entity, Target } from "@siren-js/client";
+import type { Action, Entity, Target } from "@siren-js/client";
 import Ajv2020 from "ajv/dist/2020";
 import type { RJSFSchema } from "@rjsf/utils";
 import {
@@ -18,7 +18,9 @@ export type PreparedRecord = {
   categories: RecordChoice[];
   tags: RecordChoice[];
   languages: RecordChoice[];
-  original: Available<RecordDetail>;
+  original:
+    | { kind: "unavailable" }
+    | { kind: "available"; value: RecordDetail; preview: Action };
 };
 
 export class RecordLoader {
@@ -82,17 +84,37 @@ export class RecordLoader {
       };
     const entity = await this.load(source.value);
     const detail = contract.detail(entity);
-    const resources = await this.resources(entity, detail);
+    const preview = contract.required(
+      contract.action(entity, "preview_record_update"),
+      "This record does not offer a guarded update.",
+    );
+    const read = contract.required(
+      contract.action(entity, "read_record_content"),
+      "The original source cannot be loaded.",
+    );
+    const [resources, sourceText] = await Promise.all([
+      this.resources(entity, detail),
+      this.text(
+        contract.query(read, {
+          expected_revision: detail.contentRevision,
+          offset: 0,
+          limit: 10000,
+        }),
+        detail.contentRevision,
+        { record_id: detail.id },
+      ),
+    ]);
+    const content = contract.parseContent(sourceText);
     return {
       categories,
       tags,
       languages,
-      original: { kind: "available", value: detail },
+      original: { kind: "available", value: detail, preview },
       draft: {
         title: detail.title,
         categoryId: detail.category.id,
         tagIds: detail.tags.map((tag) => tag.id),
-        content: JSON.stringify(detail.content, null, 2),
+        content: JSON.stringify(content, null, 2),
         resources,
       },
     };
@@ -215,12 +237,14 @@ export class RecordLoader {
     target: Target,
     revision: string,
     identity: Record<string, string | number>,
+    firstPage?: Entity,
   ): Promise<string> {
     const seen = new Set<string>();
     let content = "";
     while (true) {
       this.visit(seen, target);
-      const page = await this.load(target);
+      const page = firstPage ?? (await this.load(target));
+      firstPage = undefined;
       const data = contract.object(page.properties);
       if (
         contract.string(data.revision) !== revision ||

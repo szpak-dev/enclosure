@@ -1,0 +1,11 @@
+# Review changes
+
+{{ presentation_summary }}
+
+Receipt `{{ data.receipt }}`
+{% for project in data.impact.projects %}
+- {{ project.title }}
+{% endfor %}
+{% for difference in data.change.differences %}
+{{ difference }}
+{% endfor %}

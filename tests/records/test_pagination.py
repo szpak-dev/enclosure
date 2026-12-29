@@ -92,7 +92,8 @@ def test_sirenity_owns_record_manifest_navigation_links() -> None:
     detail = schema["paths"]["/api/records/{record_id}"]["get"]
     manifests = schema["paths"]["/api/records/{record_id}/resource-manifests"]["get"]
 
-    assert set(detail["responses"]["200"]["links"]) == {"content", "resource_manifests"}
+    assert set(detail["responses"]["200"]["links"]) == {"content", "resource_manifests", "versions"}
+    assert detail["responses"]["200"]["links"]["versions"]["operationId"] == "find_record_versions"
     assert manifests["responses"]["200"]["links"] == {
         "next": {
             "operationId": "read_record_resource_manifests",

@@ -2,6 +2,12 @@ from datetime import datetime
 
 from ninja import Field, Schema
 
+from ...shared.contracts.guidance import GuidancePreview
+
+
+class GuidanceDecision(GuidancePreview):
+    scope_digest: str = Field(description="Exact change and audience confirmed by the signed-in reviewer.")
+
 
 class ApprovalRequest(Schema):
     id: str = Field(..., description="Approval request identifier.")
@@ -43,3 +49,7 @@ class AuditEventPage(Schema):
 class FindAuditEvents(Schema):
     offset: int = Field(0, ge=0, description="Zero-based audit-event offset.")
     limit: int = Field(25, ge=1, le=100, description="Maximum audit events returned by the page.")
+
+
+class ConfirmReview(Schema):
+    scope_digest: str = Field(pattern=r"^[a-f0-9]{64}$", description="Exact reviewed request payload digest.")

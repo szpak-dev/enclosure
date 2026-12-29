@@ -5,6 +5,7 @@ from django.db import transaction
 from pydantic import JsonValue
 from wireup import injectable
 
+from ...security.services.actors import Actor
 from ...shared.contracts.architecture import ArchitectureContractPublication
 from ...shared.contracts.evidence import ArchitectureEvidencePage
 from ...shared.contracts.explorer import (
@@ -14,6 +15,7 @@ from ...shared.contracts.explorer import (
     ProjectConformanceOutline,
     WorkspaceConformanceResult,
 )
+from ...shared.contracts.guidance import GuidancePreview
 from ...shared.contracts.health import HealthFindingKind, HealthFindingPage, ProjectHealthReport
 from ...shared.contracts.manifest import ArchitectureContractManifest
 from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureOmissionPage, ArchitectureReceiptPage
@@ -260,24 +262,55 @@ class ProjectsService:
     def get_operating_contract(self, contract_id: str) -> OperatingContract:
         return self.contracts.get(contract_id)
 
+    @transaction.atomic
+    def preview_operating_contract_revision(
+        self,
+        contract_id: str,
+        input: schemas.PublishOperatingContractRevision,
+        actor: Actor,
+    ) -> GuidancePreview:
+        record_ids = tuple(input.record_ids)
+        impact = self.contracts.impact.publication(contract_id, record_ids)
+        change = self.contracts.publication_change(
+            contract_id,
+            record_ids,
+            tuple(OperatingContractReference.model_validate(item, from_attributes=True) for item in input.references),
+        )
+        return self.contracts.impact.preview(actor, change, impact)
+
     def publish_operating_contract_revision(
         self,
         contract_id: str,
         input: schemas.PublishOperatingContractRevision,
+        actor: Actor,
+        receipt: str,
     ) -> OperatingContractRevision:
         return self.contracts.publish(
             contract_id,
             tuple(input.record_ids),
-            tuple(
-                OperatingContractReference(
-                    kind=reference.kind,
-                    id=reference.id,
-                    authority=reference.authority,
-                    revision=reference.revision,
-                )
-                for reference in input.references
-            ),
+            tuple(OperatingContractReference.model_validate(item, from_attributes=True) for item in input.references),
+            actor,
+            receipt,
         )
+
+    @transaction.atomic
+    def preview_operating_contract_binding(
+        self,
+        project_id: str,
+        contract_id: str,
+        version: int,
+        update_policy: str,
+        actor: Actor,
+    ) -> GuidancePreview:
+        self.registry.get(project_id)
+        impact = self.contracts.impact.binding(project_id, contract_id)
+        change = self.contracts.binding_change(
+            project_id,
+            contract_id,
+            version,
+            OperatingContractUpdatePolicy(update_policy),
+        )
+        return self.contracts.impact.preview(actor, change, impact)
 
     def get_operating_contract_revision(self, contract_id: str, version: int) -> OperatingContractRevision:
         return self.contracts.get_revision(contract_id, version)
@@ -288,6 +321,8 @@ class ProjectsService:
         contract_id: str,
         version: int,
         update_policy: str,
+        actor: Actor,
+        receipt: str,
     ) -> ConfiguredOperatingContractBinding:
         self.registry.get(project_id)
         return self.contracts.bind(
@@ -295,6 +330,8 @@ class ProjectsService:
             contract_id,
             version,
             OperatingContractUpdatePolicy(update_policy),
+            actor,
+            receipt,
         )
 
     def replace_project_operating_contract_binding(
@@ -303,6 +340,8 @@ class ProjectsService:
         contract_id: str,
         version: int,
         update_policy: str,
+        actor: Actor,
+        receipt: str,
     ) -> ConfiguredOperatingContractBinding:
         self.registry.get(project_id)
         return self.contracts.replace_binding(
@@ -310,6 +349,8 @@ class ProjectsService:
             contract_id,
             version,
             OperatingContractUpdatePolicy(update_policy),
+            actor,
+            receipt,
         )
 
     def get_project_operating_contract_binding(

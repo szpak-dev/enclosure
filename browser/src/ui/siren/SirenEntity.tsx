@@ -70,7 +70,16 @@ export function SirenEntity({
     <Paper component="article" aria-label={label} p="md" shadow="xs">
       <Stack>
         <Title order={1}>{label}</Title>
-        <SirenProperties entity={entity} />
+        <SirenProperties
+          entity={entity}
+          exclude={Object.entries(entity.properties)
+            .filter(
+              ([name, value]) =>
+                /(^|_)ids?$/i.test(name) ||
+                (["name", "label", "title"].includes(name) && value === label),
+            )
+            .map(([name]) => name)}
+        />
         {entity === root ? null : (
           <SirenRelatedResources
             onFollow={onFollow}

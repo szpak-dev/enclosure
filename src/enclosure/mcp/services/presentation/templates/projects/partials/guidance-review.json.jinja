@@ -1,0 +1,19 @@
+{% if data.requires_approval %}
+{% set reason = "shared_authority_approval_required" %}
+{% set message = "A signed-in human must approve this exact change and its affected projects." %}
+{% else %}
+{% set reason = "preview_ready" %}
+{% set message = "Review the proposed change before using this one-time receipt." %}
+{% endif %}
+{
+  "operation_id": {{ operation_id | tojson }},
+  "status": "ok",
+  "summary": {{ message | tojson }},
+  "data": {
+    "reason": {{ reason | tojson }},
+    "receipt": {{ data.receipt | tojson }},
+    "change": {{ data.change | tojson }},
+    "impact": {{ data.impact | tojson }}
+  },
+  "follow_ups": [{"operation_id": "get_guidance_review", "arguments": {"approval_request_id": {{ data.receipt | tojson }}}}]
+}

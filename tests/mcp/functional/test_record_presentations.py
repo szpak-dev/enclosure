@@ -29,6 +29,12 @@ def test_every_record_operation_has_a_complete_bounded_presentation() -> None:
         "find_records",
         "search_records",
         "get_record",
+        "find_record_versions",
+        "read_record_snapshot",
+        "restore_record",
+        "preview_record_update",
+        "preview_record_restore",
+        "preview_record_delete",
         "update_record",
         "delete_record",
         "read_record_content",
@@ -58,12 +64,19 @@ def test_every_record_operation_has_a_complete_bounded_presentation() -> None:
     assert {follow_up["operation_id"] for follow_up in detail_follow_ups} == {
         "read_record_content",
         "read_record_resource_manifests",
+        "find_record_versions",
     }
     assert all(
         follow_up["arguments"]["record_id"] == results["get_record"].structured_content["data"]["id"]
         for follow_up in detail_follow_ups
     )
-    assert all(follow_up["arguments"]["expected_revision"] for follow_up in detail_follow_ups)
+    assert all(
+        follow_up["arguments"]["expected_revision"]
+        for follow_up in detail_follow_ups
+        if follow_up["operation_id"] != "find_record_versions"
+    )
+    assert results["preview_record_update"].structured_content["data"]["reason"] == "preview_ready"
+    assert results["restore_record"].structured_content["data"]["revision"] == 3
 
     category_follow_up = results["get_record_category"].structured_content["follow_ups"][0]
     assert category_follow_up["operation_id"] == "read_record_category_content_schema"

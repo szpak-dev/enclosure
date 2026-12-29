@@ -67,6 +67,49 @@ export class RecordsPreviewHandlers {
         if (request.method === "POST" || request.method === "PUT") {
           const raw: unknown = await request.json();
           const body = contract.object(raw);
+          if (path.endsWith("-preview")) {
+            if (this.data.scenario === "conflict")
+              return this.json(
+                fixtures.entity(
+                  ["error"],
+                  "Conflict",
+                  {
+                    reason_code: "record_revision_stale",
+                    detail: "Example concurrent change.",
+                  },
+                  [],
+                  [],
+                  [],
+                ),
+                409,
+              );
+            return this.json(
+              fixtures.entity(
+                ["command-result"],
+                "Example review",
+                {
+                  receipt: "example-receipt",
+                  requires_approval: false,
+                  change: {
+                    operation: path.endsWith("delete-preview")
+                      ? "record.delete"
+                      : "record.update",
+                    differences: ["Example proposed change"],
+                  },
+                  impact: {
+                    projects: [],
+                    bindings: [],
+                    scopes: [],
+                    relationships: [],
+                    revisions: [],
+                  },
+                },
+                [],
+                [],
+                [],
+              ),
+            );
+          }
           this.data.writes(body);
           if (
             this.data.scenario === "save-failure" &&

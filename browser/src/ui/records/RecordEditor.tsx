@@ -21,7 +21,6 @@ import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, createRef, type ReactNode } from "react";
 import { generateForm } from "@rjsf/mantine";
 import type { IChangeEvent } from "@rjsf/core";
-import type RjsfCoreForm from "@rjsf/core";
 import {
   getUiOptions,
   titleId,
@@ -30,6 +29,9 @@ import {
 } from "@rjsf/utils";
 import { customizeValidator } from "@rjsf/validator-ajv8";
 import Ajv2020 from "ajv/dist/2020";
+import { SirenResponseError } from "../../client/SirenError";
+import { RecordReview, ReviewChanges } from "./RecordReview";
+import { RecordContent } from "./RecordPrimitives";
 import { Form } from "../form/Form";
 import {
   useSirenActionExecution,
@@ -64,6 +66,10 @@ type EditorState = {
   discard: boolean;
   saving: boolean;
   mode: string;
+  review: Available<RecordReview>;
+  conflict: boolean;
+  latest: Available<PreparedRecord>;
+  comparisonError: string;
 };
 export type RecordEditorProps = {
   action: Action;
@@ -135,6 +141,10 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
     discard: false,
     saving: false,
     mode: "fields",
+    review: { kind: "unavailable" },
+    conflict: false,
+    latest: { kind: "unavailable" },
+    comparisonError: "",
   };
   private generation = 0;
   private schemaGeneration = 0;
@@ -149,8 +159,6 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
     RJSFSchema,
     Record<string, never>
   >();
-  private readonly schemaForm =
-    createRef<RjsfCoreForm<JsonObject, RJSFSchema, Record<string, never>>>();
 
   componentDidMount(): void {
     void this.prepare();
@@ -213,6 +221,7 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
     };
     this.setState({
       preparation: { kind: "ready", data },
+      review: { kind: "unavailable" },
       dirty: true,
     });
     if (Object.hasOwn(update, "categoryId")) void this.loadSchema(data);
@@ -239,9 +248,68 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
     return typeof value === "string" ? value : "";
   }
 
+  private async compare(): Promise<void> {
+    try {
+      const latest = await this.loader.prepare(
+        this.props.root,
+        this.props.source,
+      );
+      this.setState({
+        latest: { kind: "available", value: latest },
+        comparisonError: "",
+      });
+    } catch (reason) {
+      this.setState({ comparisonError: contract.message(reason) });
+    }
+  }
+
+  private comparison(): ReactNode {
+    const latest = this.state.latest;
+    if (!this.state.conflict) return <></>;
+    return (
+      <Stack>
+        <Alert title="This record changed">
+          Your draft is still open. Compare it with the latest save before
+          moving your changes to a new edit.
+        </Alert>
+        <Button variant="light" onClick={() => void this.compare()}>
+          Compare latest save
+        </Button>
+        {this.state.comparisonError && (
+          <Alert color="red">{this.state.comparisonError}</Alert>
+        )}
+        {latest.kind === "available" &&
+          latest.value.original.kind === "available" && (
+            <Stack>
+              <Text fw={600}>{latest.value.draft.title}</Text>
+              <Text size="sm">
+                {[
+                  latest.value.original.value.category.title,
+                  ...latest.value.original.value.tags.map((tag) => tag.name),
+                ].join(" · ")}
+              </Text>
+              <RecordContent value={latest.value.original.value.content} />
+              {latest.value.draft.resources.map((resource) => (
+                <Textarea
+                  key={resource.path}
+                  label={resource.path}
+                  description={resource.language}
+                  readOnly
+                  value={resource.content}
+                  autosize
+                  maxRows={12}
+                />
+              ))}
+            </Stack>
+          )}
+      </Stack>
+    );
+  }
+
   private async submit(): Promise<void> {
     const current = this.state.preparation;
-    if (current.kind !== "ready" || this.state.saving) return;
+    if (current.kind !== "ready" || this.state.saving || this.state.conflict)
+      return;
     const draft = current.data.draft;
     const errors: Record<string, string> = {};
     if (!draft.title.trim()) errors.title = "Enter a title.";
@@ -259,8 +327,11 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
     let content: JsonObject = {};
     try {
       content = contract.parseContent(draft.content);
-    } catch {
-      errors.content = "Enter a valid JSON object.";
+    } catch (reason) {
+      errors.content =
+        reason instanceof SyntaxError
+          ? "Enter a valid JSON object."
+          : contract.message(reason);
     }
     if (
       this.state.schema.kind === "ready" &&
@@ -271,8 +342,6 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
         content,
         this.state.schema.content.schema,
       );
-      const form = this.schemaForm.current;
-      if (form) form.validateForm();
       if (validation.errors.length)
         errors.content = validation.errors
           .map((error) => error.stack)
@@ -281,7 +350,16 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
     if (Object.keys(errors).length) {
       throw new RecordValidationError(errors);
     }
+    const original = current.data.original;
+    const review = this.state.review;
+    const preview =
+      original.kind === "available" && review.kind === "unavailable";
+    const action = preview ? original.preview : this.props.action;
     const values = {
+      ...(original.kind === "available"
+        ? { expected_revision: original.value.revision }
+        : {}),
+      ...(review.kind === "available" ? { receipt: review.value.receipt } : {}),
       title: draft.title,
       category_id: draft.categoryId,
       tag_ids: draft.tagIds,
@@ -291,19 +369,44 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
     this.setState({ saving: true });
     try {
       const response = await this.props.execute(
-        contract.writeAction(this.props.action, values),
+        contract.writeAction(action, values),
         values,
       );
       if (response.kind !== "entity")
         throw new Error(
           "The server did not return the saved record. Reload before submitting again.",
         );
+      if (preview) {
+        this.setState({
+          review: {
+            kind: "available",
+            value: new RecordReview(response.entity),
+          },
+        });
+        return;
+      }
       contract.detail(response.entity);
       this.props.onSaved(response.entity);
     } catch (reason) {
+      if (
+        reason instanceof SirenResponseError &&
+        reason.status === 409 &&
+        reason.entity &&
+        contract.object(reason.entity.properties).reason_code ===
+          "record_revision_stale"
+      )
+        this.setState({ conflict: true, review: { kind: "unavailable" } });
       throw reason;
     } finally {
       this.setState({ saving: false });
+    }
+  }
+
+  private parseDraft(source: string): Available<JsonObject> {
+    try {
+      return { kind: "available", value: contract.parseContent(source) };
+    } catch {
+      return { kind: "unavailable" };
     }
   }
 
@@ -331,15 +434,7 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
       );
     if (schema.kind === "unselected")
       return <Text c="dimmed">Choose a category to edit its content.</Text>;
-    let parsed: Available<JsonObject>;
-    try {
-      parsed = {
-        kind: "available",
-        value: contract.parseContent(draft.content),
-      };
-    } catch {
-      parsed = { kind: "unavailable" };
-    }
+    const parsed = this.parseDraft(draft.content);
     return (
       <Stack>
         <Text size="sm">
@@ -386,20 +481,25 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
               schema={schema.content.schema}
               validator={this.validator}
               formData={parsed.value}
-              ref={this.schemaForm}
               templates={{ ArrayFieldTitleTemplate: RecordArrayTitle }}
               idPrefix="record-content"
+              idSeparator="::"
+              omitExtraData={false}
               onChange={(
                 event: IChangeEvent<
                   JsonObject,
                   RJSFSchema,
                   Record<string, never>
                 >,
+                id?: string,
               ) => {
-                if (event.formData !== undefined)
-                  this.change({
-                    content: JSON.stringify(event.formData, null, 2),
-                  });
+                if (!id || !event.formData) return;
+                const changed = contract.editedField(
+                  parsed.value,
+                  event.formData,
+                  id,
+                );
+                this.change({ content: JSON.stringify(changed, null, 2) });
               }}
             >
               <></>
@@ -412,7 +512,6 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
             onChange={(content) => this.change({ content })}
             autosize
             minRows={8}
-            formatOnBlur
             error={error}
           />
         )}
@@ -572,6 +671,21 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
                   </Button>
                 </Stack>
               </Fieldset>
+              {this.comparison()}
+              {this.state.review.kind === "available" && (
+                <Stack>
+                  <ReviewChanges review={this.state.review.value} />
+                  <Button
+                    variant="subtle"
+                    disabled={this.state.saving}
+                    onClick={() =>
+                      this.setState({ review: { kind: "unavailable" } })
+                    }
+                  >
+                    Discard preview
+                  </Button>
+                </Stack>
+              )}
               <Group justify="flex-end">
                 <Button
                   variant="default"
@@ -584,13 +698,16 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
                   type="submit"
                   loading={this.state.saving}
                   disabled={
+                    this.state.conflict ||
                     this.state.schema.kind !== "ready" ||
                     !data.categories.length ||
                     !data.tags.length
                   }
                 >
                   {this.props.source.kind === "available"
-                    ? "Save changes"
+                    ? this.state.review.kind === "available"
+                      ? "Save changes"
+                      : "Review changes"
                     : "Create record"}
                 </Button>
               </Group>

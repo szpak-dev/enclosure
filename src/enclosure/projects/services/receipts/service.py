@@ -56,7 +56,10 @@ class ContextReceiptService:
                 ContextOmission(
                     code=ContextOmissionCode.OPTIONAL_BUDGET_EXHAUSTED,
                     guidance_ids=route.omitted_optional_ids,
-                    message="Supplemental guidance was omitted because the workspace-context budget was exhausted.",
+                    message=(
+                        "Supplemental guidance exceeds the context budget. Use get_record and bounded reads, "
+                        "or change project-local routing. Do not shorten shared records."
+                    ),
                 ),
             )
             if route.omitted_optional_ids

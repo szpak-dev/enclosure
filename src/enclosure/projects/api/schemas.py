@@ -478,3 +478,11 @@ class InsightContentPage(StrictSchema):
     has_more: bool = Field(description="Whether another insight-content page remains.")
     next_section_offset: int = Field(description="Section offset for the next read.", ge=0)
     next_item_offset: int = Field(description="Item offset for the next read.", ge=0)
+
+
+class ReviewedPublication(PublishOperatingContractRevision):
+    receipt: str = Field(min_length=1, description="Receipt for this exact publication preview.")
+
+
+class ReviewedBinding(WriteOperatingContractBinding):
+    receipt: str = Field(min_length=1, description="Receipt for this exact binding preview.")

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sirenFixtures as fixtures } from "../../../stories/SirenFixtures";
+import { recordContract as contract } from "../RecordContract";
 import { RecordLoader } from "../RecordLoader";
 
 class ExampleDocuments {
@@ -75,5 +76,35 @@ describe("revision-pinned record documents", () => {
         record_id: "example-other",
       }),
     ).rejects.toThrow("changed or returned an incomplete page");
+  });
+});
+
+describe("preserving record content", () => {
+  it.each(["9007199254740993", "0.1234567890123456789", "1e-500"])(
+    "rejects lossy JSON number %s",
+    (number) => {
+      expect(() => contract.parseContent('{"example":' + number + "}")).toThrow(
+        "cannot be saved exactly",
+      );
+    },
+  );
+  it("keeps nested siblings absent from generated fields", () => {
+    const source = {
+      example: {
+        name: "Example",
+        nested: [false, null, 0, "9007199254740993"],
+      },
+      other: "Example",
+    };
+    const changed = contract.editedField(
+      source,
+      { example: { name: "Example changed" } },
+      "record-content::example::name",
+    );
+    expect(changed).toEqual({
+      ...source,
+      example: { ...source.example, name: "Example changed" },
+    });
+    expect(source.example.name).toBe("Example");
   });
 });

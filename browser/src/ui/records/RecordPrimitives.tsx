@@ -2,8 +2,8 @@ import {
   Accordion,
   ActionIcon,
   Alert,
-  Anchor,
-  Badge,
+  Box,
+  NavLink,
   Button,
   Code,
   Group,
@@ -13,13 +13,13 @@ import {
   Text,
   Tooltip,
 } from "@mantine/core";
-import { IconArrowRight, IconPencil } from "@tabler/icons-react";
+import { IconPencil } from "@tabler/icons-react";
 import type { Action, Entity, SubEntity, Target } from "@siren-js/client";
 import { Component, type ReactNode } from "react";
 import {
   recordContract as contract,
   type JsonValue,
-  type RecordSummary,
+  type Available,
 } from "./RecordContract";
 
 export class RecordBoundary extends Component<
@@ -56,40 +56,34 @@ export class RecordBoundary extends Component<
 
 export function RecordLink({
   target,
-  children,
+  label,
+  description,
   onFollow,
 }: {
-  target: Target;
-  children: ReactNode;
+  target: Available<Target>;
+  label: string;
+  description: ReactNode;
   onFollow: (target: Target) => void;
 }): ReactNode {
+  if (target.kind === "unavailable")
+    return (
+      <NavLink
+        component="div"
+        label={label}
+        description="Navigation unavailable"
+      />
+    );
   return (
-    <Anchor
-      href={`#${contract.href(target)}`}
+    <NavLink
+      component="a"
+      href={`#${contract.href(target.value)}`}
+      label={label}
+      description={description}
       onClick={(event) => {
         event.preventDefault();
-        onFollow(target);
+        onFollow(target.value);
       }}
-    >
-      {children}
-    </Anchor>
-  );
-}
-
-export function RecordBadges({ record }: { record: RecordSummary }): ReactNode {
-  return (
-    <Stack gap={4}>
-      <Text size="sm" c="dimmed">
-        {record.category.title} · Schema v{record.version}
-      </Text>
-      <Group gap={4}>
-        {record.tags.map((tag) => (
-          <Badge key={tag.id} variant="light">
-            {tag.name}
-          </Badge>
-        ))}
-      </Group>
-    </Stack>
+    />
   );
 }
 
@@ -105,7 +99,7 @@ export function RecordRows({
   return (
     <List
       listStyleType="none"
-      spacing="md"
+      spacing="xs"
       styles={{ itemWrapper: { width: "100%" }, itemLabel: { width: "100%" } }}
     >
       {items.map((item) => {
@@ -114,55 +108,28 @@ export function RecordRows({
         const edit = contract.action(item, "update_record");
         return (
           <List.Item key={record.id}>
-            <Group
-              justify="space-between"
-              wrap="nowrap"
-              align="flex-start"
-              w="100%"
-            >
-              <Stack gap={4} flex={1} miw={0}>
-                {target.kind === "available" ? (
-                  <RecordLink target={target.value} onFollow={onFollow}>
-                    {record.title}
-                  </RecordLink>
-                ) : (
-                  <Text>{record.title}</Text>
-                )}
-                <RecordBadges record={record} />
-              </Stack>
-              <Group gap={4} wrap="nowrap">
-                {edit.kind === "available" && target.kind === "available" ? (
-                  <Tooltip label="Edit record">
-                    <ActionIcon
-                      variant="subtle"
-                      aria-label={`Edit ${record.title}`}
-                      onClick={() => onEdit(edit.value, target.value)}
-                    >
-                      <IconPencil size={18} />
-                    </ActionIcon>
-                  </Tooltip>
-                ) : (
-                  <></>
-                )}
-                {target.kind === "available" ? (
-                  <Tooltip label="Open record">
-                    <ActionIcon
-                      component="a"
-                      href={`#${contract.href(target.value)}`}
-                      variant="subtle"
-                      aria-label={`Open ${record.title}`}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        onFollow(target.value);
-                      }}
-                    >
-                      <IconArrowRight size={18} />
-                    </ActionIcon>
-                  </Tooltip>
-                ) : (
-                  <Text size="sm">Navigation unavailable</Text>
-                )}
-              </Group>
+            <Group gap="xs" justify="space-between" wrap="nowrap" w="100%">
+              <Box flex={1} miw={0}>
+                <RecordLink
+                  target={target}
+                  label={record.title}
+                  description={record.category.title}
+                  onFollow={onFollow}
+                />
+              </Box>
+              {edit.kind === "available" && target.kind === "available" ? (
+                <Tooltip label="Edit record">
+                  <ActionIcon
+                    variant="subtle"
+                    aria-label={`Edit ${record.title}`}
+                    onClick={() => onEdit(edit.value, target.value)}
+                  >
+                    <IconPencil size={20} />
+                  </ActionIcon>
+                </Tooltip>
+              ) : (
+                <></>
+              )}
             </Group>
           </List.Item>
         );

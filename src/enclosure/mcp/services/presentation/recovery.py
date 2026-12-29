@@ -23,17 +23,42 @@ class PresentationRecoveryService:
         markdown: str,
         envelope: PresentationEnvelope,
     ) -> McpPresentation:
-        if self.within_budget(markdown, envelope):
-            return McpPresentation(markdown=markdown, structured_content=envelope)
         if self.structured_within_budget(envelope):
-            return McpPresentation(markdown=envelope.summary, structured_content=envelope)
+            text = markdown if len(markdown.encode("utf-8")) <= self.MAX_TEXT_BYTES else envelope.summary
+            return McpPresentation(markdown=text, structured_content=envelope)
         if envelope.status is PresentationStatus.ERROR:
             return self.terminal(envelope.operation_id, PresentationStatus.ERROR, "presentation_budget_exceeded")
+        if envelope.status is PresentationStatus.OK and document.operation_id in (
+            "preview_record_update",
+            "preview_record_restore",
+            "preview_record_delete",
+            "preview_operating_contract_revision",
+            "preview_operating_contract_binding",
+            "get_guidance_review",
+        ):
+            return self.guidance_receipt(document, envelope)
         if self._page_recovery_available(envelope):
             return self._paged(document, envelope)
         if "collection" in document.classes:
             return self._collection_receipt(envelope, (), {})
         return self._receipt(document, envelope)
+
+    def guidance_receipt(self, document: SirenDocument, envelope: PresentationEnvelope) -> McpPresentation:
+        summary = envelope.summary + " Inspect the complete change and affected projects in the browser."
+        result = PresentationEnvelope(
+            operation_id=document.operation_id,
+            status=PresentationStatus.INCOMPLETE,
+            summary=summary,
+            data={
+                "reason": envelope.data["reason"],
+                "receipt": envelope.data["receipt"],
+                "presentation": "presentation_budget_exceeded",
+            },
+            follow_ups=envelope.follow_ups,
+        )
+        if self.within_budget(summary, result):
+            return McpPresentation(markdown=summary, structured_content=result)
+        return self.terminal(document.operation_id, PresentationStatus.INCOMPLETE, "presentation_budget_exceeded")
 
     def terminal(
         self,

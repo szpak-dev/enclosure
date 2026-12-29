@@ -1,11 +1,17 @@
+import json
 from dataclasses import dataclass
+from hashlib import sha256
 
+from django.db import transaction
 from wireup import injectable
 
+from ....security.services.actors import Actor
+from ....shared.contracts.guidance import GuidanceChange
 from ....shared.contracts.operating import OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
 from ..adapters.records import RecordsAdapter
+from .impact import GuidanceImpactService
 from .model import (
     ConfiguredOperatingContractBinding,
     OperatingContract,
@@ -22,6 +28,7 @@ from .repository import OperatingContractRepository
 class OperatingContractsService:
     records: RecordsAdapter
     repository: OperatingContractRepository
+    impact: GuidanceImpactService
 
     def create(self, title: str, authority: str, provenance: str) -> OperatingContract:
         if not title.strip() or not authority.strip() or not provenance.strip():
@@ -31,36 +38,42 @@ class OperatingContractsService:
     def get(self, contract_id: str) -> OperatingContract:
         return self._contract(self.repository.get_contract(contract_id))
 
+    @transaction.atomic
     def publish(
         self,
         contract_id: str,
         record_ids: tuple[str, ...],
         references: tuple[OperatingContractReference, ...],
+        actor: Actor,
+        receipt: str,
     ) -> OperatingContractRevision:
+        impact = self.impact.publication(contract_id, record_ids)
+        contract, change, combined = self.publication(contract_id, record_ids, references)
+        self.impact.authorize(actor, change, impact, receipt)
+        return self._revision(self.repository.create_revision(contract, combined))
+
+    def publication_change(
+        self,
+        contract_id: str,
+        record_ids: tuple[str, ...],
+        references: tuple[OperatingContractReference, ...],
+    ) -> GuidanceChange:
+        _, change, _ = self.publication(contract_id, record_ids, references)
+        return change
+
+    def publication(
+        self,
+        contract_id: str,
+        record_ids: tuple[str, ...],
+        references: tuple[OperatingContractReference, ...],
+    ) -> tuple[models.OperatingContract, GuidanceChange, tuple[OperatingContractReference, ...]]:
         if not record_ids:
             raise ProjectsError("An operating contract revision requires mandatory guidance.")
-        if len(record_ids) != len(set(record_ids)):
-            raise ProjectsError("An operating contract revision cannot reference guidance more than once.")
         if any(reference.kind == OperatingContractReferenceKind.GUIDANCE for reference in references):
             raise ProjectsError("Guidance references must be published through record identifiers.")
-
-        resolution = self.records.resolve_guidance(
-            record_ids,
-        )
-        if resolution.missing_ids:
-            raise ProjectsError("Operating contract guidance must reference existing records.")
-
-        guidance = tuple(
-            OperatingContractReference(
-                kind=OperatingContractReferenceKind.GUIDANCE,
-                id=item.id,
-                authority=item.authority,
-                revision=item.revision,
-            )
-            for item in resolution.guidance
-        )
+        guidance, titles = self.guidance_references(record_ids)
         combined = (*guidance, *references)
-        identities = tuple((reference.kind, reference.id) for reference in combined)
+        identities = tuple((reference.kind, reference.id) for reference in references)
         if len(identities) != len(set(identities)):
             raise ProjectsError("An operating contract revision cannot contain duplicate references.")
         if any(
@@ -70,30 +83,88 @@ class OperatingContractsService:
             raise ProjectsError("Operating contract references require identity, authority, and revision.")
 
         contract = self.repository.get_contract(contract_id)
-        return self._revision(self.repository.create_revision(contract, combined))
+        changes = tuple(
+            json.dumps({"title": title, "reference": item.model_dump(mode="json")}, ensure_ascii=False)
+            for title, item in zip((*titles, *(item.authority for item in references)), combined, strict=True)
+        )
+        return (
+            contract,
+            GuidanceChange(
+                operation="publish",
+                target=contract_id,
+                payload_digest=sha256("".join(changes).encode()).hexdigest(),
+                differences=(f"Publish the next revision of {contract.title}", *changes),
+            ),
+            combined,
+        )
+
+    def binding_change(
+        self,
+        project_id: str,
+        contract_id: str,
+        version: int,
+        policy: OperatingContractUpdatePolicy,
+    ) -> GuidanceChange:
+        _, change = self.binding(project_id, contract_id, version, policy)
+        return change
+
+    def binding(
+        self,
+        project_id: str,
+        contract_id: str,
+        version: int,
+        policy: OperatingContractUpdatePolicy,
+    ) -> tuple[models.OperatingContractRevision, GuidanceChange]:
+        revision = self.repository.get_revision(contract_id, version)
+        return revision, GuidanceChange(
+            operation=policy.value,
+            target=project_id,
+            payload_digest=sha256(self._revision(revision).model_dump_json().encode()).hexdigest(),
+            differences=(f"Bind {revision.contract.title} at revision {version} ({policy.value}).",),
+        )
 
     def get_revision(self, contract_id: str, version: int) -> OperatingContractRevision:
         return self._revision(self.repository.get_revision(contract_id, version))
 
+    def authorized_binding(
+        self,
+        project_id: str,
+        contract_id: str,
+        version: int,
+        update_policy: OperatingContractUpdatePolicy,
+        actor: Actor,
+        receipt: str,
+    ) -> models.OperatingContractRevision:
+        impact = self.impact.binding(project_id, contract_id)
+        revision, change = self.binding(project_id, contract_id, version, update_policy)
+        self.impact.authorize(actor, change, impact, receipt)
+        return revision
+
+    @transaction.atomic
     def bind(
         self,
         project_id: str,
         contract_id: str,
         version: int,
         update_policy: OperatingContractUpdatePolicy,
+        actor: Actor,
+        receipt: str,
     ) -> ConfiguredOperatingContractBinding:
-        revision = self.repository.get_revision(contract_id, version)
+        revision = self.authorized_binding(project_id, contract_id, version, update_policy, actor, receipt)
         self.repository.create_binding(project_id, revision, update_policy)
         return self._configured_binding(project_id)
 
+    @transaction.atomic
     def replace_binding(
         self,
         project_id: str,
         contract_id: str,
         version: int,
         update_policy: OperatingContractUpdatePolicy,
+        actor: Actor,
+        receipt: str,
     ) -> ConfiguredOperatingContractBinding:
-        revision = self.repository.get_revision(contract_id, version)
+        revision = self.authorized_binding(project_id, contract_id, version, update_policy, actor, receipt)
         self.repository.replace_binding(project_id, revision, update_policy)
         return self._configured_binding(project_id)
 
@@ -106,8 +177,15 @@ class OperatingContractsService:
         return self._configured_binding(project_id)
 
     def prepare_bootstrap(self, record_ids: tuple[str, ...]) -> tuple[OperatingContractReference, ...]:
+        guidance, _ = self.guidance_references(record_ids)
+        return guidance
+
+    def guidance_references(
+        self,
+        record_ids: tuple[str, ...],
+    ) -> tuple[tuple[OperatingContractReference, ...], tuple[str, ...]]:
         if not record_ids:
-            return ()
+            return (), ()
         if len(record_ids) != len(set(record_ids)):
             raise ProjectsError("An operating contract revision cannot reference guidance more than once.")
         resolution = self.records.resolve_guidance(record_ids)
@@ -121,8 +199,9 @@ class OperatingContractsService:
                 revision=item.revision,
             )
             for item in resolution.guidance
-        )
+        ), tuple(item.title for item in resolution.guidance)
 
+    @transaction.atomic
     def bootstrap(
         self,
         project_id: str,
@@ -130,6 +209,7 @@ class OperatingContractsService:
     ) -> ConfiguredOperatingContractBinding | UnconfiguredOperatingContractBinding:
         if not references:
             return UnconfiguredOperatingContractBinding(project_id=project_id)
+        self.repository.lock_guidance()
         contract = self.create(
             title="Project operating contract",
             authority=f"project:{project_id}:operating-contract",
@@ -141,60 +221,18 @@ class OperatingContractsService:
                 references,
             )
         )
-        return self.bind(project_id, contract.id, revision.version, OperatingContractUpdatePolicy.FOLLOW_LATEST)
+        self.repository.create_binding(
+            project_id,
+            self.repository.get_revision(contract.id, revision.version),
+            OperatingContractUpdatePolicy.FOLLOW_LATEST,
+        )
+        return self._configured_binding(project_id)
 
     def _configured_binding(self, project_id: str) -> ConfiguredOperatingContractBinding:
-        binding = self.repository.get_binding(project_id)
-        bound_revision = binding.bound_revision
-        effective_revision = (
-            bound_revision
-            if binding.update_policy == models.OperatingContractBinding.UpdatePolicy.PINNED
-            else self.repository.get_latest_revision(bound_revision.contract_id)
-        )
-        return ConfiguredOperatingContractBinding(
-            project_id=project_id,
-            contract=self._contract(bound_revision.contract),
-            update_policy=binding.update_policy,
-            bound_revision=bound_revision.version,
-            effective_revision=self._revision(effective_revision),
-        )
+        return self.repository.configured(self.repository.get_binding(project_id))
 
     def _contract(self, contract: models.OperatingContract) -> OperatingContract:
-        return OperatingContract(
-            id=contract.id,
-            title=contract.title,
-            authority=contract.authority,
-            provenance=contract.provenance,
-        )
+        return self.repository.contract(contract)
 
     def _revision(self, revision: models.OperatingContractRevision) -> OperatingContractRevision:
-        references = [
-            (
-                item.position,
-                OperatingContractReference(
-                    kind=OperatingContractReferenceKind.GUIDANCE,
-                    id=item.record_id,
-                    authority=item.authority,
-                    revision=item.record_revision,
-                ),
-            )
-            for item in revision.guidance_references.all()
-        ]
-        references.extend(
-            (
-                item.position,
-                OperatingContractReference(
-                    kind=item.kind,
-                    id=item.target_id,
-                    authority=item.authority,
-                    revision=item.target_revision,
-                ),
-            )
-            for item in revision.contract_references.all()
-        )
-        return OperatingContractRevision(
-            id=revision.id,
-            contract_id=revision.contract_id,
-            version=revision.version,
-            references=tuple(reference for _, reference in sorted(references, key=lambda item: item[0])),
-        )
+        return self.repository.revision(revision)

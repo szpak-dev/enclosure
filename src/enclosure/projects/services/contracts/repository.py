@@ -1,12 +1,26 @@
 from dataclasses import dataclass, field
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
 from wireup import injectable
 
+from ....shared.contracts.guidance import (
+    AffectedBinding,
+    AffectedProject,
+    AffectedRelationship,
+    AffectedRevision,
+    AffectedScope,
+    GuidanceImpact,
+)
 from ....shared.contracts.operating import OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
-from ..contracts.model import OperatingContractReference
+from .model import (
+    ConfiguredOperatingContractBinding,
+    OperatingContract,
+    OperatingContractReference,
+    OperatingContractRevision,
+)
 
 
 @injectable
@@ -118,4 +132,123 @@ class OperatingContractRepository:
         return models.OperatingContractRevision.objects.select_related("contract").prefetch_related(
             "guidance_references",
             "contract_references",
+        )
+
+    def contract(self, contract: models.OperatingContract) -> OperatingContract:
+        return OperatingContract(
+            id=contract.id,
+            title=contract.title,
+            authority=contract.authority,
+            provenance=contract.provenance,
+        )
+
+    def revision(self, revision: models.OperatingContractRevision) -> OperatingContractRevision:
+        references = [
+            (
+                item.position,
+                OperatingContractReference(
+                    kind=OperatingContractReferenceKind.GUIDANCE,
+                    id=item.record_id,
+                    authority=item.authority,
+                    revision=item.record_revision,
+                ),
+            )
+            for item in revision.guidance_references.all()
+        ]
+        references.extend(
+            (
+                item.position,
+                OperatingContractReference(
+                    kind=item.kind,
+                    id=item.target_id,
+                    authority=item.authority,
+                    revision=item.target_revision,
+                ),
+            )
+            for item in revision.contract_references.all()
+        )
+        return OperatingContractRevision(
+            id=revision.id,
+            contract_id=revision.contract_id,
+            version=revision.version,
+            references=tuple(reference for _, reference in sorted(references, key=lambda item: item[0])),
+        )
+
+    def lock_guidance(self) -> None:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext('enclosure.guidance'))")
+
+    def configured(self, binding: models.OperatingContractBinding) -> ConfiguredOperatingContractBinding:
+        bound = binding.bound_revision
+        effective = (
+            bound
+            if binding.update_policy == models.OperatingContractBinding.UpdatePolicy.PINNED
+            else self.get_latest_revision(bound.contract_id)
+        )
+        return ConfiguredOperatingContractBinding(
+            project_id=binding.project_id,
+            contract=self.contract(bound.contract),
+            update_policy=binding.update_policy,
+            bound_revision=bound.version,
+            effective_revision=self.revision(effective),
+        )
+
+    def impact(
+        self,
+        record_ids: tuple[str, ...],
+        contracts: tuple[str, ...],
+        projects: tuple[str, ...],
+    ) -> GuidanceImpact:
+        self.lock_guidance()
+        contract_ids = set(contracts)
+        contract_ids.update(
+            models.OperatingContractBinding.objects.filter(project_id__in=projects).values_list(
+                "bound_revision__contract_id", flat=True
+            )
+        )
+        records = set(record_ids)
+        records.update(
+            models.OperatingContractGuidance.objects.filter(revision__contract_id__in=contract_ids).values_list(
+                "record_id", flat=True
+            )
+        )
+        revisions = tuple(
+            AffectedRevision.model_validate(row, from_attributes=True)
+            for row in models.OperatingContractRevision.objects.filter(
+                Q(contract_id__in=contract_ids) | Q(guidance_references__record_id__in=records)
+            )
+            .distinct()
+            .order_by("contract_id", "version")
+        )
+        contract_ids.update(item.contract_id for item in revisions)
+        bindings = tuple(
+            AffectedBinding.model_validate(self.configured(row), from_attributes=True)
+            for row in models.OperatingContractBinding.objects.filter(bound_revision__contract_id__in=contract_ids)
+            .select_related("bound_revision__contract")
+            .order_by("project_id")
+        )
+        scopes = tuple(
+            AffectedScope.model_validate(row, from_attributes=True)
+            for row in (models.GuidanceScope.objects.filter(record_id__in=records).order_by("project_id", "position"))
+        )
+        relationships = tuple(
+            AffectedRelationship.model_validate(row, from_attributes=True)
+            for row in (
+                models.GuidanceRelationship.objects.filter(
+                    Q(source_record_id__in=records) | Q(target_record_id__in=records)
+                ).order_by("id")
+            )
+        )
+        project_ids = set(projects)
+        project_ids.update(row.project_id for row in (*bindings, *scopes, *relationships))
+        owners = tuple(
+            AffectedProject.model_validate(row, from_attributes=True)
+            for row in (models.Project.objects.filter(id__in=project_ids).order_by("id"))
+        )
+        return GuidanceImpact(
+            projects=owners,
+            scopes=scopes,
+            relationships=relationships,
+            revisions=revisions,
+            bindings=bindings,
         )

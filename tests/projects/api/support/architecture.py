@@ -6,6 +6,8 @@ from shutil import copyfile
 
 from django.test import Client
 
+from tests.guidance_reviews import example_reviewer, previewed
+
 
 @dataclass(frozen=True)
 class ArchitectureContractFixture:
@@ -197,17 +199,22 @@ class ArchitectureContractFixture:
         ]
         response = self.client.post(
             f"/api/projects/operating-contracts/{value['contract']['id']}/revisions",
-            data={
-                "record_ids": record_ids,
-                "references": [
-                    {
-                        "kind": "architecture",
-                        "id": publication["id"],
-                        "authority": publication["authority"],
-                        "revision": publication["revision"],
-                    }
-                ],
-            },
+            data=previewed(
+                self.client,
+                f"/api/projects/operating-contracts/{value['contract']['id']}/revision-preview",
+                {
+                    "record_ids": record_ids,
+                    "references": [
+                        {
+                            "kind": "architecture",
+                            "id": publication["id"],
+                            "authority": publication["authority"],
+                            "revision": publication["revision"],
+                        }
+                    ],
+                },
+                example_reviewer(),
+            ),
             content_type="application/json",
         )
         assert response.status_code == 201, response.json()

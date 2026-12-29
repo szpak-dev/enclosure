@@ -5,6 +5,7 @@ export type PreviewState =
   | "load-failure"
   | "loading"
   | "stale"
+  | "conflict"
   | "protected"
   | "approval"
   | "search-empty"

@@ -147,6 +147,7 @@ export class RecordsPreviewData {
       "Example decisions",
       {
         ...this.summary(),
+        revision: 1,
         content: this.content,
         content_revision: this.revision,
         content_total_characters: JSON.stringify(this.content).length,
@@ -165,6 +166,20 @@ export class RecordsPreviewData {
       [],
       [
         this.update,
+        fixtures.action(
+          "preview_record_update",
+          "Review changes",
+          this.base + "/example/update-preview",
+          "POST",
+          [],
+        ),
+        fixtures.action(
+          "preview_record_delete",
+          "Review deletion",
+          this.base + "/example/delete-preview",
+          "POST",
+          [],
+        ),
         fixtures.action(
           "delete_record",
           "Delete record",

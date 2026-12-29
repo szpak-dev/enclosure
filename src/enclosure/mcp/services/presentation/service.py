@@ -80,7 +80,7 @@ class PresentationService:
         markdown = self.templates.render(
             template.package,
             template.markdown_path,
-            context,
+            {**context, "presentation_summary": envelope.summary},
         ).strip()
         if envelope.operation_id != document.operation_id:
             raise ValueError("The presentation envelope does not match the invoked operation.")
@@ -94,7 +94,11 @@ class PresentationService:
     ) -> McpPresentation:
         safe_data: dict[str, JsonValue] = dict(self.projection.project(document))
         safe_data["classes"] = list(document.classes)
-        safe_data["reason"] = "operation_failed" if status is PresentationStatus.ERROR else "presentation_incomplete"
+        safe_data["reason"] = (
+            safe_data.get("reason_code", "operation_failed")
+            if status is PresentationStatus.ERROR
+            else "presentation_incomplete"
+        )
         context = {
             "data": safe_data,
             "follow_ups": [

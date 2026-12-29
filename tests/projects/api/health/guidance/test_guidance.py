@@ -4,6 +4,8 @@ import pytest
 from django.test import Client
 from django.test.utils import override_settings
 
+from tests.guidance_reviews import previewed
+
 from ...support import (
     accept_health_architecture,
     discover,
@@ -24,13 +26,18 @@ class TestHealthGuidanceAttacks:
     ) -> None:
         first = client.put(
             f"/api/records/{dependencies['record_id']}",
-            data={
-                "title": "Project context",
-                "content": {"authority": "project-policy"},
-                "category_id": dependencies["category_id"],
-                "tag_ids": [dependencies["tag_id"]],
-                "resources": [],
-            },
+            data=previewed(
+                client,
+                f"/api/records/{dependencies['record_id']}/update-preview",
+                {
+                    "expected_revision": 1,
+                    "title": "Project context",
+                    "content": {"authority": "project-policy"},
+                    "category_id": dependencies["category_id"],
+                    "tag_ids": [dependencies["tag_id"]],
+                    "resources": [],
+                },
+            ),
             content_type="application/json",
         ).json()
         second = client.post(
@@ -228,7 +235,10 @@ class TestHealthGuidanceAttacks:
             {
                 "code": "optional-budget-exhausted",
                 "guidance_ids": [optional["id"]],
-                "message": "Supplemental guidance was omitted because the workspace-context budget was exhausted.",
+                "message": (
+                    "Supplemental guidance exceeds the context budget. Use get_record and bounded reads, "
+                    "or change project-local routing. Do not shorten shared records."
+                ),
             }
         ]
         assert response.json()["receipt"]["stop_condition"] == "resolve-context-gaps"
@@ -242,13 +252,18 @@ class TestHealthGuidanceAttacks:
     ) -> None:
         client.put(
             f"/api/records/{dependencies['record_id']}",
-            data={
-                "title": "Project context",
-                "content": {"guidance": ["x" * 9000]},
-                "category_id": dependencies["category_id"],
-                "tag_ids": [dependencies["tag_id"]],
-                "resources": [],
-            },
+            data=previewed(
+                client,
+                f"/api/records/{dependencies['record_id']}/update-preview",
+                {
+                    "expected_revision": 1,
+                    "title": "Project context",
+                    "content": {"guidance": ["x" * 9000]},
+                    "category_id": dependencies["category_id"],
+                    "tag_ids": [dependencies["tag_id"]],
+                    "resources": [],
+                },
+            ),
             content_type="application/json",
         )
         python_project(tmp_path)

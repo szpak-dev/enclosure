@@ -1,6 +1,7 @@
 import type { Entity } from "@siren-js/client";
 import { sirenRegistry } from "../siren/SirenRegistry";
 import { RecordCollection } from "./RecordCollection";
+import { GuidanceReviewPage } from "./RecordReview";
 import { RecordDetail } from "./RecordDetail";
 import {
   RecordClassificationCollection,
@@ -31,6 +32,7 @@ class RecordRendererRegistration {
       RecordCollection,
     );
     sirenRegistry.entities.register("record", RecordDetail);
+    sirenRegistry.entities.register("guidance-review", GuidanceReviewPage);
     sirenRegistry.entities.register("category", RecordCategoryDetail);
     sirenRegistry.entities.register("tag", RecordTagDetail);
     sirenRegistry.entities.registerWhen(

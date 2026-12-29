@@ -4,6 +4,7 @@ from django.db.models import QuerySet
 from wireup import injectable
 
 from ...models import Record, Resource
+from ..content.model import RecordRevision, RecordSnapshot
 from .embeddings import RecordsEmbeddingsService
 from .model import RecordCandidate, RecordInput, RecordResourceCandidate
 from .repository import RecordRepository
@@ -43,11 +44,23 @@ class RecordService:
             return record.schema_version
         return current_schema_version
 
-    def update(self, id: str, data: RecordInput, schema_version: int) -> Record:
-        return self.repository.replace(id, self._candidate(data, schema_version))
+    def lock_revision(self, id: str, expected_revision: int) -> Record:
+        return self.repository.lock_revision(id, expected_revision)
 
-    def delete(self, id: str) -> None:
-        self.repository.delete(id)
+    def update(self, id: str, data: RecordInput, schema_version: int, expected_revision: int) -> Record:
+        return self.repository.replace(id, self._candidate(data, schema_version), expected_revision)
+
+    def delete(self, id: str, expected_revision: int) -> None:
+        self.repository.delete(id, expected_revision)
+
+    def snapshot(self, id: str, revision: int) -> RecordSnapshot:
+        return self.repository.snapshot(id, revision)
+
+    def history(self, id: str, offset: int, limit: int) -> tuple[RecordRevision, ...]:
+        return self.repository.history(id, offset, limit)
+
+    def restore(self, id: str, snapshot: RecordSnapshot, expected_revision: int) -> Record:
+        return self.update(id, snapshot.input, snapshot.detail.schema_version, expected_revision)
 
     def _candidate(self, data: RecordInput, schema_version: int) -> RecordCandidate:
         for resource in data.resources:

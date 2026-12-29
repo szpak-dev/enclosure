@@ -505,23 +505,17 @@ class PublicMcpClient:
             await call("find_records", {"offset": 0, "limit": 1})
             await call("search_records", {"query": "primary record", "limit": 2})
             await call("get_record", {"record_id": record_id})
-            await call(
-                "update_record",
-                {
-                    "record_id": record_id,
-                    "title": "MCP revised record",
-                    "content": {"headline": "Revised", "summary": "Verified"},
-                    "category_id": category_id,
-                    "tag_ids": [tag_id],
-                    "resources": [
-                        {
-                            "path": "guidance/record.py",
-                            "language": "python",
-                            "content": source,
-                        }
-                    ],
-                },
-            )
+            draft = {
+                "record_id": record_id,
+                "expected_revision": record.structured_content["data"]["revision"],
+                "title": "MCP revised record",
+                "content": {"headline": "Revised", "summary": "Verified"},
+                "category_id": category_id,
+                "tag_ids": [tag_id],
+                "resources": [{"path": "guidance/record.py", "language": "python", "content": source}],
+            }
+            preview = await call("preview_record_update", draft)
+            await call("update_record", {**draft, "receipt": preview.structured_content["data"]["receipt"]})
             updated_record = await call("get_record", {"record_id": record_id})
             updated_data = updated_record.structured_content["data"]
             await call(
@@ -553,7 +547,18 @@ class PublicMcpClient:
                     "limit": 64,
                 },
             )
-            await call("delete_record", {"record_id": secondary_record_id})
+            await call("find_record_versions", {"record_id": record_id, "offset": 0, "limit": 1})
+            saved = {"record_id": record_id, "revision": 1}
+            await call("read_record_snapshot", {**saved, "offset": 0, "limit": 64})
+            restore = {**saved, "expected_revision": updated_data["revision"]}
+            restore_preview = await call("preview_record_restore", restore)
+            await call("restore_record", {**restore, "receipt": restore_preview.structured_content["data"]["receipt"]})
+            delete = {
+                "record_id": secondary_record_id,
+                "expected_revision": secondary_record.structured_content["data"]["revision"],
+            }
+            deletion = await call("preview_record_delete", delete)
+            await call("delete_record", {**delete, "receipt": deletion.structured_content["data"]["receipt"]})
             await call(
                 "delete_record_category",
                 {"category_id": disposable_category.structured_content["data"]["id"]},

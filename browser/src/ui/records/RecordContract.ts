@@ -30,6 +30,7 @@ export type ResourceManifest = {
   revision: string;
 };
 export type RecordDetail = RecordSummary & {
+  revision: number;
   content: JsonObject;
   contentRevision: string;
   resourcesRevision: string;
@@ -99,7 +100,70 @@ export class RecordContract {
 
   parseContent(source: string): JsonObject {
     const value: unknown = JSON.parse(source);
+    for (const [token] of source.matchAll(
+      /"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+    )) {
+      if (token.startsWith('"')) continue;
+      const number = Number(token);
+      if (
+        !Number.isFinite(number) ||
+        Object.is(number, -0) ||
+        (Number.isInteger(number) && !Number.isSafeInteger(number)) ||
+        this.decimal(token) !== this.decimal(String(number))
+      ) {
+        throw new Error(
+          "A number cannot be saved exactly in this editor. The original source is unchanged.",
+        );
+      }
+    }
     return this.jsonObject(value);
+  }
+
+  private decimal(value: string): string {
+    const [digits = "", exponent = "0"] = value.toLowerCase().split("e");
+    const [whole = "", fraction = ""] = digits.split(".");
+    const raw = (whole + fraction).replace(/^-?0*/, "");
+    if (!raw) return "0";
+    const significant = raw.replace(/0+$/, "");
+    return (
+      significant +
+      "e" +
+      (Number(exponent) - fraction.length + raw.length - significant.length)
+    );
+  }
+
+  editedField(before: JsonObject, after: JsonObject, id: string): JsonObject {
+    const [, name, ...children] = id.split("::");
+    if (name === undefined)
+      throw new Error("Use JSON to edit this field safely.");
+    const result = { ...before };
+    const updated = after[name];
+    const original = before[name];
+    if (updated === undefined) {
+      delete result[name];
+    } else if (
+      children.length &&
+      original &&
+      updated &&
+      typeof original === "object" &&
+      typeof updated === "object" &&
+      !Array.isArray(original) &&
+      !Array.isArray(updated)
+    ) {
+      result[name] = this.editedField(
+        original,
+        updated,
+        [name, ...children].join("::"),
+      );
+    } else {
+      Object.defineProperty(result, name, {
+        value: updated,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
+    return result;
   }
 
   category(value: unknown): RecordCategory {
@@ -142,6 +206,7 @@ export class RecordContract {
     const data = this.object(entity.properties);
     return {
       ...this.summary(data),
+      revision: this.number(data.revision),
       content: this.jsonObject(data.content),
       contentRevision: this.string(data.content_revision),
       resourcesRevision: this.string(data.resources_revision),

@@ -85,16 +85,7 @@ def test_invalid_acceptance_cannot_reuse_healthy_result(
                 "revision": another["revision"],
             }
         )
-    binding = project.api.get(f"/api/projects/{project.resolution['project']['id']}/operating-contract-binding")
-    project.api.post(
-        f"/api/projects/operating-contracts/{binding['contract']['id']}/revisions",
-        {
-            "record_ids": [
-                item["id"] for item in binding["effective_revision"]["references"] if item["kind"] == "guidance"
-            ],
-            "references": references,
-        },
-    )
+    project.accept_references(references)
     rejected = project.api.get(project.health_url(), HTTPStatus.UNPROCESSABLE_ENTITY)
     assert rejected["detail"]
     project.accept(accepted)

@@ -3,6 +3,8 @@ from pathlib import Path
 import pytest
 from django.test import Client
 
+from tests.guidance_reviews import previewed
+
 from ..support import (
     discover,
     python_project,
@@ -48,7 +50,11 @@ class TestOperatingContractAttacks:
         assert client.get(f"{url}/1").status_code == 404
 
         del payload["references"][0]["unexpected"]
-        recovered = client.post(url, data=payload, content_type="application/json")
+        recovered = client.post(
+            url,
+            data=previewed(client, url.removesuffix("revisions") + "revision-preview", payload),
+            content_type="application/json",
+        )
 
         assert recovered.status_code == 201
         assert recovered.json()["version"] == 1
@@ -59,6 +65,7 @@ class TestOperatingContractInvariants:
     @pytest.mark.django_db
     def test_protects_guidance_published_in_an_operating_contract(
         self,
+        admin_client: Client,
         client: Client,
         dependencies: dict[str, str],
         tmp_path: Path,
@@ -70,9 +77,10 @@ class TestOperatingContractInvariants:
             data=registration(discover(client, tmp_path), dependencies),
             content_type="application/json",
         )
-        deleted = client.delete(f"/api/records/{dependencies['record_id']}")
-        approve_operation(client, deleted)
-        deleted = client.delete(f"/api/records/{dependencies['record_id']}")
+        url = f"/api/records/{dependencies['record_id']}"
+        deletion = previewed(client, url + "/delete-preview", {"expected_revision": 1}, admin_client)
+        approve_operation(client, client.delete(url, query_params=deletion))
+        deleted = client.delete(url, query_params=deletion)
 
         response = client.post(
             "/api/projects/workspace-contexts",
@@ -127,6 +135,7 @@ class TestOperatingContractInvariants:
     @pytest.mark.django_db
     def test_marks_changed_published_guidance_incomplete(
         self,
+        admin_client: Client,
         client: Client,
         dependencies: dict[str, str],
         tmp_path: Path,
@@ -148,13 +157,19 @@ class TestOperatingContractInvariants:
         client.post("/api/projects", data=payload, content_type="application/json")
         changed = client.put(
             f"/api/records/{second['id']}",
-            data={
-                "title": "Changed project context",
-                "content": {},
-                "category_id": dependencies["category_id"],
-                "tag_ids": [dependencies["tag_id"]],
-                "resources": [],
-            },
+            data=previewed(
+                client,
+                f"/api/records/{second['id']}/update-preview",
+                {
+                    "expected_revision": 1,
+                    "title": "Changed project context",
+                    "content": {},
+                    "category_id": dependencies["category_id"],
+                    "tag_ids": [dependencies["tag_id"]],
+                    "resources": [],
+                },
+                admin_client,
+            ),
             content_type="application/json",
         )
 
@@ -180,6 +195,7 @@ class TestOperatingContractHappyPaths:
     @pytest.mark.django_db
     def test_publishes_and_binds_versioned_operating_contract(
         self,
+        admin_client: Client,
         client: Client,
         dependencies: dict[str, str],
         tmp_path: Path,
@@ -198,17 +214,22 @@ class TestOperatingContractHappyPaths:
 
         first_response = client.post(
             f"/api/projects/operating-contracts/{contract['id']}/revisions",
-            data={
-                "record_ids": [dependencies["record_id"]],
-                "references": [
-                    {
-                        "kind": "policy",
-                        "id": "example-python-policy",
-                        "authority": "example:policy:python",
-                        "revision": "3",
-                    }
-                ],
-            },
+            data=previewed(
+                client,
+                f"/api/projects/operating-contracts/{contract['id']}/revision-preview",
+                {
+                    "record_ids": [dependencies["record_id"]],
+                    "references": [
+                        {
+                            "kind": "policy",
+                            "id": "example-python-policy",
+                            "authority": "example:policy:python",
+                            "revision": "3",
+                        }
+                    ],
+                },
+                admin_client,
+            ),
             content_type="application/json",
         )
         assert first_response.status_code == 201
@@ -218,17 +239,22 @@ class TestOperatingContractHappyPaths:
 
         second_response = client.post(
             f"/api/projects/operating-contracts/{contract['id']}/revisions",
-            data={
-                "record_ids": [dependencies["record_id"]],
-                "references": [
-                    {
-                        "kind": "architecture",
-                        "id": "example-python-architecture",
-                        "authority": "example:architecture:python",
-                        "revision": "5",
-                    }
-                ],
-            },
+            data=previewed(
+                client,
+                f"/api/projects/operating-contracts/{contract['id']}/revision-preview",
+                {
+                    "record_ids": [dependencies["record_id"]],
+                    "references": [
+                        {
+                            "kind": "architecture",
+                            "id": "example-python-architecture",
+                            "authority": "example:architecture:python",
+                            "revision": "5",
+                        }
+                    ],
+                },
+                admin_client,
+            ),
             content_type="application/json",
         )
         assert second_response.status_code == 201
@@ -259,23 +285,24 @@ class TestOperatingContractHappyPaths:
             "version": 1,
             "update_policy": "pinned",
         }
+        preview_url = f"/api/projects/{project['id']}/operating-contract-binding-preview"
         bound = client.post(
             f"/api/projects/{project['id']}/operating-contract-bindings",
-            data=binding_data,
+            data=previewed(client, preview_url, binding_data, admin_client),
             content_type="application/json",
         )
         assert bound.status_code == 201
         assert bound.json()["effective_revision"]["version"] == 1
         duplicate = client.post(
             f"/api/projects/{project['id']}/operating-contract-bindings",
-            data={**binding_data, "version": 2},
+            data=previewed(client, preview_url, {**binding_data, "version": 2}, admin_client),
             content_type="application/json",
         )
         assert duplicate.status_code == 422
 
         replaced = client.put(
             f"/api/projects/{project['id']}/operating-contract-binding",
-            data={**binding_data, "update_policy": "follow-latest"},
+            data=previewed(client, preview_url, {**binding_data, "update_policy": "follow-latest"}, admin_client),
             content_type="application/json",
         )
         assert replaced.status_code == 200

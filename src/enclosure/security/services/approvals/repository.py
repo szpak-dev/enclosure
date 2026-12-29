@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from datetime import datetime
 
+from ....shared.contracts.guidance import GuidancePreview
 from ...models import ApprovalRequest, ApprovalResolution
 from .model import ApprovalDecisionKind, ApprovalScope
 
@@ -40,4 +41,16 @@ class ApprovalRepository(ABC):
 
     @abstractmethod
     def consume_approved(self, scope: ApprovalScope, execution_id: str, now: datetime) -> bool:
+        raise NotImplementedError
+
+    @abstractmethod
+    def attach_review(self, request_id: str, review: GuidancePreview) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def read_review(self, request_id: str) -> GuidancePreview:
+        raise NotImplementedError
+
+    @abstractmethod
+    def consume_review(self, request_id: str, scope: ApprovalScope, execution_id: str, now: datetime) -> bool:
         raise NotImplementedError

@@ -4,6 +4,9 @@ from pathlib import Path
 from shutil import copyfile
 
 import httpx2
+from asgiref.sync import sync_to_async
+
+from tests.guidance_reviews import approve_guidance, example_reviewer
 
 
 async def accept_architecture(client: httpx2.AsyncClient, root: Path, project_id: str) -> None:
@@ -118,20 +121,22 @@ async def accept_architecture(client: httpx2.AsyncClient, root: Path, project_id
     binding = await client.get(f"/api/projects/{project_id}/operating-contract-binding")
     binding.raise_for_status()
     value = binding.json()
-    accepted = await client.post(
-        f"/api/projects/operating-contracts/{value['contract']['id']}/revisions",
-        json={
-            "record_ids": [
-                item["id"] for item in value["effective_revision"]["references"] if item["kind"] == "guidance"
-            ],
-            "references": [
-                {
-                    "kind": "architecture",
-                    "id": document["id"],
-                    "authority": document["authority"],
-                    "revision": document["revision"],
-                }
-            ],
-        },
-    )
+    contract = f"/api/projects/operating-contracts/{value['contract']['id']}"
+    payload = {
+        "record_ids": [item["id"] for item in value["effective_revision"]["references"] if item["kind"] == "guidance"],
+        "references": [
+            {
+                "kind": "architecture",
+                "id": document["id"],
+                "authority": document["authority"],
+                "revision": document["revision"],
+            }
+        ],
+    }
+    preview = await client.post(contract + "/revision-preview", json=payload)
+    preview.raise_for_status()
+    receipt = preview.json()["receipt"]
+    reviewer = await sync_to_async(example_reviewer)()
+    await sync_to_async(approve_guidance)(reviewer, receipt)
+    accepted = await client.post(contract + "/revisions", json={**payload, "receipt": receipt})
     accepted.raise_for_status()
