@@ -1,0 +1,94 @@
+{
+  "classes": [
+    {
+      "element_id": "example-service",
+      "identity": {
+        "namespace": "example",
+        "key": "ExampleService"
+      }
+    }
+  ],
+  "commands": [
+    {
+      "operation": "add_class",
+      "arguments": {
+        "id": "example-service",
+        "label": "ExampleService",
+        "attributes": [
+          {
+            "name": "value",
+            "type": {
+              "name": "Choice",
+              "arguments": [
+                {
+                  "name": "Sequence",
+                  "arguments": [
+                    {
+                      "name": "String",
+                      "arguments": []
+                    }
+                  ]
+                },
+                {
+                  "name": "Sequence",
+                  "arguments": [
+                    {
+                      "name": "Integer",
+                      "arguments": []
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "methods": [
+          {
+            "name": "execute",
+            "parameters": [
+              {
+                "name": "request",
+                "type": {
+                  "name": "Choice",
+                  "arguments": [
+                    {
+                      "name": "Sequence",
+                      "arguments": [
+                        {
+                          "name": "String",
+                          "arguments": []
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Boolean",
+                      "arguments": []
+                    }
+                  ]
+                }
+              }
+            ],
+            "return_type": {
+              "name": "Choice",
+              "arguments": [
+                {
+                  "name": "Sequence",
+                  "arguments": [
+                    {
+                      "name": "String",
+                      "arguments": []
+                    }
+                  ]
+                },
+                {
+                  "name": "Boolean",
+                  "arguments": []
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

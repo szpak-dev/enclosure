@@ -78,6 +78,11 @@ two and an unbounded maximum. On the zero-arity nominal declaration, set
 `alternatives` to the identities of its permitted types. For example, a
 `Receipt` can list `Started` and `Finished`. Use `Receipt` in the ClassDiagram.
 
+For an inline `Choice`, supply at least two distinct concrete types. Fully
+applied generics such as `Choice<Sequence<String>, Sequence<Integer>>` are
+valid. List alternatives directly, without nesting another choice as an
+alternative. Named choices still require zero-arity type identities.
+
 Supply a scoped correspondence for each project-defined alternative at the
 property, parameter, or result where the choice is used. Conformance verifies
 the exact set in any order. An extra or missing mapped alternative is a

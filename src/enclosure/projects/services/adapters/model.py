@@ -1,14 +1,14 @@
-from typing import NotRequired, TypedDict
+from typing import TypedDict
 
 from pydantic import BaseModel, ConfigDict
 
 
-class GuidanceContent(TypedDict):
-    authority: NotRequired[str]
-    summary: NotRequired[str]
-    applies_when: NotRequired[list[str]]
-    guidance: NotRequired[list[str]]
-    checks: NotRequired[list[str]]
+class GuidanceContent(TypedDict, total=False):
+    authority: str
+    summary: str
+    applies_when: list[str]
+    guidance: list[str]
+    checks: list[str]
 
 
 class WorkspaceGuidance(BaseModel):

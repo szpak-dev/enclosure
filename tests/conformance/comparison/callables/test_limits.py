@@ -33,7 +33,7 @@ def test_incomplete_or_variable_inputs_cannot_prove_a_fixed_signature(
             Source.UNSPECIFIED: "rule_precondition_unproven",
             Source.OPTIONAL_INPUT: "unsupported_source_form",
             Source.REST_INPUT: "unsupported_source_form",
-            Source.BARE_CALLABLE: "no_applicable_rule",
+            Source.BARE_CALLABLE: "extraction_unsupported",
         }[attack]
     )
 

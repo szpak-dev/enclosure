@@ -35,4 +35,4 @@ class CopierArchive(SourceCodeRenderer):
                 overwrite=True,
                 quiet=True,
             )
-            return SourceCodePackage(language=source.language, package=self.reader.read_package(root))
+            return SourceCodePackage(language=source.language, package=self.reader.read_package(root, extensions=[]))
