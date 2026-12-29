@@ -28,6 +28,7 @@ from .....shared.contracts.structure import (
 from .....shared.contracts.universal import (
     StructuralDiagramKind,
     StructuralElementKind,
+    TypeDeclarationKind,
     TypeReference,
     UniversalContractModel,
     UniversalResultKeyword,
@@ -128,7 +129,17 @@ class UniversalContractCompiler:
             raise DiagramsError(f"Invalid generic arity for {value.name}.")
         arguments = tuple(self.type_reference(argument, model) for argument in value.arguments)
         if declaration.identity == ConstructorKind.CHOICE.identity:
-            model.validate_choice(tuple(argument.declaration for argument in arguments))
+            if len(arguments) < 2 or len(set(arguments)) != len(arguments):
+                raise DiagramsError("A closed choice requires at least two distinct alternatives.")
+            for argument in arguments:
+                if argument.declaration == declaration.identity or model.resolve(argument.declaration).alternatives:
+                    raise DiagramsError("A choice cannot directly include another choice.")
+            pending = list(arguments)
+            while pending:
+                reference = pending.pop()
+                if model.resolve(reference.declaration).kind == TypeDeclarationKind.PARAMETER:
+                    raise DiagramsError("Choice alternatives must be concrete types.")
+                pending.extend(reference.arguments)
             return ConstructorKind.CHOICE.reference(arguments)
         return TypeReference(declaration=declaration.identity, arguments=arguments)
 

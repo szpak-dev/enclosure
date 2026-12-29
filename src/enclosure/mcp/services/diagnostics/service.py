@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from time import perf_counter_ns
 from typing import ClassVar
 
-import structlog
+from structlog.stdlib import BoundLogger, get_logger
 from wireup import injectable
 
 from enclosure.diagnostics.services import CacheDiagnosticsContext
@@ -20,7 +20,7 @@ from .model import (
 @injectable
 @dataclass(frozen=True)
 class McpDiagnosticsService:
-    logger: ClassVar = structlog.get_logger(__name__)
+    logger: ClassVar[BoundLogger] = get_logger(__name__)
 
     cache: CacheDiagnosticsContext
 

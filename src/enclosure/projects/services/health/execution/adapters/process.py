@@ -4,8 +4,8 @@ from pathlib import Path
 from time import monotonic, perf_counter_ns
 from typing import ClassVar
 
-import structlog
 from django.conf import settings
+from structlog.stdlib import BoundLogger, get_logger
 from wireup import injectable
 
 from enclosure.shared.execution import CancellationSignal
@@ -25,7 +25,7 @@ from .registry import HealthWorkerRegistry
 @injectable(as_type=HealthWorkerGateway)
 @dataclass(frozen=True)
 class ProcessHealthWorker(HealthWorkerGateway):
-    logger: ClassVar = structlog.get_logger(__name__)
+    logger: ClassVar[BoundLogger] = get_logger(__name__)
 
     registry: HealthWorkerRegistry
 

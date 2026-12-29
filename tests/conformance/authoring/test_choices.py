@@ -19,6 +19,8 @@ def test_choice_model_requires_distinct_registered_concrete_alternatives(factory
         [names["String"], {"namespace": "example", "key": "Missing"}],
         [names["String"], names["TextOrFlag"]],
         [names["String"], names["Sequence"]],
+        [names["String"], names["Element"]],
+        [names["String"], names["Box"]],
     ):
         invalid = deepcopy(model)
         choice = next(t for t in invalid["types"] if t["name"] == "TextOrFlag")

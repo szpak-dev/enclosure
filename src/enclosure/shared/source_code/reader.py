@@ -10,10 +10,11 @@ from .package import CodePackage
 @injectable
 @dataclass(frozen=True)
 class CodePackageReader:
-    def read_package(self, root: Path, extensions: list[str] | None = None) -> CodePackage:
+    def read_package(self, root: Path, extensions: list[str]) -> CodePackage:
         root = root.resolve()
         assert root.is_dir()
 
+        suffixes = tuple(extensions)
         files: dict[str, str] = {}
 
         for path in sorted(root.rglob("*")):
@@ -24,7 +25,7 @@ class CodePackageReader:
                 continue
 
             relative_path = path.relative_to(root).as_posix()
-            if extensions and not any(relative_path.endswith(extension) for extension in extensions):
+            if suffixes and not relative_path.endswith(suffixes):
                 continue
             files[relative_path] = path.read_text(encoding="utf-8")
 

@@ -3,7 +3,11 @@
     "root": {
       "form": {
         "kind": "named",
-        "name": "str"
+        "name": "str",
+        "target": {
+          "kind": "unresolved",
+          "reason": "unobserved"
+        }
       },
       "children": []
     },
@@ -13,7 +17,11 @@
     "root": {
       "form": {
         "kind": "named",
-        "name": "int"
+        "name": "int",
+        "target": {
+          "kind": "unresolved",
+          "reason": "unobserved"
+        }
       },
       "children": []
     },
@@ -23,7 +31,11 @@
     "root": {
       "form": {
         "kind": "named",
-        "name": "bool"
+        "name": "bool",
+        "target": {
+          "kind": "unresolved",
+          "reason": "unobserved"
+        }
       },
       "children": []
     },
