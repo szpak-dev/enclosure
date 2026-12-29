@@ -200,23 +200,29 @@ class OperatingContractRepository:
         projects: tuple[str, ...],
     ) -> GuidanceImpact:
         self.lock_guidance()
-        contract_ids = set(contracts)
-        contract_ids.update(
-            models.OperatingContractBinding.objects.filter(project_id__in=projects).values_list(
-                "bound_revision__contract_id", flat=True
-            )
-        )
         records = set(record_ids)
-        records.update(
-            models.OperatingContractGuidance.objects.filter(revision__contract_id__in=contract_ids).values_list(
-                "record_id", flat=True
+        contract_ids = set(contracts)
+        if contracts:
+            contract_ids.update(
+                models.OperatingContractBinding.objects.filter(project_id__in=projects).values_list(
+                    "bound_revision__contract_id", flat=True
+                )
             )
-        )
+            records.update(
+                models.OperatingContractGuidance.objects.filter(revision__contract_id__in=contract_ids).values_list(
+                    "record_id", flat=True
+                )
+            )
+            affected_revisions = Q(contract_id__in=contract_ids)
+            audience = Q(project_id__in=projects) | Q(
+                project__operating_contract_binding__bound_revision__contract_id__in=contract_ids
+            )
+        else:
+            affected_revisions = Q(guidance_references__record_id__in=records)
+            audience = Q()
         revisions = tuple(
             AffectedRevision.model_validate(row, from_attributes=True)
-            for row in models.OperatingContractRevision.objects.filter(
-                Q(contract_id__in=contract_ids) | Q(guidance_references__record_id__in=records)
-            )
+            for row in models.OperatingContractRevision.objects.filter(affected_revisions)
             .distinct()
             .order_by("contract_id", "version")
         )
@@ -229,13 +235,15 @@ class OperatingContractRepository:
         )
         scopes = tuple(
             AffectedScope.model_validate(row, from_attributes=True)
-            for row in (models.GuidanceScope.objects.filter(record_id__in=records).order_by("project_id", "position"))
+            for row in models.GuidanceScope.objects.filter(audience, record_id__in=records).order_by(
+                "project_id", "position"
+            )
         )
         relationships = tuple(
             AffectedRelationship.model_validate(row, from_attributes=True)
             for row in (
                 models.GuidanceRelationship.objects.filter(
-                    Q(source_record_id__in=records) | Q(target_record_id__in=records)
+                    audience, Q(source_record_id__in=records) | Q(target_record_id__in=records)
                 ).order_by("id")
             )
         )
