@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from contextvars import Token
 from dataclasses import dataclass
 
@@ -6,6 +5,7 @@ from modwire.application import CacheOutcome
 from wireup import injectable
 
 from .....diagnostics.services.adapter.inbound.cache_diagnostics_adapter import CacheDiagnosticsAdapter
+from .....shared.contracts.cache import CacheDiagnosticsReporter
 
 
 @injectable
@@ -25,10 +25,8 @@ class CacheObservationAdapter:
     def record(self, outcomes: tuple[CacheOutcome, ...]) -> None:
         self.diagnostics.record(outcomes)
 
-    def set_reporter(
-        self, reporter: Callable[[tuple[CacheOutcome, ...]], None]
-    ) -> Token[tuple[Callable[[tuple[CacheOutcome, ...]], None], ...]]:
+    def set_reporter(self, reporter: CacheDiagnosticsReporter) -> Token[tuple[CacheDiagnosticsReporter, ...]]:
         return self.diagnostics.set_reporter(reporter)
 
-    def reset_reporter(self, token: Token[tuple[Callable[[tuple[CacheOutcome, ...]], None], ...]]) -> None:
+    def reset_reporter(self, token: Token[tuple[CacheDiagnosticsReporter, ...]]) -> None:
         self.diagnostics.reset_reporter(token)
