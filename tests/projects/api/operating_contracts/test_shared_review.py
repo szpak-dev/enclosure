@@ -4,6 +4,7 @@ from pathlib import Path
 from threading import Barrier
 
 import pytest
+from django.core.management import call_command
 from django.db import connections
 from django.test import Client
 
@@ -298,3 +299,109 @@ def test_supplemental_budget_only_counts_public_guidance(
     assert context["receipt"]["budget"]["used_optional_characters"] == len(
         json.dumps(guidance, ensure_ascii=False, separators=(",", ":"))
     )
+
+
+def test_schema_review_requires_the_exact_schema_and_project_audience(
+    client: Client, admin_client: Client, dependencies: dict[str, str], tmp_path: Path
+) -> None:
+    category = f"/api/records/categories/{dependencies['category_id']}"
+    url = category + "/content-schema"
+    payload = {"content_schema": {"type": "object", "required": ["example"]}}
+    before = client.get(category).json()
+    projects = set()
+    for name in ("first", "second"):
+        root = tmp_path / name
+        root.mkdir()
+        python_project(root)
+        registered = client.post("/api/projects", registration(discover(client, root), dependencies), content_type=JSON)
+        assert registered.status_code == 201
+        projects.add(registered.json()["project"]["id"])
+        blocked = client.put(url, payload, content_type=JSON)
+        assert blocked.status_code == 409, blocked.content
+        assert blocked.json()["reason_code"] == "shared_authority_approval_required"
+        receipt = blocked.json()["approval_request_id"]
+        review = admin_client.get(f"/api/security/approval-requests/guidance-reviews/{receipt}").json()
+        assert blocked.json()["browser"] == review["browser"]
+        assert {project["id"] for project in review["impact"]["projects"]} == projects
+        assert any("stale" in line for line in review["change"]["differences"])
+        assert any("example" in line for line in review["change"]["differences"])
+        assert review["change"]["sources"]
+        assert client.get(category).json() == before
+        approve_guidance(admin_client, receipt)
+    altered = client.put(url, {"content_schema": {"type": "object"}}, content_type=JSON)
+    assert altered.status_code == 409
+    assert client.get(category).json() == before
+    for name in ("first", "second"):
+        context = client.post(
+            "/api/projects/workspace-contexts", {"root": str(tmp_path / name), "task": "Example"}, content_type=JSON
+        ).json()
+        assert context["readiness"] == "ready"
+    assert client.put(url, payload, content_type=JSON).json()["version"] == 2
+    assert client.put(url, payload, content_type=JSON).status_code == 409
+    assert client.get(category).json()["schema_version"] == 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_upgrade_recovers_removed_routes_and_protects_unknown_history(
+    client: Client, dependencies: dict[str, str], tmp_path: Path
+) -> None:
+    python_project(tmp_path)
+    registered = client.post("/api/projects", registration(discover(client, tmp_path), dependencies), content_type=JSON)
+    project = registered.json()["project"]["id"]
+    route = f"/api/projects/{project}/guidance-scopes"
+    category = client.post(
+        "/api/records/categories",
+        {"title": "Example optional", "content_schema": {"type": "object"}},
+        content_type=JSON,
+    ).json()
+    draft = {
+        "title": "Example",
+        "category_id": category["id"],
+        "tag_ids": [dependencies["tag_id"]],
+        "content": {},
+        "resources": [],
+    }
+
+    def create(title: str) -> str:
+        created = client.post("/api/records", {**draft, "title": title}, content_type=JSON)
+        assert created.status_code == 201
+        return created.json()["id"]
+
+    def preview(key: str) -> dict:
+        response = client.post(
+            f"/api/records/{key}/update-preview", {**draft, "expected_revision": 1}, content_type=JSON
+        )
+        assert response.status_code == 200, response.content
+        return response.json()
+
+    known = create("Example with a review")
+    unknown = create("Example without a review")
+    assert client.put(route, {"record_ids": [known, unknown]}, content_type=JSON).status_code == 200
+    assert preview(known)["requires_approval"]
+    assert client.put(route, {"record_ids": []}, content_type=JSON).status_code == 200
+    call_command("migrate", "projects", "0014", verbosity=0, interactive=False)
+    call_command("migrate", "projects", verbosity=0, interactive=False)
+    missing = preview(unknown)
+    assert missing["impact"]["incomplete_history"] and missing["requires_approval"]
+    assert not missing["impact"]["projects"]
+    blocked = client.put(
+        f"/api/records/{unknown}",
+        {**draft, "expected_revision": 1, "receipt": missing["receipt"]},
+        content_type=JSON,
+    )
+    assert blocked.status_code == 409
+    recovered = preview(known)
+    assert recovered["requires_approval"]
+    assert [item["id"] for item in recovered["impact"]["projects"]] == [project]
+    assert not recovered["impact"]["scopes"]
+    assert (
+        client.put(
+            f"/api/records/categories/{category['id']}/content-schema",
+            {"content_schema": {"type": "object"}},
+            content_type=JSON,
+        ).status_code
+        == 409
+    )
+    current = preview(create("Example after upgrade"))
+    assert not current["requires_approval"]
+    assert not current["impact"]["incomplete_history"]

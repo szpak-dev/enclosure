@@ -18,7 +18,7 @@ from sirenity import (
 from ...shared.contracts.guidance import GuidancePreview
 from ...shared.http.authentication import RequestIdentity
 from ...shared.http.permissions import ReadSecurityPermission, SecurityPermission
-from ..services.facade import RecordOperation, Actor, RecordConflict, RecordDetail, RecordInput, RecordsService
+from ..services.facade import Actor, RecordConflict, RecordDetail, RecordInput, RecordOperation, RecordsService
 from . import schemas
 
 
@@ -259,7 +259,10 @@ class RecordsController(ControllerBase):
         },
         status=200,
         summary="Update a record category content schema",
-        description="Replace an unreferenced schema or publish its next immutable version.",
+        description=(
+            "Publish a schema. For protected guidance, inspect the returned review "
+            "and retry the exact request after human approval."
+        ),
     )
     def update_category_content_schema(
         self,
@@ -270,6 +273,7 @@ class RecordsController(ControllerBase):
         return DjangoRequest.resolve(request, RecordsService).update_category_content_schema_receipt(
             category_id,
             body.content_schema,
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
         )
 
     @SirenContinuation(

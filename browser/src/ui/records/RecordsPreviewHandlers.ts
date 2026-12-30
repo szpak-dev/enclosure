@@ -147,6 +147,25 @@ export class RecordsPreviewHandlers {
             );
           }
           if (path.endsWith("/restore")) return this.json(this.data.record());
+          if (
+            path.endsWith("content-schema") &&
+            this.data.scenario === PreviewState.Approval
+          )
+            return this.json(
+              fixtures.entity(
+                ["error"],
+                "Approval required",
+                {
+                  reason_code: RecordFailure.GuidanceReview,
+                  detail: "Human review required.",
+                  browser: this.data.reviewTarget,
+                },
+                [],
+                [],
+                [],
+              ),
+              409,
+            );
           if (path.endsWith("content-schema"))
             return this.json(
               fixtures.entity(

@@ -12,6 +12,10 @@ class ApprovalRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def open_review(self, scope: ApprovalScope, now: datetime) -> tuple[ApprovalRequest, ...]:
+        raise NotImplementedError
+
+    @abstractmethod
     def pending(self, scope: ApprovalScope, now: datetime) -> tuple[ApprovalRequest, ...]:
         raise NotImplementedError
 

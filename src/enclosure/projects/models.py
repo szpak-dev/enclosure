@@ -153,6 +153,10 @@ class GuidanceAuthority(ShortUUIDModel):
         ]
 
 
+class UnverifiedGuidance(models.Model):
+    record = models.OneToOneField("records.Record", primary_key=True, on_delete=models.CASCADE)
+
+
 class GuidanceScope(ShortUUIDModel):
     project = models.ForeignKey(
         Project,

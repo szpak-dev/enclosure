@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from wireup import injectable
 
 from .....shared.contracts.guidance import GuidanceSource
-
 from ...content.model import RecordSnapshot
 from ...records.service import RecordService
 

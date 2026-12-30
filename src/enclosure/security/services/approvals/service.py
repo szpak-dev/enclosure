@@ -109,6 +109,10 @@ class ApprovalService:
     def request_review(self, actor: Actor, change: GuidanceChange, impact: GuidanceImpact) -> ApprovalRequirement:
         now = timezone.now()
         scope = self.review_scope(actor, change, impact)
+        if change.operation == GuidanceOperation.SCHEMA:
+            existing = self.repository.open_review(scope, now)
+            if existing:
+                return ApprovalRequirement(request_id=existing[0].id, expires_at=existing[0].expires_at)
         request = self.repository.create_request(
             scope,
             str(uuid7()),
@@ -132,8 +136,14 @@ class ApprovalService:
             or change.operation == OperatingContractUpdatePolicy.FOLLOW_LATEST
             or any(binding.update_policy == OperatingContractUpdatePolicy.FOLLOW_LATEST for binding in impact.bindings)
             or (
-                change.operation in (GuidanceOperation.UPDATE, GuidanceOperation.RESTORE, GuidanceOperation.DELETE)
-                and bool(impact.projects or impact.revisions)
+                change.operation
+                in (
+                    GuidanceOperation.UPDATE,
+                    GuidanceOperation.RESTORE,
+                    GuidanceOperation.DELETE,
+                    GuidanceOperation.SCHEMA,
+                )
+                and impact.has_authority()
             )
         )
 

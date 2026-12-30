@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from django.test import Client
 
-from tests.guidance_reviews import previewed
+from tests.guidance_reviews import approve_guidance, previewed
 
 from ..support import (
     discover,
@@ -95,9 +95,10 @@ class TestOperatingContractInvariants:
         assert response.json()["receipt"]["diagnostics"] == []
 
     @pytest.mark.django_db
-    def test_marks_stale_guidance_revision_incomplete(
+    def test_marks_stale_guidance_revision_incomplete_after_review(
         self,
         client: Client,
+        admin_client: Client,
         dependencies: dict[str, str],
         tmp_path: Path,
     ) -> None:
@@ -107,11 +108,12 @@ class TestOperatingContractInvariants:
             data=registration(discover(client, tmp_path), dependencies),
             content_type="application/json",
         )
-        revised = client.put(
-            f"/api/records/categories/{dependencies['category_id']}/content-schema",
-            data={"content_schema": {"type": "object", "required": ["summary"]}},
-            content_type="application/json",
-        )
+        url = f"/api/records/categories/{dependencies['category_id']}/content-schema"
+        payload = {"content_schema": {"type": "object", "required": ["summary"]}}
+        blocked = client.put(url, payload, content_type="application/json")
+        assert blocked.status_code == 409, blocked.content
+        approve_guidance(admin_client, blocked.json()["approval_request_id"])
+        revised = client.put(url, payload, content_type="application/json")
 
         response = client.post(
             "/api/projects/workspace-contexts",

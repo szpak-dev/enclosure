@@ -239,6 +239,9 @@ class OperatingContractRepository:
             ignore_conflicts=True,
         )
 
+    def incomplete_history(self, record_ids: tuple[str, ...]) -> bool:
+        return models.UnverifiedGuidance.objects.filter(record_id__in=record_ids).exists()
+
     def retained_projects(self, record_ids: tuple[str, ...]) -> tuple[str, ...]:
         return tuple(
             models.GuidanceAuthority.objects.filter(record_id__in=record_ids)

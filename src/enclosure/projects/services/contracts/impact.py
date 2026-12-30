@@ -12,19 +12,23 @@ from .repository import OperatingContractRepository
 class GuidanceImpactService:
     repository: OperatingContractRepository
 
-    def record(self, record_id: str) -> GuidanceImpact:
-        return self.audience((record_id,), (), ())
+    def lock(self) -> None:
+        self.repository.lock_guidance()
+
+    def records(self, record_ids: tuple[str, ...]) -> GuidanceImpact:
+        return self.audience(record_ids, (), ())
 
     def publication(self, contract_id: str, record_ids: tuple[str, ...]) -> GuidanceImpact:
+        self.lock()
         return self.audience(record_ids, (contract_id,), ())
 
     def binding(self, project_id: str, contract_id: str) -> GuidanceImpact:
+        self.lock()
         return self.audience((), (contract_id,), (project_id,))
 
     def audience(
         self, record_ids: tuple[str, ...], contracts: tuple[str, ...], projects: tuple[str, ...]
     ) -> GuidanceImpact:
-        self.repository.lock_guidance()
         contract_ids = tuple(sorted(set(contracts).union(self.repository.bound_contracts(projects))))
         revisions = self.repository.affected_revisions(contract_ids, () if contracts else record_ids)
         bindings = self.repository.affected_bindings(
@@ -59,6 +63,7 @@ class GuidanceImpactService:
         for relationship in relationships:
             effects[relationship.project_id].append(f"Relationship · {relationship.kind}")
         return GuidanceImpact(
+            incomplete_history=not contracts and self.repository.incomplete_history(records),
             projects=tuple(
                 p.model_copy(update={"effects": tuple(effects[p.id])})
                 for p in self.repository.affected_projects(tuple(sorted(owners)))

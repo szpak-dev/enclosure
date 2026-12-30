@@ -5,8 +5,8 @@ from wireup import injectable
 
 from ....shared.contracts.guidance import GuidanceSource
 from ....shared.siren.service import SirenConfigurationService
-from ...operations import RecordOperation
 from ...models import Record, Resource
+from ...operations import RecordOperation
 from ..adapter.outbound.resource_validation_adapter import ResourceValidationAdapter
 from ..content.model import RecordDocument, RecordRevision, RecordSnapshot
 from .embeddings import RecordsEmbeddingsService
@@ -32,7 +32,9 @@ class RecordService:
         return self.repository.document(record)
 
     def guidance_source(self, record_id: str, label: str) -> GuidanceSource:
-        return GuidanceSource(label=label, href=self.navigation.browser_target(RecordOperation.READ, record_id=record_id))
+        return GuidanceSource(
+            label=label, href=self.navigation.browser_target(RecordOperation.READ, record_id=record_id)
+        )
 
     def current_snapshot(self, record_id: str) -> RecordSnapshot:
         record = self.get(record_id)

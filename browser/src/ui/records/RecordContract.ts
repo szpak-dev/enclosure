@@ -21,6 +21,7 @@ export enum RecordRelation {
 export enum RecordFailure {
   Stale = "record_revision_stale",
   ApprovalRequired = "destructive_approval_required",
+  GuidanceReview = "shared_authority_approval_required",
 }
 
 export type JsonValue =

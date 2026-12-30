@@ -339,6 +339,28 @@ export const CategoryDetails: Story = {
     });
   },
 };
+const protectedSchema = new RecordsPreviewData(PreviewState.Approval);
+export const SchemaApproval: Story = {
+  args: { initial: PreviewPage.Category, scenario: PreviewState.Approval },
+  parameters: { msw: { handlers: protectedSchema.handlers() } },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await body.findByRole("button", { name: "More actions" }),
+    );
+    await userEvent.click(
+      await body.findByRole("menuitem", { name: "Edit schema" }),
+    );
+    const dialog = within(
+      await body.findByRole("dialog", { name: "Edit schema" }),
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Edit schema" }));
+    await expect(
+      await dialog.findByRole("link", { name: "Open review in a new tab" }),
+    ).toHaveAttribute("href", protectedSchema.reviewTarget);
+    await expect(dialog.queryByText("Schema v3 saved")).toBeNull();
+  },
+};
 export const Tags: Story = {
   args: { initial: PreviewPage.Tags },
   play: async ({ canvasElement }) => {

@@ -15,6 +15,7 @@ export class RecordReview {
   readonly sources: { label: string; href: string }[];
   readonly receipt: string;
   readonly shared: boolean;
+  readonly incompleteHistory: boolean;
   readonly differences: string[];
   readonly projects: { title: string; effects: string[] }[];
   readonly published: string[];
@@ -28,6 +29,7 @@ export class RecordReview {
     this.shared = data.requires_approval;
     const change = contract.object(data.change);
     const impact = contract.object(data.impact);
+    this.incompleteHistory = impact.incomplete_history === true;
     this.sources = contract.array(change.sources).map((row) => {
       const source = contract.object(row);
       return {
@@ -102,6 +104,12 @@ export function ReviewChanges({
           ))}
         </Stack>
       )}
+      {review.incompleteHistory && (
+        <Alert color="yellow" title="Incomplete routing history">
+          Other projects may have used this guidance before routing history was
+          recorded.
+        </Alert>
+      )}
       <Text fw={600}>Affected projects</Text>
       {review.projects.length ? (
         <List spacing="xs">
@@ -117,7 +125,7 @@ export function ReviewChanges({
           ))}
         </List>
       ) : (
-        <Text size="sm">No projects use this record.</Text>
+        <Text size="sm">No known projects.</Text>
       )}
       {review.published.length > 0 && (
         <Stack gap="xs">

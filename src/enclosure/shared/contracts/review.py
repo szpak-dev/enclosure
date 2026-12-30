@@ -6,7 +6,11 @@ from .guidance import GuidanceChange, GuidanceImpact, GuidancePreview
 
 class GuidanceReview(ABC):
     @abstractmethod
-    def impact(self, target: str) -> GuidanceImpact:
+    def lock(self) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def impact(self, targets: tuple[str, ...]) -> GuidanceImpact:
         raise NotImplementedError
 
     @abstractmethod

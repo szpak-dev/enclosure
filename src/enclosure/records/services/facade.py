@@ -7,11 +7,11 @@ from pydantic import JsonValue
 from wireup import injectable
 
 from ...shared.contracts.actor import Actor
-from ...shared.contracts.guidance import GuidanceChange, GuidanceOperation, GuidancePreview
+from ...shared.contracts.guidance import GuidanceChange, GuidanceImpact, GuidanceOperation, GuidancePreview
 from ...shared.contracts.review import GuidanceReview
 from ..errors import RecordConflict, RecordsError
+from ..models import Category, Record, Tag
 from ..operations import RecordOperation
-from ..models import Category, CategorySchemaRevision, Record, Tag
 from .categories.service import CategoryService
 from .content import (
     CategoryPage,
@@ -79,19 +79,29 @@ class RecordsService:
     ) -> RecordCategoryDetail:
         return self.content.category_detail(self.update_category(id, title))
 
-    def update_category_content_schema(
-        self,
-        id: str,
-        content_schema: dict[str, JsonValue],
-    ) -> CategorySchemaRevision:
-        return self.categories.update_content_schema(id, content_schema)
+    def schema_proposal(self, id: str, schema: dict[str, JsonValue]) -> tuple[Category, GuidanceChange, GuidanceImpact]:
+        self.review.lock()
+        category, members = self.categories.publication(id)
+        impact = self.review.impact(tuple(key for key, _, _, _ in members))
+        return category, self.content.schema_change(category, members, schema), impact
 
     def update_category_content_schema_receipt(
         self,
         id: str,
         content_schema: dict[str, JsonValue],
+        actor: Actor,
     ) -> CategorySchemaRevisionReceipt:
-        return self.content.category_schema_receipt(self.update_category_content_schema(id, content_schema))
+        schema = self.categories.valid_schema(content_schema)
+        with transaction.atomic():
+            category, change, impact = self.schema_proposal(id, schema)
+            if not impact.has_authority():
+                return self.content.category_schema_receipt(self.categories.update_content_schema(category, schema))
+            review = self.review.preview(actor, change, impact)
+        with transaction.atomic():
+            category, current, audience = self.schema_proposal(id, schema)
+            self.review.authorize(actor, current, audience, review.receipt)
+            revision = self.categories.update_content_schema(category, schema)
+            return self.content.category_schema_receipt(revision)
 
     def delete_category(self, id: str) -> None:
         self.categories.delete(id)
@@ -198,6 +208,10 @@ class RecordsService:
             differences=(f"Delete {current.detail.title} and its entire version history.",),
         )
 
+    def record_impact(self, id: str) -> GuidanceImpact:
+        self.review.lock()
+        return self.review.impact((id,))
+
     @transaction.atomic
     def preview_record_update(
         self,
@@ -206,7 +220,7 @@ class RecordsService:
         expected_revision: int,
         actor: Actor,
     ) -> GuidancePreview:
-        impact = self.review.impact(id)
+        impact = self.record_impact(id)
         self.records.lock_revision(id, expected_revision)
         _, change = self.replacement(id, proposed, expected_revision)
         return self.review.preview(actor, change, impact)
@@ -220,7 +234,7 @@ class RecordsService:
         actor: Actor,
         receipt: str,
     ) -> RecordDetail:
-        impact = self.review.impact(id)
+        impact = self.record_impact(id)
         version, change = self.replacement(id, proposed, expected_revision)
         self.review.authorize(actor, change, impact, receipt)
         return self.content.record_detail(self.records.update(id, proposed, version, expected_revision))
@@ -233,7 +247,7 @@ class RecordsService:
         expected_revision: int,
         actor: Actor,
     ) -> GuidancePreview:
-        impact = self.review.impact(id)
+        impact = self.record_impact(id)
         self.records.lock_revision(id, expected_revision)
         _, change = self.restoration(id, revision, expected_revision)
         return self.review.preview(actor, change, impact)
@@ -247,7 +261,7 @@ class RecordsService:
         actor: Actor,
         receipt: str,
     ) -> RecordDetail:
-        impact = self.review.impact(id)
+        impact = self.record_impact(id)
         source, change = self.restoration(id, revision, expected_revision)
         self.review.authorize(actor, change, impact, receipt)
         return self.content.record_detail(self.records.restore(id, source, expected_revision))
@@ -259,7 +273,7 @@ class RecordsService:
         expected_revision: int,
         actor: Actor,
     ) -> GuidancePreview:
-        impact = self.review.impact(id)
+        impact = self.record_impact(id)
         self.records.lock_revision(id, expected_revision)
         return self.review.preview(actor, self.deletion(id, expected_revision), impact)
 
@@ -271,7 +285,7 @@ class RecordsService:
         actor: Actor,
         receipt: str,
     ) -> None:
-        impact = self.review.impact(id)
+        impact = self.record_impact(id)
         self.review.authorize(actor, self.deletion(id, expected_revision), impact, receipt)
         self.records.delete(id, expected_revision)
 

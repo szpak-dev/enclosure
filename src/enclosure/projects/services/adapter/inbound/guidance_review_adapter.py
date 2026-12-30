@@ -15,8 +15,11 @@ class GuidanceReviewAdapter(GuidanceReview):
     guidance: GuidanceImpactService
     approvals: ApprovalAdapter
 
-    def impact(self, target: str) -> GuidanceImpact:
-        return self.guidance.record(target)
+    def lock(self) -> None:
+        self.guidance.lock()
+
+    def impact(self, targets: tuple[str, ...]) -> GuidanceImpact:
+        return self.guidance.records(targets)
 
     def preview(self, actor: Actor, change: GuidanceChange, impact: GuidanceImpact) -> GuidancePreview:
         return self.approvals.preview(actor, change, impact)

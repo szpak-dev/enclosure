@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from difflib import unified_diff
 
+from pydantic import JsonValue
 from wireup import injectable
 
 from ....shared.contracts.guidance import GuidanceChange, GuidanceOperation
@@ -65,6 +66,32 @@ class RecordContentService:
             next_offset=end,
         )
 
+    def schema_change(
+        self, category: Category, members: tuple[tuple[str, str, int, int], ...], schema: dict[str, JsonValue]
+    ) -> GuidanceChange:
+        base = [category.id, category.title, category.schema_version, category.content_schema]
+        differences = unified_diff(
+            RecordEncoding().lines(category.content_schema),
+            RecordEncoding().lines(schema),
+            fromfile="Current schema",
+            tofile="Proposed schema",
+            lineterm="",
+        )
+        return GuidanceChange(
+            operation=GuidanceOperation.SCHEMA,
+            target=category.id,
+            payload_digest=self._revision(self._canonical_json([base, members, schema])),
+            sources=tuple(
+                self.records.guidance_source(key, f"{title} · Saved version {revision} · Schema v{version}")
+                for key, title, revision, version in members
+            ),
+            differences=(
+                f"{category.title} · Publish a new schema after v{category.schema_version}",
+                "Existing records keep their assigned schema. Mandatory guidance will be stale until republished.",
+                *differences,
+            ),
+        )
+
     def changes(self, current: RecordSnapshot, proposed: RecordInput, schema_version: int) -> GuidanceChange:
         previous = current.input.model_dump(mode="json")
         desired = proposed.model_dump(mode="json")
@@ -97,7 +124,11 @@ class RecordContentService:
         return GuidanceChange(
             operation=GuidanceOperation.UPDATE,
             target=current.detail.id,
-            sources=(self.records.guidance_source(current.detail.id, f"{current.detail.title} · Saved version {current.detail.revision}"),),
+            sources=(
+                self.records.guidance_source(
+                    current.detail.id, f"{current.detail.title} · Saved version {current.detail.revision}"
+                ),
+            ),
             payload_digest=payload_digest,
             differences=tuple(diff),
         )

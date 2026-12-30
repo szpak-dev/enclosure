@@ -17,6 +17,7 @@ class GuidanceOperation(StrEnum):
     RESTORE = "record.restore"
     DELETE = "record.delete"
     PUBLISH = "publish"
+    SCHEMA = "category.schema"
 
 
 class AffectedProject(BaseModel):
@@ -99,6 +100,7 @@ class GuidanceChange(BaseModel):
 class GuidanceImpact(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    incomplete_history: bool = Field(default=False, description="Earlier routing history cannot be fully verified.")
     projects: tuple[AffectedProject, ...] = Field(description="Projects that consume the affected guidance.")
     scopes: tuple[AffectedScope, ...] = Field(description="Direct project references to affected records.")
     relationships: tuple[AffectedRelationship, ...] = Field(
@@ -110,6 +112,9 @@ class GuidanceImpact(BaseModel):
     bindings: tuple[AffectedBinding, ...] = Field(
         description="Project bindings with their pinned or follow-latest behavior."
     )
+
+    def has_authority(self) -> bool:
+        return self.incomplete_history or bool(self.projects or self.revisions)
 
 
 class GuidanceProposal(BaseModel):

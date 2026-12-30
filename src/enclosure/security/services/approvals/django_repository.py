@@ -18,6 +18,21 @@ class DjangoApprovalRepository(ApprovalRepository):
     def get(self, request_id: str) -> ApprovalRequest:
         return ApprovalRequest.objects.get(pk=request_id)
 
+    def open_review(self, scope: ApprovalScope, now: datetime) -> tuple[ApprovalRequest, ...]:
+        return tuple(
+            ApprovalRequest.objects.filter(
+                actor_id=scope.actor_id,
+                actor_kind=scope.actor_kind,
+                operation_id=scope.operation_id,
+                target=scope.target,
+                payload_digest=scope.payload_digest,
+                expires_at__gt=now,
+                guidance_review__consumed=False,
+            )
+            .exclude(resolution__decision=ApprovalDecisionKind.REJECTED)
+            .order_by("-requested_at")[:1]
+        )
+
     def pending(self, scope: ApprovalScope, now: datetime) -> tuple[ApprovalRequest, ...]:
         return tuple(
             ApprovalRequest.objects.filter(

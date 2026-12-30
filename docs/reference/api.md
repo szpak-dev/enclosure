@@ -333,9 +333,11 @@ The OpenAPI components define these named transport schemas:
 - `GuidancePreview`
 - `GuidanceRelationship`
 - `GuidanceRelationshipInput`
+- `GuidanceRelationshipKind`
 - `GuidanceRelationshipPage`
 - `GuidanceScope`
 - `GuidanceScopePage`
+- `GuidanceSource`
 - `HealthFindingDocument`
 - `HealthFindingKind`
 - `HealthFindingPage`

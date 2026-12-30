@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
 import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, type ReactNode } from "react";
 import { SirenResponseError } from "../../client/SirenError";
@@ -28,6 +28,16 @@ export class RecordActions extends Component<ActionsProps> {
     if (!(reason instanceof SirenResponseError) || !reason.entity)
       return { kind: "unhandled" };
     const data = contract.object(reason.entity.properties);
+    if (data.reason_code === RecordFailure.GuidanceReview)
+      return {
+        kind: "conflict",
+        conflict: {
+          title: "Schema publication needs human approval",
+          description:
+            "The schema is unchanged. Review the affected guidance, then submit the same schema again after approval.",
+          entity: reason.entity,
+        },
+      };
     if (data.reason_code === RecordFailure.ApprovalRequired)
       return {
         kind: "conflict",
@@ -66,6 +76,11 @@ export class RecordActions extends Component<ActionsProps> {
       Object.hasOwn(data, "category_id") && Object.hasOwn(data, "version");
     return (
       <Stack>
+        {typeof data.browser === "string" && (
+          <Anchor href={data.browser} target="_blank" rel="noopener">
+            Open review in a new tab
+          </Anchor>
+        )}
         {this.props.collection === "tags" && (
           <Text>{contract.string(data.name)}</Text>
         )}

@@ -32,7 +32,26 @@ For a binding, check the effective version as well as the requested version.
 Removing a scope or relationship stops routing through it. Projects retains
 the association for review while the project and record exist. Removing all
 routes therefore cannot turn a protected change into an unreviewed save.
-Migration 0015 cannot reconstruct routes removed before it was installed.
+Migration 0016 recovers earlier scope and relationship assignments from
+saved review evidence. It does not reactivate those routes. A record created
+before routing history was retained may also have had unrecorded consumers.
+Its review marks that history as incomplete and requires human approval,
+even when the list of known projects is empty. This also applies to older
+private records because they cannot be reliably distinguished.
+
+## Publish a schema used by guidance
+
+Submit the schema from the category editor. If any record in the category
+has guidance authority or incomplete history, the schema stays unchanged
+and the server returns a review link. Check the schema diff, affected records
+and projects. After a signed-in reviewer approves, retry the same request as
+the original actor. Changes to the schema, affected record versions or
+project audience require a fresh review.
+
+An approved publication preserves existing record contents and their assigned
+schema versions. Mandatory guidance on an older schema will make workspace
+context incomplete until it is updated and republished. Plan that work before
+approving the change.
 
 If the MCP presentation reports incomplete guidance, stop and follow its
 record reads. Use the revision-pinned content pages until you have read all

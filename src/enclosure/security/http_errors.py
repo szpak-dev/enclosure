@@ -3,6 +3,7 @@ from modwire_hex.django import DjangoNinja, DjangoRequest
 
 from ..shared.siren.service import SirenConfigurationService
 from .errors import (
+    ApprovalReason,
     ApprovalResolutionError,
     SecurityApprovalRequiredError,
     SecurityAuthenticationError,
@@ -46,7 +47,8 @@ class SecurityExceptionHandlers:
                 "reason_code": error.reason_code,
                 "approval_request_id": error.approval_request_id,
                 "browser": DjangoRequest.resolve(request, SirenConfigurationService).browser_target(
-                    ApprovalOperation.REQUEST, approval_request_id=error.approval_request_id
+                    ApprovalOperation.READ if error.reason_code == ApprovalReason.SHARED else ApprovalOperation.REQUEST,
+                    approval_request_id=error.approval_request_id,
                 ),
                 "expires_at": error.expires_at.isoformat(),
             },
