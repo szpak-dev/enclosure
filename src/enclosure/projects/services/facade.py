@@ -29,7 +29,6 @@ from .context.service import WorkspaceContextService
 from .contracts.model import (
     ConfiguredOperatingContractBinding,
     OperatingContract,
-    OperatingContractReference,
     OperatingContractRevision,
     OperatingContractUpdatePolicy,
     UnconfiguredOperatingContractBinding,
@@ -274,7 +273,7 @@ class ProjectsService:
         change = self.contracts.publication_change(
             contract_id,
             record_ids,
-            tuple(OperatingContractReference.model_validate(item, from_attributes=True) for item in input.references),
+            tuple(input.references),
         )
         return self.contracts.impact.preview(actor, change, impact)
 
@@ -288,7 +287,7 @@ class ProjectsService:
         return self.contracts.publish(
             contract_id,
             tuple(input.record_ids),
-            tuple(OperatingContractReference.model_validate(item, from_attributes=True) for item in input.references),
+            tuple(input.references),
             actor,
             receipt,
         )

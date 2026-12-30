@@ -1,3 +1,4 @@
+import { RecordFailure } from "./RecordContract";
 import {
   Accordion,
   Alert,
@@ -20,11 +21,13 @@ import { useMediaQuery } from "@mantine/hooks";
 import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, createRef, type ReactNode } from "react";
 import { generateForm } from "@rjsf/mantine";
-import type { IChangeEvent } from "@rjsf/core";
+import { RecordSource } from "./RecordSource";
+import { getDefaultRegistry, type IChangeEvent } from "@rjsf/core";
 import {
   getUiOptions,
   titleId,
   type ArrayFieldTitleProps,
+  type FieldProps,
   type RJSFSchema,
 } from "@rjsf/utils";
 import { customizeValidator } from "@rjsf/validator-ajv8";
@@ -87,6 +90,29 @@ type SessionProps = RecordEditorProps & {
 export class RecordValidationError extends Error {
   constructor(readonly fieldErrors: Record<string, string>) {
     super("Please correct the highlighted fields.");
+  }
+}
+
+class RecordSchemaField extends Component<
+  FieldProps<JsonObject, RJSFSchema, Record<string, never>>
+> {
+  private readonly Field = getDefaultRegistry<
+    JsonObject,
+    RJSFSchema,
+    Record<string, never>
+  >().fields.SchemaField;
+
+  render(): ReactNode {
+    if (!this.Field)
+      throw new Error("The generated field renderer is unavailable.");
+    return (
+      <this.Field
+        {...this.props}
+        onChange={(value, path, errors) =>
+          this.props.onChange(value, path, errors, JSON.stringify(path))
+        }
+      />
+    );
   }
 }
 
@@ -325,8 +351,9 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
     )
       errors.resources = "Resource paths must be unique.";
     let content: JsonObject = {};
+    let payload: object = {};
     try {
-      content = contract.parseContent(draft.content);
+      ({ content, payload } = new RecordSource(draft.content).read());
     } catch (reason) {
       errors.content =
         reason instanceof SyntaxError
@@ -363,7 +390,7 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
       title: draft.title,
       category_id: draft.categoryId,
       tag_ids: draft.tagIds,
-      content,
+      content: payload,
       resources: draft.resources,
     };
     this.setState({ saving: true });
@@ -393,7 +420,7 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
         reason.status === 409 &&
         reason.entity &&
         contract.object(reason.entity.properties).reason_code ===
-          "record_revision_stale"
+          RecordFailure.Stale
       )
         this.setState({ conflict: true, review: { kind: "unavailable" } });
       throw reason;
@@ -408,6 +435,17 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
     } catch {
       return { kind: "unavailable" };
     }
+  }
+
+  private needsSource(schema: unknown): boolean {
+    if (!schema || typeof schema !== "object") return false;
+    return Object.entries(schema).some(([key, value]) => {
+      if (key === "type") {
+        const types = Array.isArray(value) ? value : [value];
+        return types.includes("number") || types.includes("integer");
+      }
+      return key === "" || this.needsSource(value);
+    });
   }
 
   private content(data: PreparedRecord, error: string): ReactNode {
@@ -435,6 +473,9 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
     if (schema.kind === "unselected")
       return <Text c="dimmed">Choose a category to edit its content.</Text>;
     const parsed = this.parseDraft(draft.content);
+    const exact =
+      schema.content.kind === "available" &&
+      this.needsSource(schema.content.schema);
     return (
       <Stack>
         <Text size="sm">
@@ -449,6 +490,11 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
             This record uses an older schema. Its exact schema is not available
             for generated fields. The server validates your changes against the
             assigned version.
+          </Alert>
+        ) : exact ? (
+          <Alert title="Exact JSON editing">
+            Edit the source directly so numeric input and field names stay
+            intact.
           </Alert>
         ) : (
           <SegmentedControl
@@ -466,6 +512,7 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
           />
         )}
         {schema.content.kind === "available" &&
+        !exact &&
         this.state.mode === "fields" &&
         parsed.kind === "available" ? (
           <>
@@ -483,7 +530,12 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
               formData={parsed.value}
               templates={{ ArrayFieldTitleTemplate: RecordArrayTitle }}
               idPrefix="record-content"
-              idSeparator="::"
+              fields={{ SchemaField: RecordSchemaField }}
+              experimental_defaultFormStateBehavior={{
+                emptyObjectFields: "skipDefaults",
+                arrayMinItems: { populate: "never" },
+                constAsDefaults: "never",
+              }}
               omitExtraData={false}
               onChange={(
                 event: IChangeEvent<
@@ -494,12 +546,17 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
                 id?: string,
               ) => {
                 if (!id || !event.formData) return;
-                const changed = contract.editedField(
-                  parsed.value,
-                  event.formData,
-                  id,
-                );
-                this.change({ content: JSON.stringify(changed, null, 2) });
+                const path: unknown = JSON.parse(id);
+                if (!Array.isArray(path) || !path.length) {
+                  this.setState({ mode: "json" });
+                  return;
+                }
+                this.change({
+                  content: new RecordSource(draft.content).editedField(
+                    event.formData,
+                    path,
+                  ),
+                });
               }}
             >
               <></>

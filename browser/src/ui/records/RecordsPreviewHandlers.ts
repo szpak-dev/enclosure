@@ -1,3 +1,4 @@
+import { RecordFailure } from "./RecordContract";
 import type { Entity } from "@siren-js/client";
 import { delay, http, HttpResponse, type HttpHandler } from "msw";
 import { sirenFixtures as fixtures } from "../../stories/SirenFixtures";
@@ -34,7 +35,7 @@ export class RecordsPreviewHandlers {
               "Deletion unavailable",
               this.data.scenario === "approval"
                 ? {
-                    reason_code: "destructive_approval_required",
+                    reason_code: RecordFailure.ApprovalRequired,
                     detail:
                       "Approve this exact deletion through an authorized security client.",
                     approval_request_id: "example-request",
@@ -74,7 +75,7 @@ export class RecordsPreviewHandlers {
                   ["error"],
                   "Conflict",
                   {
-                    reason_code: "record_revision_stale",
+                    reason_code: RecordFailure.Stale,
                     detail: "Example concurrent change.",
                   },
                   [],

@@ -1,4 +1,5 @@
 import type { Action, Entity, Target } from "@siren-js/client";
+import { RecordSource } from "./RecordSource";
 import Ajv2020 from "ajv/dist/2020";
 import type { RJSFSchema } from "@rjsf/utils";
 import {
@@ -104,7 +105,8 @@ export class RecordLoader {
         { record_id: detail.id },
       ),
     ]);
-    const content = contract.parseContent(sourceText);
+    const content = new RecordSource(sourceText);
+    content.read();
     return {
       categories,
       tags,
@@ -114,7 +116,7 @@ export class RecordLoader {
         title: detail.title,
         categoryId: detail.category.id,
         tagIds: detail.tags.map((tag) => tag.id),
-        content: JSON.stringify(content, null, 2),
+        content: content.formatted(),
         resources,
       },
     };
@@ -148,7 +150,7 @@ export class RecordLoader {
       category_id: choice.value,
       schema_version: version,
     });
-    const value: unknown = JSON.parse(source);
+    const value: unknown = contract.parseContent(source);
     if (!this.isSchema(value))
       throw new Error("The category returned an invalid JSON Schema.");
     return { kind: "available", schema: value, version };

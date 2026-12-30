@@ -1,6 +1,9 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import pytest
+from django.db import connections
 from django.test import Client
 
 from tests.guidance_reviews import approve_guidance, previewed
@@ -144,3 +147,57 @@ def test_pinned_publication_is_local_until_another_project_binds_the_contract(
     shared = client.post(contract + "/revision-preview", guidance, content_type=JSON).json()
     assert shared["requires_approval"] is True
     assert {row["id"] for row in shared["impact"]["projects"]} == {first, second}
+
+    following = {**binding, "update_policy": "follow-latest"}
+    preview = client.post(other + "-preview", following, content_type=JSON).json()
+    proposal = preview["change"]["proposed_bindings"][0]
+    assert proposal["bound_revision"] == 1
+    assert proposal["effective_revision"]["version"] == 2
+    assert "Effective revision 2." in preview["change"]["differences"]
+    assert shared["change"]["references"] == published.json()["references"]
+    assert "Saved version 1" in shared["change"]["differences"][1]
+    approve_guidance(admin_client, preview["receipt"])
+    applied = client.put(other, {**following, "receipt": preview["receipt"]}, content_type=JSON).json()
+    assert applied["effective_revision"]["version"] == proposal["effective_revision"]["version"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_registration_cannot_start_with_a_stale_record(
+    client: Client, dependencies: dict[str, str], tmp_path: Path
+) -> None:
+    root = tmp_path / "example-race"
+    root.mkdir()
+    python_project(root)
+    project = registration(discover(client, root), dependencies)
+    url = "/api/records/" + dependencies["record_id"]
+    saved = client.get(url).json()
+    draft = previewed(
+        client,
+        url + "/update-preview",
+        {
+            "title": "Example revised",
+            "content": saved["content"],
+            "expected_revision": saved["revision"],
+            "category_id": dependencies["category_id"],
+            "tag_ids": [dependencies["tag_id"]],
+            "resources": [],
+        },
+    )
+    barrier = Barrier(2)
+
+    def compete(register: bool) -> int:
+        try:
+            barrier.wait(timeout=10)
+            if register:
+                return Client().post("/api/projects", project, content_type=JSON).status_code
+            return Client().put(url, draft, content_type=JSON).status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        registered, edited = workers.map(compete, [True, False])
+    assert registered == 201
+    assert edited in {200, 409}
+    result = client.post("/api/projects/workspace-contexts", {"root": str(root), "task": "Example"}, content_type=JSON)
+    assert result.json()["readiness"] == "ready"
+    assert result.json()["guidance"][0]["title"] == client.get(url).json()["title"]

@@ -3,6 +3,7 @@ from django.db import models
 from ..core.models import ShortUUIDModel
 from ..shared.contracts.architecture import ArchitecturePublicationContent, ArchitecturePublicationVersion
 from ..shared.contracts.health_storage import HealthArtifactBudgetKey, HealthArtifactCollection
+from ..shared.contracts.operating import OperatingContractUpdatePolicy
 
 
 class GuidanceRelationshipKind(models.TextChoices):
@@ -130,10 +131,6 @@ class OperatingContractReference(ShortUUIDModel):
 
 
 class OperatingContractBinding(ShortUUIDModel):
-    class UpdatePolicy(models.TextChoices):
-        PINNED = "pinned", "Pinned"
-        FOLLOW_LATEST = "follow-latest", "Follow latest"
-
     project = models.OneToOneField(
         Project,
         on_delete=models.CASCADE,
@@ -144,7 +141,12 @@ class OperatingContractBinding(ShortUUIDModel):
         on_delete=models.PROTECT,
         related_name="bindings",
     )
-    update_policy = models.CharField(max_length=32, choices=UpdatePolicy)
+    update_policy = models.CharField(
+        max_length=32,
+        choices=[
+            (policy.value, policy.name.replace("_", " ").capitalize()) for policy in OperatingContractUpdatePolicy
+        ],
+    )
 
 
 class GuidanceScope(ShortUUIDModel):

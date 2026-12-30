@@ -6,7 +6,7 @@ from pydantic import JsonValue
 from wireup import injectable
 
 from ..operations import SirenDocument, ToolInvocation
-from .model import McpPresentation, PresentationEnvelope, PresentationStatus
+from .model import McpPresentation, PresentationEnvelope, PresentationFailure, PresentationStatus
 
 
 @injectable
@@ -27,38 +27,29 @@ class PresentationRecoveryService:
             text = markdown if len(markdown.encode("utf-8")) <= self.MAX_TEXT_BYTES else envelope.summary
             return McpPresentation(markdown=text, structured_content=envelope)
         if envelope.status is PresentationStatus.ERROR:
-            return self.terminal(envelope.operation_id, PresentationStatus.ERROR, "presentation_budget_exceeded")
-        if envelope.status is PresentationStatus.OK and document.operation_id in (
-            "preview_record_update",
-            "preview_record_restore",
-            "preview_record_delete",
-            "preview_operating_contract_revision",
-            "preview_operating_contract_binding",
-            "get_guidance_review",
-        ):
-            return self.guidance_receipt(document, envelope)
+            return self.terminal(envelope.operation_id, PresentationStatus.ERROR, PresentationFailure.BUDGET)
+        if envelope.receipt_fields:
+            return self.compact_receipt(envelope)
         if self._page_recovery_available(envelope):
             return self._paged(document, envelope)
         if "collection" in document.classes:
             return self._collection_receipt(envelope, (), {})
         return self._receipt(document, envelope)
 
-    def guidance_receipt(self, document: SirenDocument, envelope: PresentationEnvelope) -> McpPresentation:
-        summary = envelope.summary + " Inspect the complete change and affected projects in the browser."
+    def compact_receipt(self, envelope: PresentationEnvelope) -> McpPresentation:
         result = PresentationEnvelope(
-            operation_id=document.operation_id,
+            operation_id=envelope.operation_id,
             status=PresentationStatus.INCOMPLETE,
-            summary=summary,
+            summary=envelope.summary,
             data={
-                "reason": envelope.data["reason"],
-                "receipt": envelope.data["receipt"],
-                "presentation": "presentation_budget_exceeded",
+                **{name: envelope.data[name] for name in envelope.receipt_fields},
+                "presentation": PresentationFailure.BUDGET,
             },
             follow_ups=envelope.follow_ups,
         )
-        if self.within_budget(summary, result):
-            return McpPresentation(markdown=summary, structured_content=result)
-        return self.terminal(document.operation_id, PresentationStatus.INCOMPLETE, "presentation_budget_exceeded")
+        if self.within_budget(result.summary, result):
+            return McpPresentation(markdown=result.summary, structured_content=result)
+        return self.terminal(envelope.operation_id, PresentationStatus.INCOMPLETE, PresentationFailure.BUDGET)
 
     def terminal(
         self,
@@ -110,7 +101,7 @@ class PresentationRecoveryService:
             },
         )
         recovery_data: dict[str, JsonValue] = {
-            "reason": "presentation_budget_exceeded",
+            "reason": PresentationFailure.BUDGET,
             "offset": offset,
             "requested_limit": requested_limit,
             "retry_limit": retry_limit,
@@ -130,7 +121,7 @@ class PresentationRecoveryService:
         )
         if self.within_budget(markdown, recovery):
             return McpPresentation(markdown=markdown, structured_content=recovery)
-        return self.terminal(envelope.operation_id, PresentationStatus.INCOMPLETE, "presentation_budget_exceeded")
+        return self.terminal(envelope.operation_id, PresentationStatus.INCOMPLETE, PresentationFailure.BUDGET)
 
     def _collection_receipt(
         self,
@@ -145,7 +136,7 @@ class PresentationRecoveryService:
         )
         items = cast(list[JsonValue], envelope.data["items"])
         data: dict[str, JsonValue] = {
-            "reason": "presentation_budget_exceeded",
+            "reason": PresentationFailure.BUDGET,
             "count": envelope.data["count"],
             "items": [],
             **recovery_data,
@@ -175,7 +166,7 @@ class PresentationRecoveryService:
         markdown = "The operation completed, but only a bounded prefix fits in the MCP presentation."
         if self.within_budget(markdown, recovery):
             return McpPresentation(markdown=markdown, structured_content=recovery)
-        return self.terminal(envelope.operation_id, PresentationStatus.INCOMPLETE, "presentation_budget_exceeded")
+        return self.terminal(envelope.operation_id, PresentationStatus.INCOMPLETE, PresentationFailure.BUDGET)
 
     def _receipt(self, document: SirenDocument, envelope: PresentationEnvelope) -> McpPresentation:
         follow_ups = document.verifications[:1]
@@ -191,7 +182,7 @@ class PresentationRecoveryService:
             if follow_ups
             else "The operation completed and a compact receipt was retained."
         )
-        data: dict[str, JsonValue] = {"reason": "presentation_budget_exceeded"}
+        data: dict[str, JsonValue] = {"reason": PresentationFailure.BUDGET}
         candidates = sorted(
             ((name, value) for name, value in envelope.data.items() if name not in data),
             key=lambda item: (self._encoded_size(item[1]), item[0]),
@@ -216,7 +207,7 @@ class PresentationRecoveryService:
         markdown = "The operation completed, but its full presentation exceeded the MCP budget."
         if self.within_budget(markdown, recovery):
             return McpPresentation(markdown=markdown, structured_content=recovery)
-        return self.terminal(envelope.operation_id, PresentationStatus.INCOMPLETE, "presentation_budget_exceeded")
+        return self.terminal(envelope.operation_id, PresentationStatus.INCOMPLETE, PresentationFailure.BUDGET)
 
     def _page_recovery_available(self, envelope: PresentationEnvelope) -> bool:
         return "limit" in envelope.data and "has_more" in envelope.data

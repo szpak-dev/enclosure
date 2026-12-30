@@ -6,7 +6,7 @@ from django.db.models import QuerySet
 from wireup import injectable
 
 from ...security.services.actors import Actor
-from ...shared.contracts.guidance import GuidanceChange, GuidancePreview
+from ...shared.contracts.guidance import GuidanceChange, GuidanceOperation, GuidancePreview
 from ..api import schemas
 from ..errors import RecordConflict, RecordsError
 from ..models import Category, CategorySchemaRevision, Record, Tag
@@ -167,10 +167,8 @@ class RecordsService:
     def replacement(self, id: str, data: schemas.ReplaceRecord) -> tuple[RecordInput, int, GuidanceChange]:
         current = self.records.snapshot(id, data.expected_revision)
         proposed = RecordInput.model_validate(data, from_attributes=True)
-        version = (
-            current.detail.schema_version
-            if current.detail.category.id == proposed.category_id
-            else self.categories.current_schema_version(proposed.category_id)
+        version = self.records.schema_version(
+            current, proposed.category_id, self.categories.current_schema_version(proposed.category_id)
         )
         return proposed, version, self.content.changes(current, proposed, version)
 
@@ -178,17 +176,23 @@ class RecordsService:
         current = self.records.snapshot(id, expected_revision)
         source = self.records.snapshot(id, revision)
         try:
+            self.categories.current_schema_version(source.detail.category.id)
             change = self.content.changes(current, source.input, source.detail.schema_version)
         except ObjectDoesNotExist as error:
             raise RecordsError(
                 "A saved category, schema or tag is unavailable. You can still inspect the saved version."
             ) from error
-        return source, change.model_copy(update={"operation": f"record.restore.{revision}"})
+        return source, change.model_copy(
+            update={
+                "operation": GuidanceOperation.RESTORE,
+                "differences": (f"Restore saved version {revision}", *change.differences),
+            }
+        )
 
     def deletion(self, id: str, expected_revision: int) -> GuidanceChange:
         current = self.records.snapshot(id, expected_revision)
         return GuidanceChange(
-            operation="record.delete",
+            operation=GuidanceOperation.DELETE,
             target=id,
             payload_digest=str(expected_revision),
             differences=(f"Delete {current.detail.title} and its entire version history.",),

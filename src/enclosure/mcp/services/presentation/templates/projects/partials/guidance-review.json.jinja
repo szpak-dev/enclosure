@@ -8,12 +8,14 @@
 {
   "operation_id": {{ operation_id | tojson }},
   "status": "ok",
-  "summary": {{ message | tojson }},
+  "summary": {{ (message ~ " Inspect the complete change and affected projects in the browser.") | tojson }},
+  "receipt_fields": ["reason", "receipt", "browser"],
   "data": {
     "reason": {{ reason | tojson }},
     "receipt": {{ data.receipt | tojson }},
+    "browser": {{ ("#/siren/security/approval-requests/guidance-reviews/" ~ data.receipt) | tojson }},
     "change": {{ data.change | tojson }},
     "impact": {{ data.impact | tojson }}
   },
-  "follow_ups": [{"operation_id": "get_guidance_review", "arguments": {"approval_request_id": {{ data.receipt | tojson }}}}]
+  "follow_ups": []
 }

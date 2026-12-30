@@ -1,3 +1,4 @@
+import { RecordFailure } from "./RecordContract";
 import { Alert, Button, Code, Group, List, Stack, Text } from "@mantine/core";
 import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, type ReactNode } from "react";
@@ -12,11 +13,11 @@ import { Section } from "../resource/ResourcePrimitives";
 import {
   recordContract as contract,
   type Available,
-  type JsonObject,
   type ResourceInput,
 } from "./RecordContract";
 import { RecordLoader } from "./RecordLoader";
-import { RecordContent, RecordLink } from "./RecordPrimitives";
+import { RecordSource } from "./RecordSource";
+import { RecordLink } from "./RecordPrimitives";
 import { RecordReview, ReviewChanges } from "./RecordReview";
 
 type Snapshot = {
@@ -24,7 +25,7 @@ type Snapshot = {
   title: string;
   category: string;
   tags: string[];
-  content: JsonObject;
+  content: string;
   resources: ResourceInput[];
 };
 type Pending = { review: RecordReview; action: Action };
@@ -58,7 +59,7 @@ class RecordHistoryView extends Component<
       if (reason instanceof SirenResponseError && reason.entity) {
         const data = contract.object(reason.entity.properties);
         if (
-          data.reason_code === "destructive_approval_required" &&
+          data.reason_code === RecordFailure.ApprovalRequired &&
           typeof data.approval_request_id === "string"
         ) {
           this.setState({
@@ -90,7 +91,8 @@ class RecordHistoryView extends Component<
       { record_id: contract.string(record.id) },
       page,
     );
-    const saved = contract.parseContent(source);
+    const document = new RecordSource(source);
+    const saved = contract.object(JSON.parse(source));
     const detail = contract.object(saved.detail);
     const resources = contract.array(saved.resources).map((item) => {
       const file = contract.object(item);
@@ -110,7 +112,9 @@ class RecordHistoryView extends Component<
           tags: contract
             .array(detail.tags)
             .map((item) => contract.tag(item).name),
-          content: contract.jsonObject(detail.content),
+          content: new RecordSource(
+            document.text(["detail", "content"]),
+          ).formatted(),
           resources,
         },
       },
@@ -209,7 +213,7 @@ class RecordHistoryView extends Component<
         <Text size="sm" c="dimmed">
           {[saved.category, ...saved.tags].join(" · ")}
         </Text>
-        <RecordContent value={saved.content} />
+        <Code block>{saved.content}</Code>
         {saved.resources.map((file) => (
           <Stack key={file.path} gap="xs">
             <Text size="sm">

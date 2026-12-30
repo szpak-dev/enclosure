@@ -1,4 +1,15 @@
+from enum import StrEnum
+
 from pydantic import BaseModel, ConfigDict, Field
+
+from .operating import OperatingContractReference, OperatingContractUpdatePolicy
+
+
+class GuidanceOperation(StrEnum):
+    UPDATE = "record.update"
+    RESTORE = "record.restore"
+    DELETE = "record.delete"
+    PUBLISH = "publish"
 
 
 class AffectedProject(BaseModel):
@@ -6,6 +17,7 @@ class AffectedProject(BaseModel):
 
     id: str = Field(description="Identifier of a project affected by the proposal.")
     title: str = Field(description="Project name shown to the reviewer.")
+    effects: tuple[str, ...] = Field(default=(), description="Effects of the proposed change on this project.")
 
 
 class AffectedScope(BaseModel):
@@ -47,8 +59,8 @@ class AffectedBinding(BaseModel):
 
     project_id: str = Field(description="Project using the contract.")
     contract: AffectedContract = Field(description="Operating contract selected by the project.")
-    update_policy: str = Field(
-        pattern=r"^(pinned|follow-latest)$", description="Whether the project follows new publications or stays pinned."
+    update_policy: OperatingContractUpdatePolicy = Field(
+        description="Whether the project follows new publications or stays pinned."
     )
     bound_revision: int = Field(description="Revision selected when the binding was saved.")
     effective_revision: AffectedRevision = Field(description="Revision currently used by the project.")
@@ -57,7 +69,13 @@ class AffectedBinding(BaseModel):
 class GuidanceChange(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    operation: str = Field(description="Proposed operation, including the saved version for a restore.")
+    operation: GuidanceOperation | OperatingContractUpdatePolicy = Field(description="Proposed operation.")
+    references: tuple[OperatingContractReference, ...] = Field(
+        default=(), description="Exact resolved references for publication."
+    )
+    proposed_bindings: tuple[AffectedBinding, ...] = Field(
+        default=(), description="Bindings after the requested change."
+    )
     target: str = Field(description="Record, contract or project targeted by the operation.")
     payload_digest: str = Field(description="Fingerprint of the exact proposal and its base.")
     differences: tuple[str, ...] = Field(description="Ordered changes for the reviewer to inspect.")

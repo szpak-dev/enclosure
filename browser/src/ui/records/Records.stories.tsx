@@ -4,6 +4,32 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { RecordsPreview } from "./RecordsPreview";
 import { RecordsPreviewData } from "./RecordsPreviewData";
 
+class NestedRecords extends RecordsPreviewData {
+  override readonly schema = {
+    type: "object",
+    properties: {
+      "example::name": { type: "string", title: "Example label" },
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string", title: "Example name" },
+            extra: { type: "string", default: "Example default" },
+          },
+        },
+      },
+    },
+  };
+  override readonly content = {
+    "example::name": "Example label",
+    items: [
+      { name: "Example first", hidden: "Example preserved" },
+      { name: "Example second", hidden: "Example retained" },
+    ],
+  };
+}
+const nested = new NestedRecords("normal");
 const normal = new RecordsPreviewData("normal");
 const meta = {
   title: "Browser/Records",
@@ -157,6 +183,44 @@ export const EditRecord: Story = {
     ).toBeVisible();
   },
 };
+export const NestedFieldEdits: Story = {
+  args: { initial: "editor" },
+  parameters: { msw: { handlers: nested.handlers() } },
+  beforeEach: () => nested.reset(),
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.type(
+      await body.findByDisplayValue("Example first"),
+      " edited",
+    );
+    await userEvent.type(
+      await body.findByDisplayValue("Example label"),
+      " edited",
+    );
+    const drawer = within(body.getByRole("dialog", { name: "Edit record" }));
+    await userEvent.click(drawer.getByRole("radio", { name: "JSON" }));
+    const expected = {
+      "example::name": "Example label edited",
+      items: [
+        { name: "Example first edited", hidden: "Example preserved" },
+        { name: "Example second", hidden: "Example retained" },
+      ],
+    };
+    await expect(
+      body.getByRole("textbox", { name: "Content JSON" }),
+    ).toHaveValue(JSON.stringify(expected, null, 2));
+    await userEvent.click(body.getByRole("button", { name: "Review changes" }));
+    await userEvent.click(
+      await body.findByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() =>
+      expect(nested.writes).toHaveBeenCalledWith(
+        expect.objectContaining({ content: expected }),
+      ),
+    );
+  },
+};
+
 export const HistoricalSchema: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);

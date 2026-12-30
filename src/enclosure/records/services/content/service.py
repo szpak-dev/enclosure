@@ -1,12 +1,9 @@
-import hashlib
-import json
-import mimetypes
 from dataclasses import dataclass
 from difflib import unified_diff
 
 from wireup import injectable
 
-from ....shared.contracts.guidance import GuidanceChange
+from ....shared.contracts.guidance import GuidanceChange, GuidanceOperation
 from ...errors import RecordsError
 from ...models import Category, CategorySchemaRevision, Record
 from ..categories.service import CategoryService
@@ -19,6 +16,7 @@ from .model import (
     RecordCategoryContentSchema,
     RecordCategoryDetail,
     RecordDetail,
+    RecordEncoding,
     RecordJsonContent,
     RecordResourceContent,
     RecordSnapshot,
@@ -72,23 +70,32 @@ class RecordContentService:
         desired = proposed.model_dump(mode="json")
         previous["schema_version"] = current.detail.schema_version
         desired["schema_version"] = schema_version
+        self.tags.require_all(proposed.tag_ids)
         self.categories.validate_content(proposed.category_id, schema_version, proposed.content)
         payload_digest = self._revision(self._canonical_json([current.detail.revision, desired]))
-        previous["category"] = current.detail.category.title
-        previous["tags"] = sorted(tag.name for tag in current.detail.tags)
-        desired["category"] = self.categories.get(proposed.category_id).title
-        desired["tags"] = sorted(self.tags.get(tag_id).name for tag_id in proposed.tag_ids)
-        for document in (previous, desired):
-            del document["category_id"], document["tag_ids"]
+        previous.pop("category_id")
+        desired.pop("category_id")
+        previous.pop("tag_ids")
+        desired.pop("tag_ids")
+        if current.detail.category.id != proposed.category_id:
+            previous["removed_category"] = current.detail.category.title
+            desired["added_category"] = self.categories.get(proposed.category_id).title
+        saved = {tag.id: tag.name for tag in current.detail.tags}
+        selected = set(proposed.tag_ids)
+        removed, added = saved.keys() - selected, selected - saved.keys()
+        if removed:
+            previous["removed_tags"] = sorted(saved[key] for key in removed)
+        if added:
+            desired["added_tags"] = sorted(self.tags.get(key).name for key in added)
         diff = unified_diff(
-            json.dumps(previous, sort_keys=True, ensure_ascii=False, indent=2).splitlines(),
-            json.dumps(desired, sort_keys=True, ensure_ascii=False, indent=2).splitlines(),
+            RecordEncoding().lines(previous),
+            RecordEncoding().lines(desired),
             fromfile="Saved version",
             tofile="Proposed version",
             lineterm="",
         )
         return GuidanceChange(
-            operation="record.update",
+            operation=GuidanceOperation.UPDATE,
             target=current.detail.id,
             payload_digest=payload_digest,
             differences=tuple(diff),
@@ -226,13 +233,13 @@ class RecordContentService:
         return self._canonical_json(revision.content_schema)
 
     def media_type(self, path: str) -> str:
-        return mimetypes.guess_type(path, strict=False)[0] or "text/plain"
+        return RecordEncoding().media_type(path)
 
     def _revision(self, content: str) -> str:
-        return hashlib.sha256(content.encode("utf-8")).hexdigest()
+        return RecordEncoding().revision(content)
 
     def _canonical_json(self, value: object) -> str:
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        return RecordEncoding().canonical(value)
 
     def _resource_manifests(self, record: Record) -> tuple[ResourceManifest, ...]:
         return self.records.repository.document(record).manifests()

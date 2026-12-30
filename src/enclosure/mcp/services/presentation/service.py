@@ -12,6 +12,7 @@ from .errors import PresentationTemplateNotFound
 from .model import (
     McpPresentation,
     PresentationEnvelope,
+    PresentationFailure,
     PresentationStatus,
     PresentationTemplate,
 )
@@ -94,11 +95,10 @@ class PresentationService:
     ) -> McpPresentation:
         safe_data: dict[str, JsonValue] = dict(self.projection.project(document))
         safe_data["classes"] = list(document.classes)
-        safe_data["reason"] = (
-            safe_data.get("reason_code", "operation_failed")
-            if status is PresentationStatus.ERROR
-            else "presentation_incomplete"
-        )
+        if status is PresentationStatus.ERROR:
+            safe_data["reason"] = safe_data["reason_code"] if "reason_code" in safe_data else PresentationFailure.FAILED
+        else:
+            safe_data["reason"] = PresentationFailure.INCOMPLETE
         context = {
             "data": safe_data,
             "follow_ups": [

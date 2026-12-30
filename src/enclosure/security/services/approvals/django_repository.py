@@ -6,9 +6,9 @@ from django.db.models import QuerySet
 from wireup import injectable
 
 from ....shared.contracts.guidance import GuidancePreview
-from ...errors import ApprovalResolutionError, SecurityApprovalRequiredError
+from ...errors import ApprovalReason, ApprovalResolutionError, SecurityApprovalRequiredError
 from ...models import ApprovalConsumption, ApprovalRequest, ApprovalResolution, GuidanceReview
-from .model import ApprovalDecisionKind, ApprovalScope
+from .model import ApprovalDecisionKind, ApprovalScope, ApprovalState
 from .repository import ApprovalRepository
 
 
@@ -49,9 +49,11 @@ class DjangoApprovalRepository(ApprovalRepository):
             expires_at=expires_at,
         )
 
-    def state(self, request_id: str) -> str:
+    def state(self, request_id: str) -> ApprovalState | ApprovalDecisionKind:
+        if GuidanceReview.objects.filter(request_id=request_id, consumed=True).exists():
+            return ApprovalState.CONSUMED
         resolutions = tuple(ApprovalResolution.objects.filter(request_id=request_id).values_list("decision", flat=True))
-        return "pending" if not resolutions else resolutions[0]
+        return ApprovalState.PENDING if not resolutions else ApprovalDecisionKind(resolutions[0])
 
     @transaction.atomic
     def resolve(
@@ -70,6 +72,8 @@ class DjangoApprovalRepository(ApprovalRepository):
         )
         if not requests:
             raise ApprovalResolutionError("The approval request is expired or already resolved.")
+        if GuidanceReview.objects.filter(request_id=request_id, consumed=True).exists():
+            raise ApprovalResolutionError("This review was already consumed.")
         return ApprovalResolution.objects.create(
             request=requests[0],
             decision=decision.value,
@@ -107,6 +111,9 @@ class DjangoApprovalRepository(ApprovalRepository):
     def attach_review(self, request_id: str, review: GuidancePreview) -> None:
         GuidanceReview.objects.create(request_id=request_id, preview=review.model_dump(mode="json"))
 
+    def has_review(self, request_id: str) -> bool:
+        return GuidanceReview.objects.filter(request_id=request_id).exists()
+
     def read_review(self, request_id: str) -> GuidancePreview:
         return GuidancePreview.model_validate(GuidanceReview.objects.get(request_id=request_id).preview)
 
@@ -137,7 +144,7 @@ class DjangoApprovalRepository(ApprovalRepository):
             if resolution is None:
                 raise SecurityApprovalRequiredError(
                     execution_id,
-                    "shared_authority_approval_required",
+                    ApprovalReason.SHARED,
                     request_id,
                     request.expires_at,
                 )

@@ -1,12 +1,56 @@
+import json
+import math
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated, Self
 
-from pydantic import Field, JsonValue, model_validator
+from django.http import HttpRequest
+from pydantic import Field, JsonValue, ValidationInfo, model_validator
 
 from ...shared.schemas import StrictSchema
 
 
-class CreateCategory(StrictSchema):
+class RecordJsonBody(StrictSchema):
+    @model_validator(mode="after")
+    def validate_source(self, info: ValidationInfo) -> Self:
+        if info.context is not None:
+            request: HttpRequest = info.context["request"]
+            json.loads(
+                request.body,
+                object_pairs_hook=self.unique_fields,
+                parse_int=self.exact_integer,
+                parse_float=self.exact_number,
+                parse_constant=self.exact_number,
+            )
+        return self
+
+    def unique_fields(self, fields: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
+        result = dict(fields)
+        if len(result) != len(fields):
+            raise ValueError("Duplicate JSON key.")
+        return result
+
+    def exact_integer(self, token: str) -> int:
+        if token == "-0":
+            raise ValueError("Negative zero cannot be stored exactly.")
+        return int(token)
+
+    def exact_number(self, token: str) -> float:
+        value = float(token)
+        try:
+            if (
+                math.isfinite(value)
+                and Decimal(token) == Decimal(str(value))
+                and not (value == 0 and token.startswith("-"))
+            ):
+                return value
+        except ArithmeticError as error:
+            raise ValueError("Invalid JSON number.") from error
+        raise ValueError("A JSON number cannot be stored exactly.")
+
+
+class CreateCategory(RecordJsonBody):
     title: str = Field(description="Unique category title.")
     content_schema: dict[str, JsonValue] = Field(
         description="JSON Schema Draft 2020-12 used to validate record content."
@@ -17,7 +61,7 @@ class UpdateCategory(StrictSchema):
     title: str = Field(description="Unique category title.")
 
 
-class UpdateCategoryContentSchema(StrictSchema):
+class UpdateCategoryContentSchema(RecordJsonBody):
     content_schema: dict[str, JsonValue] = Field(
         description="JSON Schema Draft 2020-12 used to validate record content."
     )
@@ -73,7 +117,7 @@ class ResourceManifest(StrictSchema):
     revision: str = Field(description="SHA-256 revision of the complete source text.")
 
 
-class WriteRecord(StrictSchema):
+class WriteRecord(RecordJsonBody):
     title: str = Field(description="Human-readable record title.")
     content: dict[str, JsonValue] = Field(description="Content validated against the selected category's schema.")
     category_id: Annotated[str, Field(description="Record category identifier.")] = Field(
@@ -97,10 +141,14 @@ class WriteRecord(StrictSchema):
         return self
 
 
+class RecordFailure(StrEnum):
+    STALE = "record_revision_stale"
+
+
 class StaleRecord(StrictSchema):
     detail: str = Field(description="How to compare the edited record with the latest version.")
-    reason_code: Literal["record_revision_stale"] = Field(
-        default="record_revision_stale", description="The submitted revision is no longer current."
+    reason_code: RecordFailure = Field(
+        default=RecordFailure.STALE, description="The submitted revision is no longer current."
     )
 
 

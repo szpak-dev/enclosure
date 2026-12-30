@@ -7,7 +7,7 @@ from wireup import injectable
 
 from ....core.models import DjangoRepository
 from ...errors import RecordsError
-from ...models import Category, CategorySchemaRevision
+from ...models import Category, CategorySchemaRevision, RecordVersion
 
 
 @injectable
@@ -38,7 +38,7 @@ class CategoryRepository(DjangoRepository):
         category.title = title
         try:
             with transaction.atomic():
-                category.save()
+                category.save(update_fields=("title",))
         except IntegrityError as error:
             raise RecordsError("A category with this title already exists.") from error
         return category
@@ -53,7 +53,12 @@ class CategoryRepository(DjangoRepository):
         content_schema: dict[str, JsonValue],
     ) -> CategorySchemaRevision:
         category = self.get_for_update(id)
-        if category.records.exists():
+        if (
+            category.records.exists()
+            or RecordVersion.objects.filter(
+                document__category__id=id, document__schema_version=category.schema_version
+            ).exists()
+        ):
             category.schema_version += 1
             revision = CategorySchemaRevision.objects.create(
                 category=category,

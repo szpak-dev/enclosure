@@ -1,14 +1,11 @@
-from enum import StrEnum
-
 from pydantic import BaseModel, ConfigDict
 
-from ....shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
+from ....shared.contracts.operating import (
+    OperatingContractBindingState,
+    OperatingContractReference,
+    OperatingContractUpdatePolicy,
+)
 from ....shared.contracts.variants import VariantTag
-
-
-class OperatingContractUpdatePolicy(StrEnum):
-    PINNED = "pinned"
-    FOLLOW_LATEST = "follow-latest"
 
 
 class OperatingContract(BaseModel):
@@ -18,15 +15,6 @@ class OperatingContract(BaseModel):
     title: str
     authority: str
     provenance: str
-
-
-class OperatingContractReference(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    kind: OperatingContractReferenceKind
-    id: str
-    authority: str
-    revision: str
 
 
 class OperatingContractRevision(BaseModel):

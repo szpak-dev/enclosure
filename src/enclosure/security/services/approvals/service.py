@@ -8,8 +8,9 @@ from django.db import transaction
 from django.utils import timezone
 from wireup import injectable
 
-from ....shared.contracts.guidance import GuidanceChange, GuidanceImpact, GuidancePreview
-from ...errors import ApprovalResolutionError
+from ....shared.contracts.guidance import GuidanceChange, GuidanceImpact, GuidanceOperation, GuidancePreview
+from ....shared.contracts.operating import OperatingContractUpdatePolicy
+from ...errors import ApprovalReason, ApprovalResolutionError
 from ..actors import Actor, ActorKind, AuthenticationMethod
 from ..enforcement.model import ApprovalRequiredAuthorization, AuthorizationDecision, AuthorizedExecution
 from ..policies import OperationIntent
@@ -28,12 +29,12 @@ class ApprovalService:
         if self.repository.consume_approved(scope, intent.execution_id, now):
             return AuthorizedExecution(
                 execution_id=intent.execution_id,
-                reason_code="approval_consumed",
+                reason_code=ApprovalReason.CONSUMED,
             )
         requirement = self.requirement(intent, scope)
         return ApprovalRequiredAuthorization(
             execution_id=intent.execution_id,
-            reason_code="destructive_approval_required",
+            reason_code=ApprovalReason.DESTRUCTIVE,
             approval_request_id=requirement.request_id,
             expires_at=requirement.expires_at,
         )
@@ -59,7 +60,7 @@ class ApprovalService:
         return self.resolve(request_id, actor, ApprovalDecisionKind.REJECTED)
 
     def resolve(self, request_id: str, actor: Actor, decision: ApprovalDecisionKind) -> ApprovalView:
-        if self.repository.get(request_id).operation_id.startswith("guidance."):
+        if self.repository.has_review(request_id):
             if decision == ApprovalDecisionKind.APPROVED:
                 raise ApprovalResolutionError("Use the human guidance review and confirm the exact scope.")
             if actor.authentication_method != AuthenticationMethod.SESSION or actor.kind != ActorKind.HUMAN:
@@ -119,10 +120,10 @@ class ApprovalService:
     def requires_review(self, change: GuidanceChange, impact: GuidanceImpact) -> bool:
         return (
             len(impact.projects) > 1
-            or change.operation == "follow-latest"
-            or any(binding.update_policy == "follow-latest" for binding in impact.bindings)
+            or change.operation == OperatingContractUpdatePolicy.FOLLOW_LATEST
+            or any(binding.update_policy == OperatingContractUpdatePolicy.FOLLOW_LATEST for binding in impact.bindings)
             or (
-                change.operation.startswith("record.")
+                change.operation in (GuidanceOperation.UPDATE, GuidanceOperation.RESTORE, GuidanceOperation.DELETE)
                 and bool(impact.revisions or impact.scopes or impact.relationships)
             )
         )

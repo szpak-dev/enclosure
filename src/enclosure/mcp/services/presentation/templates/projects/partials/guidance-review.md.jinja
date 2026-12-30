@@ -5,6 +5,9 @@
 Receipt `{{ data.receipt }}`
 {% for project in data.impact.projects %}
 - {{ project.title }}
+{% for effect in project.effects %}
+  - {{ effect }}
+{% endfor %}
 {% endfor %}
 {% for difference in data.change.differences %}
 {{ difference }}

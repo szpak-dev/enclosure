@@ -1,4 +1,11 @@
 from datetime import datetime
+from enum import StrEnum
+
+
+class ApprovalReason(StrEnum):
+    CONSUMED = "approval_consumed"
+    DESTRUCTIVE = "destructive_approval_required"
+    SHARED = "shared_authority_approval_required"
 
 
 class SecurityAuthenticationError(Exception):

@@ -19,6 +19,7 @@ class WorkspaceGuidance(BaseModel):
     summary: str
     authority: str
     revision: str
+    record_version: int
     schema_revision: int
     current_schema_revision: int
     applies_when: tuple[str, ...]

@@ -243,3 +243,45 @@ def test_document_follow_up_uses_the_presentation_budget_and_reconstructs_exact_
     assert content_pages[-1].structured_content["data"]["has_more"] is False
     for page in pages:
         assert_bounded(page)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_oversized_review_has_a_bounded_browser_destination_without_a_retry_loop() -> None:
+    async def review() -> tuple[CallToolResult, CallToolResult]:
+        client = PublicMcpClient(ConfiguredApplication())
+        async with client.session() as (session, _):
+            await session.initialize()
+            tag = await session.call_tool("create_record_tag", {"name": "Example review tag"})
+            category = await session.call_tool(
+                "create_record_category", {"title": "Example review category", "content_schema": {"type": "object"}}
+            )
+            draft = {
+                "title": "Example review",
+                "category_id": category.structured_content["data"]["id"],
+                "tag_ids": [tag.structured_content["data"]["id"]],
+                "content": {},
+                "resources": [],
+            }
+            saved = await session.call_tool("create_record", draft)
+            data = saved.structured_content["data"]
+            preview = await session.call_tool(
+                "preview_record_update",
+                {
+                    **draft,
+                    "record_id": data["id"],
+                    "expected_revision": data["revision"],
+                    "content": {"example": "example " * 2048},
+                },
+            )
+            detail = await session.call_tool(
+                "get_guidance_review", {"approval_request_id": preview.structured_content["data"]["receipt"]}
+            )
+            return preview, detail
+
+    for result in asyncio.run(review()):
+        assert_bounded(result)
+        assert result.structured_content["status"] == "incomplete"
+        data = result.structured_content["data"]
+        assert data["reason"] == "preview_ready"
+        assert data["browser"] == "#/siren/security/approval-requests/guidance-reviews/" + data["receipt"]
+        assert not result.structured_content["follow_ups"]

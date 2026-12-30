@@ -3,7 +3,7 @@ from datetime import datetime
 
 from ....shared.contracts.guidance import GuidancePreview
 from ...models import ApprovalRequest, ApprovalResolution
-from .model import ApprovalDecisionKind, ApprovalScope
+from .model import ApprovalDecisionKind, ApprovalScope, ApprovalState
 
 
 class ApprovalRepository(ABC):
@@ -26,7 +26,7 @@ class ApprovalRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def state(self, request_id: str) -> str:
+    def state(self, request_id: str) -> ApprovalState | ApprovalDecisionKind:
         raise NotImplementedError
 
     @abstractmethod
@@ -45,6 +45,10 @@ class ApprovalRepository(ABC):
 
     @abstractmethod
     def attach_review(self, request_id: str, review: GuidancePreview) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def has_review(self, request_id: str) -> bool:
         raise NotImplementedError
 
     @abstractmethod

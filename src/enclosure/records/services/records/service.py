@@ -38,10 +38,9 @@ class RecordService:
     ) -> list[Record]:
         return self.repository.search(self.embeddings.embed_query(query), limit, record_ids)
 
-    def schema_version(self, id: str, category_id: str, current_schema_version: int) -> int:
-        record = self.repository.get_for_update(id)
-        if record.category_id == category_id:
-            return record.schema_version
+    def schema_version(self, current: RecordSnapshot, category_id: str, current_schema_version: int) -> int:
+        if current.detail.category.id == category_id:
+            return current.detail.schema_version
         return current_schema_version
 
     def lock_revision(self, id: str, expected_revision: int) -> Record:

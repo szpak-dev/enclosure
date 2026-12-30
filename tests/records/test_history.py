@@ -36,6 +36,63 @@ def reviewed(client: Client, url: str, payload: dict) -> dict:
     return {**payload, "receipt": response.json()["receipt"]}
 
 
+@pytest.mark.parametrize(
+    "source",
+    ['{"example":0.1234567890123456789}', '{"example":1e-500}', '{"example":-0}', '{"example":{"key":1,"key":2}}'],
+)
+def test_unrepresentable_json_cannot_enter_history(client: Client, example: tuple[str, dict], source: str) -> None:
+    url, payload = example
+    draft = json.dumps({**payload, "content": "example-source"}).replace('"example-source"', source)
+    assert client.post(url + "/update-preview", draft, content_type=JSON).status_code == 422
+    assert client.get(url).json()["revision"] == 1
+
+
+def test_reused_label_cannot_hide_a_tag_replacement(client: Client, example: tuple[str, dict]) -> None:
+    url, payload = example
+    tags = "/api/records/tags"
+    renamed = client.put(tags + "/" + payload["tag_ids"][0], {"name": "example renamed"}, content_type=JSON)
+    assert renamed.status_code == 200
+    other = client.post(tags, {"name": "example"}, content_type=JSON).json()
+    draft = {**payload, "tag_ids": [other["id"]]}
+    preview = client.post(url + "/update-preview", draft, content_type=JSON).json()
+    changes = "\n".join(preview["change"]["differences"])
+    assert "removed_tags" in changes and "added_tags" in changes
+    assert other["id"] not in changes
+
+
+def test_consumed_review_cannot_be_rejected_after_save(
+    client: Client, admin_client: Client, example: tuple[str, dict]
+) -> None:
+    url, payload = example
+    draft = reviewed(client, url, payload)
+    assert client.put(url, draft, content_type=JSON).status_code == 200
+    approval = "/api/security/approval-requests/" + draft["receipt"]
+    assert admin_client.get(approval).json()["state"] == "consumed"
+    assert admin_client.post(approval + "/rejections").status_code == 409
+
+
+def test_restore_after_moving_last_record_preserves_historical_schema(
+    client: Client, example: tuple[str, dict]
+) -> None:
+    url, payload = example
+    categories = "/api/records/categories"
+    other = client.post(
+        categories, {"title": "Example other", "content_schema": {"type": "object"}}, content_type=JSON
+    ).json()
+    draft = reviewed(client, url, {**payload, "category_id": other["id"]})
+    assert client.put(url, draft, content_type=JSON).status_code == 200
+    schema = categories + "/" + payload["category_id"] + "/content-schema"
+    updated = client.put(schema, {"content_schema": {"type": "object", "required": ["example-new"]}}, content_type=JSON)
+    assert updated.json()["version"] == 2
+    version = url + "/versions/1"
+    base = {"expected_revision": 2}
+    preview = client.post(version + "/restore-preview", base, content_type=JSON).json()
+    restored = client.post(version + "/restore", {**base, "receipt": preview["receipt"]}, content_type=JSON).json()
+    assert restored["schema_version"] == 1
+    assert restored["content"] == payload["content"]
+    assert restored["revision"] == 3
+
+
 def test_missing_attachments_changed_payload_and_unreviewed_save_leave_the_base_intact(
     client: Client,
     example: tuple[str, dict],
@@ -107,3 +164,29 @@ def test_two_edits_keep_complete_history_and_restore_appends(client: Client, exa
     assert response.json()["content"] == payload["content"]
     assert response.json()["resources"] == saved["detail"]["resources"]
     assert [row["revision"] for row in client.get(url + "/versions").json()["items"]] == [4, 3, 2, 1]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_tag_deletion_cannot_remove_a_concurrent_assignment(client: Client, example: tuple[str, dict]) -> None:
+    url, payload = example
+    tag = client.post("/api/records/tags", {"name": "example pending"}, content_type=JSON).json()
+    path = "/api/records/tags/" + tag["id"]
+    proposed = reviewed(client, url, {**payload, "tag_ids": [tag["id"]]})
+    request = client.delete(path).json()["approval_request_id"]
+    assert client.post(f"/api/security/approval-requests/{request}/approvals").status_code == 200
+    barrier = Barrier(2)
+
+    def compete(assign: bool) -> int:
+        try:
+            barrier.wait(timeout=10)
+            if assign:
+                return Client().put(url, proposed, content_type=JSON).status_code
+            return Client().delete(path).status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        outcomes = tuple(workers.map(compete, [True, False]))
+    assert outcomes in ((200, 422), (404, 204))
+    saved = client.get(url).json()
+    assert [row["id"] for row in saved["tags"]] == (proposed if outcomes[0] == 200 else payload)["tag_ids"]

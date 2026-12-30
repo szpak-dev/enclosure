@@ -1,3 +1,4 @@
+import { RecordSource } from "../RecordSource";
 import { describe, expect, it } from "vitest";
 import { sirenFixtures as fixtures } from "../../../stories/SirenFixtures";
 import { recordContract as contract } from "../RecordContract";
@@ -96,15 +97,52 @@ describe("preserving record content", () => {
       },
       other: "Example",
     };
-    const changed = contract.editedField(
-      source,
+    const changed = new RecordSource(JSON.stringify(source)).editedField(
       { example: { name: "Example changed" } },
-      "record-content::example::name",
+      ["example", "name"],
     );
-    expect(changed).toEqual({
+    expect(JSON.parse(changed)).toEqual({
       ...source,
       example: { ...source.example, name: "Example changed" },
     });
     expect(source.example.name).toBe("Example");
+  });
+  it("uses literal property names and changes only the selected array item", () => {
+    const source = new RecordSource(
+      '{"example::name":"old","items":[{"name":"old","other":1.0},{"name":"second"}]}',
+    );
+    const changed = source.editedField(
+      {
+        items: [
+          { name: "new", extra: "default" },
+          { name: "second", extra: "default" },
+        ],
+      },
+      ["items", 0, "name"],
+    );
+    const final = new RecordSource(changed).editedField(
+      { "example::name": "new" },
+      ["example::name"],
+    );
+    expect(JSON.parse(final)).toEqual({
+      "example::name": "new",
+      items: [{ name: "new", other: 1 }, { name: "second" }],
+    });
+    expect(JSON.stringify(new RecordSource(final).read().payload)).toContain(
+      '"other":1.0',
+    );
+  });
+  it("rejects duplicate keys including escaped equivalents", () => {
+    expect(() =>
+      contract.parseContent('{"example":1,"examp\\u006ce":2}'),
+    ).toThrow("Duplicate JSON key");
+  });
+  it("reads exact saved content even when the editor cannot represent it", () => {
+    const source = new RecordSource(
+      '{"detail":{"content":{"example":9007199254740993}}}',
+    );
+    expect(source.text(["detail", "content"])).toBe(
+      '{"example":9007199254740993}',
+    );
   });
 });

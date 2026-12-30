@@ -10,9 +10,8 @@ from ....shared.contracts.guidance import (
     AffectedRelationship,
     AffectedRevision,
     AffectedScope,
-    GuidanceImpact,
 )
-from ....shared.contracts.operating import OperatingContractReferenceKind
+from ....shared.contracts.operating import OperatingContractReferenceKind, OperatingContractUpdatePolicy
 from ... import models
 from ...errors import ProjectsError
 from .model import (
@@ -182,7 +181,7 @@ class OperatingContractRepository:
         bound = binding.bound_revision
         effective = (
             bound
-            if binding.update_policy == models.OperatingContractBinding.UpdatePolicy.PINNED
+            if binding.update_policy == OperatingContractUpdatePolicy.PINNED
             else self.get_latest_revision(bound.contract_id)
         )
         return ConfiguredOperatingContractBinding(
@@ -193,70 +192,61 @@ class OperatingContractRepository:
             effective_revision=self.revision(effective),
         )
 
-    def impact(
-        self,
-        record_ids: tuple[str, ...],
-        contracts: tuple[str, ...],
-        projects: tuple[str, ...],
-    ) -> GuidanceImpact:
-        self.lock_guidance()
-        records = set(record_ids)
-        contract_ids = set(contracts)
-        if contracts:
-            contract_ids.update(
-                models.OperatingContractBinding.objects.filter(project_id__in=projects).values_list(
-                    "bound_revision__contract_id", flat=True
-                )
+    def bound_contracts(self, project_ids: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(
+            models.OperatingContractBinding.objects.filter(project_id__in=project_ids).values_list(
+                "bound_revision__contract_id", flat=True
             )
-            records.update(
-                models.OperatingContractGuidance.objects.filter(revision__contract_id__in=contract_ids).values_list(
-                    "record_id", flat=True
-                )
-            )
-            affected_revisions = Q(contract_id__in=contract_ids)
-            audience = Q(project_id__in=projects) | Q(
-                project__operating_contract_binding__bound_revision__contract_id__in=contract_ids
-            )
-        else:
-            affected_revisions = Q(guidance_references__record_id__in=records)
-            audience = Q()
-        revisions = tuple(
+        )
+
+    def referenced_records(self, contract_ids: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(
+            models.OperatingContractGuidance.objects.filter(revision__contract_id__in=contract_ids)
+            .values_list("record_id", flat=True)
+            .distinct()
+        )
+
+    def affected_revisions(
+        self, contract_ids: tuple[str, ...], record_ids: tuple[str, ...]
+    ) -> tuple[AffectedRevision, ...]:
+        return tuple(
             AffectedRevision.model_validate(row, from_attributes=True)
-            for row in models.OperatingContractRevision.objects.filter(affected_revisions)
+            for row in models.OperatingContractRevision.objects.filter(
+                Q(contract_id__in=contract_ids) | Q(guidance_references__record_id__in=record_ids)
+            )
             .distinct()
             .order_by("contract_id", "version")
         )
-        contract_ids.update(item.contract_id for item in revisions)
-        bindings = tuple(
+
+    def affected_bindings(self, contract_ids: tuple[str, ...]) -> tuple[AffectedBinding, ...]:
+        return tuple(
             AffectedBinding.model_validate(self.configured(row), from_attributes=True)
             for row in models.OperatingContractBinding.objects.filter(bound_revision__contract_id__in=contract_ids)
             .select_related("bound_revision__contract")
             .order_by("project_id")
         )
-        scopes = tuple(
-            AffectedScope.model_validate(row, from_attributes=True)
-            for row in models.GuidanceScope.objects.filter(audience, record_id__in=records).order_by(
-                "project_id", "position"
-            )
+
+    def affected_scopes(self, record_ids: tuple[str, ...]) -> tuple[AffectedScope, ...]:
+        rows = models.GuidanceScope.objects.filter(record_id__in=record_ids)
+        return tuple(
+            AffectedScope.model_validate(row, from_attributes=True) for row in rows.order_by("project_id", "position")
         )
-        relationships = tuple(
-            AffectedRelationship.model_validate(row, from_attributes=True)
-            for row in (
-                models.GuidanceRelationship.objects.filter(
-                    audience, Q(source_record_id__in=records) | Q(target_record_id__in=records)
-                ).order_by("id")
-            )
+
+    def affected_relationships(self, record_ids: tuple[str, ...]) -> tuple[AffectedRelationship, ...]:
+        rows = models.GuidanceRelationship.objects.filter(
+            Q(source_record_id__in=record_ids) | Q(target_record_id__in=record_ids)
         )
-        project_ids = set(projects)
-        project_ids.update(row.project_id for row in (*bindings, *scopes, *relationships))
-        owners = tuple(
+        return tuple(AffectedRelationship.model_validate(row, from_attributes=True) for row in rows.order_by("id"))
+
+    def affected_projects(self, project_ids: tuple[str, ...]) -> tuple[AffectedProject, ...]:
+        return tuple(
             AffectedProject.model_validate(row, from_attributes=True)
-            for row in (models.Project.objects.filter(id__in=project_ids).order_by("id"))
+            for row in models.Project.objects.filter(id__in=project_ids).order_by("id")
         )
-        return GuidanceImpact(
-            projects=owners,
-            scopes=scopes,
-            relationships=relationships,
-            revisions=revisions,
-            bindings=bindings,
+
+    def architecture_versions(self, revision: str) -> tuple[int, ...]:
+        return tuple(
+            models.ArchitectureContractPublication.objects.filter(revision=revision)
+            .values_list("version", flat=True)
+            .distinct()
         )

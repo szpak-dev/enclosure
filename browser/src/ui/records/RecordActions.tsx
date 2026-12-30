@@ -1,3 +1,4 @@
+import { RecordFailure } from "./RecordContract";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, type ReactNode } from "react";
@@ -24,7 +25,7 @@ export class RecordActions extends Component<ActionsProps> {
     if (!(reason instanceof SirenResponseError) || !reason.entity)
       return { kind: "unhandled" };
     const data = contract.object(reason.entity.properties);
-    if (data.reason_code === "destructive_approval_required")
+    if (data.reason_code === RecordFailure.ApprovalRequired)
       return {
         kind: "conflict",
         conflict: {

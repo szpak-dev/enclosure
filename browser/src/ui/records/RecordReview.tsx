@@ -25,56 +25,23 @@ export class RecordReview {
     this.shared = data.requires_approval;
     const change = contract.object(data.change);
     const impact = contract.object(data.impact);
-    const operation = contract.string(change.operation);
-    this.differences = contract.array(change.differences).map((line, index) => {
-      const text = contract.string(line);
-      if (operation !== "publish" || index === 0) return text;
-      const reference: unknown = JSON.parse(text);
-      return contract.string(contract.object(reference).title);
-    });
-    const bindings = contract
-      .array(impact.bindings)
-      .map((row) => contract.object(row));
-    const scopes = contract
-      .array(impact.scopes)
-      .map((row) => contract.object(row));
-    const relationships = contract
-      .array(impact.relationships)
-      .map((row) => contract.object(row));
-    const titles = new Map<string, string>();
+    this.differences = contract
+      .array(change.differences)
+      .map((line) => contract.string(line));
     this.projects = contract.array(impact.projects).map((row) => {
       const project = contract.object(row);
-      const id = contract.string(project.id);
-      const effects: string[] = [];
-      for (const binding of bindings.filter((item) => item.project_id === id)) {
-        const policy = contract.object(binding.contract);
-        const title = contract.string(policy.title);
-        const contractId = contract.string(policy.id);
-        titles.set(contractId, title);
-        const revision = contract.object(binding.effective_revision);
-        const follows = binding.update_policy === "follow-latest";
-        const updates =
-          operation === "publish" && contractId === change.target && follows;
-        effects.push(
-          title +
-            " · " +
-            (follows ? "Follows latest" : "Pinned") +
-            " · Revision " +
-            contract.number(revision.version) +
-            (updates ? " → new revision" : ""),
-        );
-      }
-      if (operation === "pinned" || operation === "follow-latest") {
-        if (id === change.target) effects.push("Binding will change");
-      }
-      for (const scope of scopes.filter((item) => item.project_id === id))
-        effects.push("Guidance position " + contract.number(scope.position));
-      for (const relation of relationships.filter(
-        (item) => item.project_id === id,
-      ))
-        effects.push("Relationship · " + contract.string(relation.kind));
-      return { title: contract.string(project.title), effects };
+      return {
+        title: contract.string(project.title),
+        effects: contract
+          .array(project.effects)
+          .map((effect) => contract.string(effect)),
+      };
     });
+    const titles = new Map<string, string>();
+    for (const row of contract.array(impact.bindings)) {
+      const policy = contract.object(contract.object(row).contract);
+      titles.set(contract.string(policy.id), contract.string(policy.title));
+    }
     const revisions = new Map<string, number[]>();
     for (const row of contract.array(impact.revisions)) {
       const revision = contract.object(row);

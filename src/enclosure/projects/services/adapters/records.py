@@ -59,6 +59,7 @@ class RecordsAdapter:
             summary=content.get("summary", record.title),
             authority=authority,
             revision=self._revision(record),
+            record_version=record.revision,
             schema_revision=record.schema_version,
             current_schema_revision=record.category.schema_version,
             applies_when=tuple(content.get("applies_when", [])),

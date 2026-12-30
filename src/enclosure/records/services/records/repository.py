@@ -69,9 +69,6 @@ class RecordRepository(DjangoRepository):
     def get_resource(self, record_id: str, path: str) -> Resource:
         return Resource.objects.get(record_id=record_id, path=path)
 
-    def get_for_update(self, id: str) -> Record:
-        return self.details().select_for_update().get(pk=id)
-
     def find(
         self,
         category_id: str | None = None,

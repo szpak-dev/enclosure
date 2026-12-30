@@ -6,7 +6,7 @@ from django.db import transaction
 from wireup import injectable
 
 from ....security.services.actors import Actor
-from ....shared.contracts.guidance import GuidanceChange
+from ....shared.contracts.guidance import AffectedBinding, GuidanceChange, GuidanceOperation
 from ....shared.contracts.operating import OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
@@ -83,16 +83,24 @@ class OperatingContractsService:
             raise ProjectsError("Operating contract references require identity, authority, and revision.")
 
         contract = self.repository.get_contract(contract_id)
-        changes = tuple(
-            json.dumps({"title": title, "reference": item.model_dump(mode="json")}, ensure_ascii=False)
-            for title, item in zip((*titles, *(item.authority for item in references)), combined, strict=True)
-        )
+        changes = list(titles)
+        for reference in references:
+            versions = (
+                self.repository.architecture_versions(reference.revision)
+                if reference.kind == OperatingContractReferenceKind.ARCHITECTURE
+                else ()
+            )
+            version = versions[0] if len(versions) == 1 else reference.revision
+            changes.append(f"{reference.kind.value.capitalize()} · Revision {version}")
         return (
             contract,
             GuidanceChange(
-                operation="publish",
+                operation=GuidanceOperation.PUBLISH,
                 target=contract_id,
-                payload_digest=sha256("".join(changes).encode()).hexdigest(),
+                references=combined,
+                payload_digest=sha256(
+                    json.dumps([item.model_dump(mode="json") for item in combined], sort_keys=True).encode()
+                ).hexdigest(),
                 differences=(f"Publish the next revision of {contract.title}", *changes),
             ),
             combined,
@@ -116,11 +124,23 @@ class OperatingContractsService:
         policy: OperatingContractUpdatePolicy,
     ) -> tuple[models.OperatingContractRevision, GuidanceChange]:
         revision = self.repository.get_revision(contract_id, version)
+        configured = self.repository.configured(
+            models.OperatingContractBinding(
+                project_id=project_id,
+                bound_revision=revision,
+                update_policy=policy,
+            )
+        )
+        proposed = AffectedBinding.model_validate(configured, from_attributes=True)
         return revision, GuidanceChange(
-            operation=policy.value,
+            operation=policy,
             target=project_id,
-            payload_digest=sha256(self._revision(revision).model_dump_json().encode()).hexdigest(),
-            differences=(f"Bind {revision.contract.title} at revision {version} ({policy.value}).",),
+            proposed_bindings=(proposed,),
+            payload_digest=sha256(configured.model_dump_json().encode()).hexdigest(),
+            differences=(
+                f"Bind {revision.contract.title} at revision {version} ({policy.value}).",
+                f"Effective revision {configured.effective_revision.version}.",
+            ),
         )
 
     def get_revision(self, contract_id: str, version: int) -> OperatingContractRevision:
@@ -177,6 +197,8 @@ class OperatingContractsService:
         return self._configured_binding(project_id)
 
     def prepare_bootstrap(self, record_ids: tuple[str, ...]) -> tuple[OperatingContractReference, ...]:
+        if record_ids:
+            self.repository.lock_guidance()
         guidance, _ = self.guidance_references(record_ids)
         return guidance
 
@@ -199,7 +221,7 @@ class OperatingContractsService:
                 revision=item.revision,
             )
             for item in resolution.guidance
-        ), tuple(item.title for item in resolution.guidance)
+        ), tuple(f"{item.title} · Saved version {item.record_version}" for item in resolution.guidance)
 
     @transaction.atomic
     def bootstrap(
@@ -209,7 +231,6 @@ class OperatingContractsService:
     ) -> ConfiguredOperatingContractBinding | UnconfiguredOperatingContractBinding:
         if not references:
             return UnconfiguredOperatingContractBinding(project_id=project_id)
-        self.repository.lock_guidance()
         contract = self.create(
             title="Project operating contract",
             authority=f"project:{project_id}:operating-contract",

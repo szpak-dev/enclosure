@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from django.db import transaction
 from django.db.models import QuerySet
 from wireup import injectable
 
@@ -25,11 +26,13 @@ class TagService:
     def update(self, id: str, name: str) -> Tag:
         return self.repository.update(id, name)
 
+    @transaction.atomic
     def delete(self, id: str) -> None:
+        self.repository.lock(id)
         if self.repository.is_in_use(id):
             raise RecordsError("A tag assigned to records cannot be deleted.")
         self.repository.delete(id)
 
     def require_all(self, tag_ids: tuple[str, ...]) -> None:
-        for tag_id in tag_ids:
-            self.get(tag_id)
+        for tag_id in sorted(tag_ids):
+            self.repository.lock(tag_id)

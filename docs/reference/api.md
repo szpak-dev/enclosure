@@ -329,6 +329,7 @@ The OpenAPI components define these named transport schemas:
 - `GuidanceDecision`
 - `GuidanceHealthFinding`
 - `GuidanceImpact`
+- `GuidanceOperation`
 - `GuidancePreview`
 - `GuidanceRelationship`
 - `GuidanceRelationshipInput`
@@ -374,6 +375,7 @@ The OpenAPI components define these named transport schemas:
 - `OperatingContractReference`
 - `OperatingContractReferenceKind`
 - `OperatingContractRevision`
+- `OperatingContractUpdatePolicy`
 - `OperationContract`
 - `ParameterContract`
 - `ParameterCoordinate`
@@ -412,6 +414,7 @@ The OpenAPI components define these named transport schemas:
 - `RecordBase`
 - `RecordCategory`
 - `RecordCategoryContentSchema`
+- `RecordFailure`
 - `RecordHistoryPage`
 - `RecordJsonContent`
 - `RecordPage`

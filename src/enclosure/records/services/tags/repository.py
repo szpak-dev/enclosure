@@ -33,5 +33,8 @@ class TagRepository(DjangoRepository):
     def delete(self, id: str) -> None:
         self.get(id).delete()
 
+    def lock(self, id: str) -> Tag:
+        return Tag.objects.select_for_update().get(pk=id)
+
     def is_in_use(self, id: str) -> bool:
         return self.find_all().filter(pk=id, records__isnull=False).exists()

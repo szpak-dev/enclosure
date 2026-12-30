@@ -10,6 +10,23 @@ from ...models import Category, Tag
 from ..records.model import RecordInput, RecordResourceInput
 
 
+class RecordEncoding:
+    def canonical(self, value: object) -> str:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True, allow_nan=False)
+
+    def revision(self, content: str) -> str:
+        return hashlib.sha256(content.encode()).hexdigest()
+
+    def media_type(self, path: str) -> str:
+        return mimetypes.guess_type(path, strict=False)[0] or "text/plain"
+
+    def lines(self, value: object) -> tuple[str, ...]:
+        text = json.dumps(value, sort_keys=True, ensure_ascii=False, indent=2)
+        for separator in ("\u2028", "\u2029", "\x85"):
+            text = text.replace(separator, f"\\u{ord(separator):04x}")
+        return tuple(text.split("\n"))
+
+
 class RecordContentPage(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -113,26 +130,23 @@ class RecordDocument(BaseModel):
     resources: tuple[RecordResourceInput, ...]
 
     def manifests(self) -> tuple[ResourceManifest, ...]:
+        encoding = RecordEncoding()
         return tuple(
             ResourceManifest(
                 path=resource.path,
                 language=resource.language,
-                media_type=mimetypes.guess_type(resource.path, strict=False)[0] or "text/plain",
+                media_type=encoding.media_type(resource.path),
                 size_bytes=len(resource.content.encode()),
-                revision=hashlib.sha256(resource.content.encode()).hexdigest(),
+                revision=encoding.revision(resource.content),
             )
             for resource in self.resources
         )
 
     def detail(self, record_id: str, title: str, revision: int) -> RecordDetail:
-        content = json.dumps(self.content, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        encoding = RecordEncoding()
+        content = encoding.canonical(self.content)
         manifests = self.manifests()
-        manifest = json.dumps(
-            [item.model_dump(mode="json") for item in manifests],
-            ensure_ascii=False,
-            separators=(",", ":"),
-            sort_keys=True,
-        )
+        manifest = encoding.canonical([item.model_dump(mode="json") for item in manifests])
         return RecordDetail(
             id=record_id,
             title=title,
@@ -141,11 +155,11 @@ class RecordDocument(BaseModel):
             schema_version=self.schema_version,
             tags=self.tags,
             content=self.content,
-            content_revision=hashlib.sha256(content.encode()).hexdigest(),
+            content_revision=encoding.revision(content),
             content_total_characters=len(content),
             resources=manifests,
             resource_count=len(manifests),
-            resources_revision=hashlib.sha256(manifest.encode()).hexdigest(),
+            resources_revision=encoding.revision(manifest),
         )
 
 

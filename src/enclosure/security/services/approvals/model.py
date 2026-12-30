@@ -9,6 +9,11 @@ class ApprovalDecisionKind(StrEnum):
     REJECTED = "rejected"
 
 
+class ApprovalState(StrEnum):
+    PENDING = "pending"
+    CONSUMED = "consumed"
+
+
 class ApprovalScope(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -38,4 +43,4 @@ class ApprovalView(BaseModel):
     correlation_id: str
     requested_at: datetime
     expires_at: datetime
-    state: str
+    state: ApprovalState | ApprovalDecisionKind

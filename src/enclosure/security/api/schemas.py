@@ -19,7 +19,7 @@ class ApprovalRequest(Schema):
     correlation_id: str = Field(..., description="Correlation identifier assigned to the request.")
     requested_at: datetime = Field(..., description="Time at which approval was requested.")
     expires_at: datetime = Field(..., description="Time after which approval cannot be consumed.")
-    state: str = Field(..., description="Current pending, approved, or rejected state.")
+    state: str = Field(..., description="Current pending, approved, rejected or consumed state.")
 
 
 class AuditEvent(Schema):
