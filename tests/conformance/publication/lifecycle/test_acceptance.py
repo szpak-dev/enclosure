@@ -12,14 +12,22 @@ def test_acceptance_and_rollback(project: Project, factory: Factory) -> None:
     accepted = project.activate()
     before = project.report()
     before_manifest = project.manifest(accepted)
+    outline = f"/api/projects/{project.resolution['project']['id']}/conformance-outline"
+    original = project.api.get(outline)
+    assert original["publication_id"] == accepted["id"]
+    assert original["manifest_digest"] == before_manifest["digest"]
     tree = project.authoring.tree("service.py")
     classes = project.authoring.classes(Document.INTEGER_CLASS)
     replacement = factory.unit(project.authoring, tree, classes, factory.scope(Language.PYTHON))
     published = project.publish([replacement])
     assert published["version"] == accepted["version"] + 1
     assert project.report() == before
+    assert project.api.get(outline) == original
     project.accept(published)
     changed = project.report()
+    updated = project.api.get(outline)
+    assert updated["publication_id"] == published["id"]
+    assert updated["manifest_digest"] == changed["comparison"]["inputs"]["manifest_digest"]
     assert changed["comparison"]["conclusion"] == Conclusion.DOES_NOT_CONFORM
     assert changed["comparison"]["failed_count"] == 1
     assert changed["comparison"]["inputs"]["captures"] == before["comparison"]["inputs"]["captures"]
@@ -27,17 +35,20 @@ def test_acceptance_and_rollback(project: Project, factory: Factory) -> None:
     project.accept(accepted)
     recovered = project.report()
     assert recovered["comparison"] == before["comparison"]
+    assert project.api.get(outline) == original
     assert project.manifest(accepted) == before_manifest
 
 
-@pytest.mark.parametrize("attack", ("missing", "authority", "revision", "multiple", "foreign"))
+@pytest.mark.parametrize(
+    "attack", ("missing", "authority", "revision", "multiple", "foreign", "foreign_local_authority")
+)
 def test_invalid_acceptance_cannot_reuse_healthy_result(
     project: Project, factory: Factory, attack: str, tmp_path: Path
 ) -> None:
     accepted = project.activate()
     before = project.report()
     target = accepted
-    if attack == "foreign":
+    if attack in {"foreign", "foreign_local_authority"}:
         root = tmp_path / "example-foreign"
         project.documents.install(root, Language.PYTHON, Source.BASELINE)
         current = project.api.get(f"/api/projects/{project.resolution['project']['id']}")
@@ -68,7 +79,9 @@ def test_invalid_acceptance_cannot_reuse_healthy_result(
         "authority": target["authority"],
         "revision": target["revision"],
     }
-    if attack == "missing":
+    if attack == "foreign_local_authority":
+        reference["authority"] = accepted["authority"]
+    elif attack == "missing":
         reference["id"] = "example-missing"
     elif attack == "authority":
         reference["authority"] = "example-wrong"
@@ -88,6 +101,11 @@ def test_invalid_acceptance_cannot_reuse_healthy_result(
     project.accept_references(references)
     rejected = project.api.get(project.health_url(), HTTPStatus.UNPROCESSABLE_ENTITY)
     assert rejected["detail"]
+    outline = f"/api/projects/{project.resolution['project']['id']}/conformance-outline"
+    if attack in {"authority", "foreign"}:
+        assert project.api.get(outline)["assertions"] == []
+    else:
+        assert project.api.get(outline, HTTPStatus.UNPROCESSABLE_ENTITY)["detail"]
     project.accept(accepted)
     assert project.report()["comparison"] == before["comparison"]
 

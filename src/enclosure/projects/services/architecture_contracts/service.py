@@ -2,6 +2,7 @@ import json
 from dataclasses import dataclass
 from hashlib import sha256
 
+from django.db import transaction
 from wireup import injectable
 
 from ....shared.contracts.architecture import (
@@ -14,10 +15,16 @@ from ....shared.contracts.architecture import (
     ArchitecturePublicationContent,
     ArchitecturePublicationVersion,
 )
+from ....shared.contracts.assertions import ArchitectureAssertionKind
+from ....shared.contracts.evidence import ObservationScopeKind
+from ....shared.contracts.explorer import ExplorerAssertion, ExplorerTypeName, ProjectConformanceOutline
+from ....shared.contracts.manifest import ArchitectureContractManifest
+from ....shared.contracts.operating import OperatingContractReference
 from ....shared.contracts.snapshot import DiagramContractSnapshot
 from ....shared.contracts.universal import StructuralDiagramKind
 from ...errors import ProjectsError
 from ..adapter.outbound.diagram_structure_adapter import DiagramStructureAdapter
+from ..architecture_manifests.compilation import ArchitectureManifestCompilation
 from ..architecture_manifests.compiler import ArchitectureContractCompiler
 from ..architecture_manifests.inventory import ArchitectureInventoryValidator
 from .correspondence import CorrespondenceValidator
@@ -29,6 +36,7 @@ from .repository import ArchitectureContractRepository
 class ArchitectureContractsService:
     diagrams: DiagramStructureAdapter
     compiler: ArchitectureContractCompiler
+    compilation: ArchitectureManifestCompilation
     inventory_validator: ArchitectureInventoryValidator
     correspondence: CorrespondenceValidator
     repository: ArchitectureContractRepository
@@ -124,8 +132,53 @@ class ArchitectureContractsService:
             inventory=content.inventory,
             units=content.units,
         )
-        self.inventory_validator.validate(inventory, self.compiler.compile(candidate.units))
-        return self.repository.publish(candidate)
+        compiled = self.compiler.compile(candidate.units)
+        self.inventory_validator.validate(inventory, compiled)
+        with transaction.atomic():
+            publication = self.repository.publish(candidate)
+            self.store_outline(self.compilation.assemble(publication, compiled))
+            return publication
+
+    def outline(self, project_id: str, reference: OperatingContractReference) -> ProjectConformanceOutline:
+        saved = self.repository.outline(project_id, reference)
+        if saved:
+            return ProjectConformanceOutline.model_validate_json(saved)
+        publication = self.get(project_id, reference.id)
+        return self.store_outline(self.compilation.compile(publication))
+
+    def store_outline(self, manifest: ArchitectureContractManifest) -> ProjectConformanceOutline:
+        assertions = []
+        for unit in manifest.units:
+            coordinates = unit.coordinates()
+            languages = {scope.key: scope.language for scope in unit.correspondence.scopes}
+            for document in unit.assertions:
+                assertion = document.root
+                coordinate = (
+                    assertion.coordinate(assertion.file_scope(manifest.inventory))
+                    if assertion.kind == ArchitectureAssertionKind.FILE
+                    else coordinates[assertion.reference()]
+                )
+                scope = coordinate.scope.root
+                assertions.append(
+                    ExplorerAssertion(
+                        assertion=document,
+                        coordinate=coordinate,
+                        language=languages[scope.scope_key]
+                        if scope.kind == ObservationScopeKind.LANGUAGEOBSERVATIONSCOPE
+                        else None,
+                    )
+                )
+        outline = ProjectConformanceOutline(
+            publication_id=manifest.publication_id,
+            manifest_digest=manifest.digest,
+            assertions=tuple(assertions),
+            types=tuple(
+                ExplorerTypeName(identity=item.identity, name=item.name)
+                for item in manifest.units[0].authoring.model.types
+            ),
+        )
+        self.repository.store_outline(manifest, outline)
+        return outline
 
     def get(self, project_id: str, publication_id: str) -> ArchitectureContractPublication:
         return self.repository.get(project_id, publication_id)

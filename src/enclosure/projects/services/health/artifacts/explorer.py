@@ -5,6 +5,7 @@ from django.db.models import JSONField
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Cast
 from django.utils import timezone
+from pydantic import TypeAdapter
 from wireup import injectable
 
 from .....shared.contracts.assertions import ArchitectureAssertionReference
@@ -34,18 +35,24 @@ class WorkspaceCheckReader:
                 )
             )
             .order_by("-published_at", "-pk")
-            .values("pk", "revision", "published_at", "manifest_digest")
+            .values("pk", "revision", "published_at", "manifest_digest", "verified_references")
             .first()
         )
         if stored is None:
             return None
         entries = models.HealthArtifactEntry.objects.filter(artifact_id=stored["pk"]).order_by("position")
-        receipts = (
-            entries.filter(collection=HealthArtifactCollection.RECEIPTS)
-            .annotate(receipt=Cast("content", JSONField()))
-            .filter(receipt__status=AssertionStatus.VERIFIED)
-            .values_list(KeyTransform("assertion_reference", "receipt"), flat=True)
-        )
+        if stored["verified_references"]:
+            verified = TypeAdapter(tuple[ArchitectureAssertionReference, ...]).validate_json(
+                stored["verified_references"]
+            )
+        else:
+            receipts = (
+                entries.filter(collection=HealthArtifactCollection.RECEIPTS)
+                .annotate(receipt=Cast("content", JSONField()))
+                .filter(receipt__status=AssertionStatus.VERIFIED)
+                .values_list(KeyTransform("assertion_reference", "receipt"), flat=True)
+            )
+            verified = tuple(dict.fromkeys(ArchitectureAssertionReference.model_validate(item) for item in receipts))
         findings = entries.filter(collection=HealthArtifactCollection.FINDINGS).values_list("content", flat=True)
         omissions = entries.filter(collection=HealthArtifactCollection.OMISSIONS).values_list("content", flat=True)
         return WorkspaceConformanceResult(
@@ -53,6 +60,6 @@ class WorkspaceCheckReader:
             revision=stored["revision"],
             manifest_digest=stored["manifest_digest"],
             notices=tuple(ExplorerFinding.model_validate_json(item) for item in findings),
-            verified=tuple(dict.fromkeys(ArchitectureAssertionReference.model_validate(item) for item in receipts)),
+            verified=verified,
             omissions=tuple(OmittedAssertion.model_validate_json(item) for item in omissions),
         )

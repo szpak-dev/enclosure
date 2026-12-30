@@ -6,7 +6,11 @@ from wireup import injectable
 
 from ....shared.contracts.architecture import ArchitectureContractPublication
 from ....shared.contracts.identity import DigestAlgorithm, StructuralDocumentVersion
-from ....shared.contracts.manifest import ArchitectureContractManifest, ArchitectureManifestContent
+from ....shared.contracts.manifest import (
+    ArchitectureContractManifest,
+    ArchitectureContractManifestUnit,
+    ArchitectureManifestContent,
+)
 from .compiler import ArchitectureContractCompiler
 from .identity import ArchitectureManifestIdentity
 from .model import ManifestCacheLimit, ManifestCompilationKey
@@ -33,13 +37,15 @@ class ArchitectureManifestCompilation:
             if key in self._manifests:
                 self._manifests.move_to_end(key)
                 return self._manifests[key]
-            manifest = self._compile(publication)
+            manifest = self.assemble(publication, self.compiler.compile(publication.units))
             self._manifests[key] = manifest
             if len(self._manifests) > ManifestCacheLimit.PUBLICATIONS:
                 self._manifests.popitem(last=False)
             return manifest
 
-    def _compile(self, publication: ArchitectureContractPublication) -> ArchitectureContractManifest:
+    def assemble(
+        self, publication: ArchitectureContractPublication, units: tuple[ArchitectureContractManifestUnit, ...]
+    ) -> ArchitectureContractManifest:
         content = ArchitectureManifestContent(
             schema_version=StructuralDocumentVersion.UNIVERSAL_V2,
             project_id=publication.project_id,
@@ -47,7 +53,7 @@ class ArchitectureManifestCompilation:
             publication_version=publication.version,
             publication_revision=publication.revision,
             inventory=publication.inventory,
-            units=self.compiler.compile(publication.units),
+            units=units,
             digest_algorithm=DigestAlgorithm.SHA256,
         )
         return ArchitectureContractManifest(

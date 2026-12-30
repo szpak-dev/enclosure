@@ -229,6 +229,7 @@ class ArchitectureContractPublication(ShortUUIDModel):
 
     schema_version = models.PositiveIntegerField(default=1)
     structural_content = models.JSONField(null=True)
+    conformance_outline = models.TextField(db_default="", editable=False)
 
     class Meta:
         constraints = [
@@ -351,6 +352,7 @@ class HealthArtifact(models.Model):
     revision = models.CharField(max_length=64)
     inputs = models.TextField()
     report = models.TextField()
+    verified_references = models.TextField(db_default="", editable=False)
     content_digest = models.CharField(max_length=64)
     byte_size = models.PositiveBigIntegerField()
     published_at = models.DateTimeField(db_index=True)
