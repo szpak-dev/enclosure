@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
 
-from django.db import transaction
 from django.db.models import QuerySet
 from wireup import injectable
 
@@ -21,13 +20,14 @@ class GuidanceRelationshipRepository:
     def find_page(self, project_id: str, offset: int, limit: int) -> QuerySet[models.GuidanceRelationship]:
         return self.find(project_id)[offset : offset + limit + 1]
 
-    @transaction.atomic
+    def lock_guidance(self) -> None:
+        self.contracts.lock_guidance()
+
     def replace(
         self,
         project_id: str,
         relationships: tuple[GuidanceRelationshipInput, ...],
     ) -> QuerySet[models.GuidanceRelationship]:
-        self.contracts.lock_guidance()
         self.contracts.retain_authority(
             project_id,
             {key for pair in self.find(project_id).values_list("source_record_id", "target_record_id") for key in pair}

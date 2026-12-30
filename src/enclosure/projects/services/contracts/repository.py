@@ -6,6 +6,7 @@ from wireup import injectable
 
 from ....shared.contracts.guidance import (
     AffectedBinding,
+    AffectedContract,
     AffectedProject,
     AffectedRelationship,
     AffectedRevision,
@@ -261,15 +262,33 @@ class OperatingContractRepository:
         )
         return tuple(AffectedRelationship.model_validate(row, from_attributes=True) for row in rows.order_by("id"))
 
-    def affected_projects(self, project_ids: tuple[str, ...]) -> tuple[AffectedProject, ...]:
+    def affected_contracts(self, contract_ids: tuple[str, ...]) -> tuple[AffectedContract, ...]:
         return tuple(
-            AffectedProject.model_validate(row, from_attributes=True)
-            for row in models.Project.objects.filter(id__in=project_ids).order_by("id")
+            AffectedContract.model_validate(row, from_attributes=True)
+            for row in self.model.objects.filter(id__in=contract_ids).order_by("id")
         )
 
-    def architecture_versions(self, revision: str) -> tuple[int, ...]:
+    def affected_projects(self, project_ids: tuple[str, ...]) -> tuple[AffectedProject, ...]:
         return tuple(
-            models.ArchitectureContractPublication.objects.filter(revision=revision)
-            .values_list("version", flat=True)
-            .distinct()
+            AffectedProject(
+                id=row.id,
+                title=row.title,
+                workspaces=tuple(sorted(workspace.root for workspace in row.workspace_bindings.all())),
+            )
+            for row in models.Project.objects.filter(id__in=project_ids)
+            .prefetch_related("workspace_bindings")
+            .order_by("id")
         )
+
+    def architecture_label(self, reference: OperatingContractReference) -> str:
+        publication = (
+            models.ArchitectureContractPublication.objects.filter(
+                pk=reference.id, authority=reference.authority, revision=reference.revision
+            )
+            .values_list("project__title", "version")
+            .first()
+        )
+        if publication:
+            title, version = publication
+            return f"{title} · Revision {version}"
+        return f"{reference.authority} · Revision {reference.revision}"

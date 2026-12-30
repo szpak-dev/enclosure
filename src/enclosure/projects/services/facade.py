@@ -25,6 +25,7 @@ from ...shared.contracts.manifest import ArchitectureContractManifest
 from ...shared.contracts.operating import OperatingContractReference
 from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureOmissionPage, ArchitectureReceiptPage
 from ..errors import ProjectsError
+from ..operations import ProjectOperation
 from .adapter.outbound.scaffoldings_adapter import ScaffoldingsAdapter
 from .architecture_conformance.application import ArchitectureConformanceApplicationService
 from .architecture_conformance.explorer import ConformanceExplorer
@@ -71,6 +72,8 @@ from .workspaces.model import (
     WorkspaceStatus,
 )
 from .workspaces.service import WorkspaceService
+
+__all__ = ["DetectedStack", "DiscoveredProject", "GuidanceRelationshipInput", "ProjectOperation", "ProjectsService"]
 
 
 @injectable

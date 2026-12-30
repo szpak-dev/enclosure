@@ -3,7 +3,11 @@ import json
 from pathlib import Path
 
 import pytest
+from django.test import Client
 from mcp.types import CallToolResult
+
+from tests.guidance_reviews import approve_guidance
+from tests.projects.api.support import discover, python_project, registration
 
 from .test_runtime import ConfiguredApplication, PublicMcpClient
 
@@ -308,3 +312,77 @@ def test_guidance_markdown_overflow_requires_bounded_reads(tmp_path: Path) -> No
     assert result.structured_content["follow_ups"] == [
         {"operation_id": "get_record", "arguments": {"record_id": rest.json()["receipt"]["items"][0]["record_id"]}}
     ]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_shared_proposal_requires_human_review_and_stale_saves_have_distinct_recovery(
+    client: Client, admin_client: Client, tmp_path: Path
+) -> None:
+    first = tmp_path / "example-first"
+    second = tmp_path / "example-second"
+    for root in (first, second):
+        root.mkdir()
+        python_project(root)
+    agent = PublicMcpClient(ConfiguredApplication())
+    context, overflow = asyncio.run(agent.workspace_context(first, {"guidance": ["例" * 5700]}))
+    assert overflow.structured_content["data"]["reason"] == "presentation_budget_exceeded"
+    record_id = context.json()["guidance"][0]["id"]
+    record = client.get(f"/api/records/{record_id}").json()
+    owner = client.get("/api/projects/" + context.json()["project_id"]).json()
+    registration_data = registration(
+        discover(client, second), {"scaffolding_id": owner["scaffolding_id"], "record_id": record_id}
+    )
+    registered = client.post("/api/projects", registration_data, content_type="application/json")
+    assert registered.status_code == 201
+    draft = {
+        "record_id": record_id,
+        "expected_revision": record["revision"],
+        "title": "Example revised",
+        "category_id": record["category"]["id"],
+        "tag_ids": [item["id"] for item in record["tags"]],
+        "resources": [],
+        "content": record["content"],
+    }
+
+    async def propose() -> dict:
+        async with PublicMcpClient(ConfiguredApplication()).session() as (session, http):
+            await session.initialize()
+            preview = await session.call_tool("preview_record_update", draft)
+            assert_bounded(preview)
+            data = preview.structured_content["data"]
+            assert data["reason"] == "shared_authority_approval_required"
+            assert data["browser"] in preview.content[0].text
+            review = await http.get(data["browser"].removeprefix("#"), headers={"Accept": "application/vnd.siren+json"})
+            assert review.status_code == 200
+            scope = review.json()["properties"]
+            assert len(scope["impact"]["projects"]) == 2
+            decision = await session.call_tool(
+                "approve_guidance_review",
+                {"approval_request_id": data["receipt"], "scope_digest": scope["scope_digest"]},
+            )
+            assert decision.is_error
+            payload = {**draft, "receipt": data["receipt"]}
+            denied = await session.call_tool("update_record", payload)
+            assert denied.is_error
+            assert denied.structured_content["data"]["reason"] == "shared_authority_approval_required"
+            return payload
+
+    payload = asyncio.run(propose())
+    assert client.get(f"/api/records/{record_id}").json() == record
+    approve_guidance(admin_client, payload["receipt"])
+
+    async def commit() -> None:
+        async with PublicMcpClient(ConfiguredApplication()).session() as (session, _):
+            await session.initialize()
+            saved = await session.call_tool("update_record", payload)
+            assert not saved.is_error
+            stale = await session.call_tool("update_record", payload)
+            assert stale.is_error
+            assert_bounded(stale)
+            assert stale.structured_content["data"]["reason"] == "record_revision_stale"
+            assert "Compare" in stale.content[0].text
+
+    asyncio.run(commit())
+    latest = client.get(f"/api/records/{record_id}").json()
+    assert latest["revision"] == record["revision"] + 1
+    assert latest["content"] == record["content"]

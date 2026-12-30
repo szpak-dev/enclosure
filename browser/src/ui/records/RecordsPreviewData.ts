@@ -70,12 +70,42 @@ export class RecordsPreviewData {
             { label: "Remove Example decision", href: "#example-before" },
             { label: "Add Example decision", href: "#example-after" },
           ],
-          differences: ["Example change"],
+          previous_references: [],
+          references: ["quality", "release"].map((id) => ({
+            id,
+            authority: "example:policy",
+            revision: "3",
+            kind: "policy",
+          })),
+          proposed_bindings: [
+            { project_id: "second", contract: { id: "first" } },
+          ],
+          differences: [
+            "Add policy · example:policy · Revision 3 · Proposed reference 1",
+            "Add policy · example:policy · Revision 3 · Proposed reference 2",
+          ],
         },
         impact: {
-          projects: [{ title: "Example project", effects: ["Follows latest"] }],
-          bindings: [],
-          revisions: [],
+          projects: ["first", "second"].map((name) => ({
+            title: "Example project",
+            href: "#" + name,
+            workspaces: [name + "/service"],
+            effects: ["Follows latest"],
+          })),
+          bindings: [{ project_id: "second", contract: { id: "second" } }],
+          contracts: Object.fromEntries(
+            ["first", "second"].map((id) => [
+              id,
+              {
+                label: "Example contract",
+                href: "#contract-" + id,
+              },
+            ]),
+          ),
+          revisions: ["first", "second"].map((contract_id) => ({
+            contract_id,
+            version: 1,
+          })),
         },
       },
       [fixtures.link(this.reviewPath, ["self"], "Review")],

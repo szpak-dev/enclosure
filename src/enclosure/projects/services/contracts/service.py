@@ -94,6 +94,7 @@ class OperatingContractsService:
             GuidanceChange(
                 operation=GuidanceOperation.PUBLISH,
                 target=contract_id,
+                previous_references=previous,
                 references=combined,
                 sources=sources,
                 payload_digest=sha256(
@@ -112,13 +113,13 @@ class OperatingContractsService:
     ) -> tuple[tuple[str, ...], tuple[GuidanceSource, ...]]:
         prior = {(ref.kind, ref.id): ref for ref in previous}
         selected = {(ref.kind, ref.id): ref for ref in proposed}
-        removed = tuple(ref for ref in previous if (ref.kind, ref.id) not in selected)
-        missing = tuple(ref.id for ref in removed if ref.kind == OperatingContractReferenceKind.GUIDANCE)
+        removed = tuple((index, ref) for index, ref in enumerate(previous, 1) if (ref.kind, ref.id) not in selected)
+        missing = tuple(ref.id for _, ref in removed if ref.kind == OperatingContractReferenceKind.GUIDANCE)
         existing = self.records.resolve_guidance(missing)
         by_id = {item.id: item for item in (*resolved, *existing.guidance)}
         differences: list[str] = []
         sources: list[GuidanceSource] = []
-        for ref in (*removed, *proposed):
+        for index, ref in (*removed, *enumerate(proposed, 1)):
             key = ref.kind, ref.id
             if key not in selected:
                 action = GuidanceSourceAction.REMOVE
@@ -145,13 +146,16 @@ class OperatingContractsService:
                 sources.append(source)
                 differences.append(source.label)
             else:
-                versions = (
-                    self.repository.architecture_versions(ref.revision)
+                if action == GuidanceSourceAction.REMOVE:
+                    position = f"Current reference {index}"
+                else:
+                    position = f"Proposed reference {index}"
+                identity = (
+                    self.repository.architecture_label(ref)
                     if ref.kind == OperatingContractReferenceKind.ARCHITECTURE
-                    else ()
+                    else f"{ref.authority} · Revision {ref.revision}"
                 )
-                version = str(versions[0]) if len(versions) == 1 else ref.revision
-                differences.append(f"{action.value} {ref.kind.value} · Revision {version}")
+                differences.append(f"{action.value} {ref.kind.value} · {identity} · {position}")
         return tuple(differences), tuple(sources)
 
     def binding_change(
@@ -191,6 +195,8 @@ class OperatingContractsService:
             operation=policy,
             target=project_id,
             proposed_bindings=(proposed,),
+            previous_references=previous,
+            references=references,
             sources=sources,
             payload_digest=sha256(configured.model_dump_json().encode()).hexdigest(),
             differences=(

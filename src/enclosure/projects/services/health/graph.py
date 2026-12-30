@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from django.db import transaction
 from wireup import injectable
 
 from ....shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
@@ -42,6 +43,7 @@ class GuidanceGraphService:
             limit=limit,
         )
 
+    @transaction.atomic
     def replace_relationships(
         self,
         project_id: str,
@@ -53,6 +55,7 @@ class GuidanceGraphService:
         )
         if len(identities) != len(set(identities)):
             raise ProjectsError("A guidance relationship cannot be declared more than once.")
+        self.repository.lock_guidance()
         self.records.check_records_existence(
             tuple(
                 dict.fromkeys(

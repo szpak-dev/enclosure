@@ -106,6 +106,9 @@ export class RecordsPreviewHandlers {
                   requires_approval: false,
                   change: {
                     sources: [],
+                    proposed_bindings: [],
+                    previous_references: [],
+                    references: [],
                     operation: path.endsWith("delete-preview")
                       ? "record.delete"
                       : "record.update",
@@ -114,6 +117,7 @@ export class RecordsPreviewHandlers {
                   impact: {
                     projects: [],
                     bindings: [],
+                    contracts: {},
                     scopes: [],
                     relationships: [],
                     revisions: [],

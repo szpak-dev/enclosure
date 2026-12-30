@@ -3,8 +3,11 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import pytest
+from django.core.management import call_command
 from django.db import connections
 from django.test import Client
+
+from tests.guidance_reviews import previewed
 
 pytestmark = pytest.mark.django_db
 JSON = "application/json"
@@ -190,3 +193,53 @@ def test_tag_deletion_cannot_remove_a_concurrent_assignment(client: Client, exam
     assert outcomes in ((200, 422), (404, 204))
     saved = client.get(url).json()
     assert [row["id"] for row in saved["tags"]] == (proposed if outcomes[0] == 200 else payload)["tag_ids"]
+
+
+def test_stale_save_reports_conflict_even_after_tag_removal(client: Client, example: tuple[str, dict]) -> None:
+    url, payload = example
+    stale = reviewed(client, url, {**payload, "title": "Earlier draft"})
+    tag = client.post("/api/records/tags", {"name": "replacement"}, content_type=JSON).json()
+    later = reviewed(client, url, {**payload, "tag_ids": [tag["id"]]})
+    saved = client.put(url, later, content_type=JSON)
+    assert saved.status_code == 200
+    path = "/api/records/tags/" + payload["tag_ids"][0]
+    request = client.delete(path).json()["approval_request_id"]
+    assert client.post(f"/api/security/approval-requests/{request}/approvals").status_code == 200
+    assert client.delete(path).status_code == 204
+    conflict = client.put(url, stale, content_type=JSON)
+    assert conflict.status_code == 409
+    assert conflict.json()["reason_code"] == "record_revision_stale"
+    assert client.get(url).json() == saved.json()
+    assert [row["revision"] for row in client.get(url + "/versions").json()["items"]] == [2, 1]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_upgrade_seeds_complete_restorable_history(
+    client: Client, admin_client: Client, example: tuple[str, dict]
+) -> None:
+    url, payload = example
+    category = "/api/records/categories/" + payload["category_id"] + "/content-schema"
+    assert (
+        client.put(
+            category, {"content_schema": {"type": "object", "title": "Next schema"}}, content_type=JSON
+        ).status_code
+        == 200
+    )
+    original = client.get(url).json()
+    assert original["schema_version"] == 1 and original["category"]["schema_version"] == 2
+    call_command("migrate", "records", "0001", verbosity=0, interactive=False)
+    call_command("migrate", verbosity=0, interactive=False)
+    version = url + "/versions/1"
+    snapshot = json.loads(client.get(version).json()["content"])
+    assert snapshot["detail"] == original
+    assert snapshot["resources"] == payload["resources"]
+    change = previewed(
+        client, url + "/update-preview", {**payload, "title": "Later", "content": {}, "resources": []}, admin_client
+    )
+    assert client.put(url, change, content_type=JSON).status_code == 200
+    restore = previewed(client, version + "/restore-preview", {"expected_revision": 2}, admin_client)
+    restored = client.post(version + "/restore", restore, content_type=JSON)
+    assert restored.status_code == 200
+    assert restored.json() == {**original, "revision": 3}
+    assert json.loads(client.get(url + "/versions/3").json()["content"])["resources"] == payload["resources"]
+    assert json.loads(client.get(version).json()["content"]) == snapshot

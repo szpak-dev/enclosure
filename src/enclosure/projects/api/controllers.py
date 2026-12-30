@@ -30,7 +30,13 @@ from ...shared.contracts.operating import OperatingContractBindingState
 from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureOmissionPage, ArchitectureReceiptPage
 from ...shared.http.authentication import RequestIdentity
 from ...shared.http.permissions import ReadSecurityPermission, SecurityPermission
-from ..services.facade import DetectedStack, DiscoveredProject, GuidanceRelationshipInput, ProjectsService
+from ..services.facade import (
+    DetectedStack,
+    DiscoveredProject,
+    GuidanceRelationshipInput,
+    ProjectOperation,
+    ProjectsService,
+)
 from . import schemas
 
 
@@ -111,7 +117,7 @@ class ProjectsController(ControllerBase):
     @route.get(
         "/operating-contracts/{contract_id}",
         response=schemas.OperatingContract,
-        operation_id="get_operating_contract",
+        operation_id=ProjectOperation.READ_CONTRACT.value,
         summary="Get an operating contract",
         description="Return an operating-contract envelope and its canonical authority.",
     )
@@ -344,7 +350,7 @@ class ProjectsController(ControllerBase):
         source_inputs={},
         item_follow_ups={
             "project": SirenItemFollowUp(
-                operation_id="get_project",
+                operation_id=ProjectOperation.READ.value,
                 parameters={"path.project_id": "id"},
                 rel="item",
                 scope=SirenScope.ENTITY,
@@ -688,7 +694,7 @@ class ProjectsController(ControllerBase):
     @route.get(
         "/{project_id}",
         response=schemas.Project,
-        operation_id="get_project",
+        operation_id=ProjectOperation.READ.value,
         summary="Get a project",
         description="Return a registered project.",
     )

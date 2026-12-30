@@ -7,8 +7,12 @@ contract revision.
 1. Create record tags and a category whose JSON Schema owns the content shape.
 2. Create the guidance records with provenance-bearing resources where needed.
 3. Create an operating contract with a stable authority.
-4. Publish a revision containing at least one mandatory guidance reference.
-5. Bind the project to that exact version with either `pinned` or `follow-latest`.
+4. Preview a revision containing at least one mandatory guidance reference
+   with `preview_operating_contract_revision`. Review the impact, obtain any
+   required approval and publish the same proposal with its receipt.
+5. Use `preview_operating_contract_binding` to review the selected version
+   and update policy. After review, bind the project with the receipt and
+   either `pinned` or `follow-latest`.
 6. Add eligible optional records through `replace_guidance_scopes`.
 7. Describe prerequisites, containment, refinement, and escalation through
    `replace_guidance_relationships`.
@@ -28,6 +32,11 @@ Open the review returned by the preview operation. Check the named sources,
 including removals, and inspect each affected project. Two records can share
 a title and a version number. Open their individual links to compare them.
 For a binding, check the effective version as well as the requested version.
+Use workspace paths to distinguish projects with the same name. Follow the
+current and proposed contract links to check a rebind. When two policies
+share an authority and revision, download the reference lists and compare
+the targets at the numbered positions. An approved publication advances
+projects that follow the latest version. Pinned projects keep their version.
 
 Removing a scope or relationship stops routing through it. Projects retains
 the association for review while the project and record exist. Removing all

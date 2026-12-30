@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
 
-from django.db import transaction
 from django.db.models import QuerySet
 from wireup import injectable
 
@@ -20,9 +19,10 @@ class GuidanceScopeRepository:
     def find_page(self, project_id: str, offset: int, limit: int) -> QuerySet[models.GuidanceScope]:
         return self.find(project_id)[offset : offset + limit + 1]
 
-    @transaction.atomic
-    def replace(self, project_id: str, record_ids: tuple[str, ...]) -> QuerySet[models.GuidanceScope]:
+    def lock_guidance(self) -> None:
         self.contracts.lock_guidance()
+
+    def replace(self, project_id: str, record_ids: tuple[str, ...]) -> QuerySet[models.GuidanceScope]:
         self.contracts.retain_authority(
             project_id, set(self.find(project_id).values_list("record_id", flat=True)) - set(record_ids)
         )

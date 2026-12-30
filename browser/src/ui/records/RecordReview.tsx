@@ -17,8 +17,14 @@ export class RecordReview {
   readonly shared: boolean;
   readonly incompleteHistory: boolean;
   readonly differences: string[];
-  readonly projects: { title: string; effects: string[] }[];
-  readonly published: string[];
+  readonly projects: {
+    title: string;
+    href: string;
+    workspaces: string[];
+    effects: string[];
+  }[];
+  readonly references: string;
+  readonly published: { title: string; href: string }[];
 
   constructor(entity: Entity) {
     const data = contract.object(entity.properties);
@@ -45,15 +51,36 @@ export class RecordReview {
       const project = contract.object(row);
       return {
         title: contract.string(project.title),
+        href: contract.string(project.href),
+        workspaces: contract
+          .array(project.workspaces)
+          .map((root) => contract.string(root)),
         effects: contract
           .array(project.effects)
           .map((effect) => contract.string(effect)),
       };
     });
-    const titles = new Map<string, string>();
-    for (const row of contract.array(impact.bindings)) {
-      const policy = contract.object(contract.object(row).contract);
-      titles.set(contract.string(policy.id), contract.string(policy.title));
+    const previous = contract.array(change.previous_references);
+    const proposed = contract.array(change.references);
+    this.references =
+      previous.length || proposed.length
+        ? JSON.stringify({ current: previous, proposed })
+        : "";
+    const roles = new Map<string, string[]>();
+    const current = new Map<string, string>();
+    for (const entry of contract.array(impact.bindings)) {
+      const binding = contract.object(entry);
+      current.set(
+        contract.string(binding.project_id),
+        contract.string(contract.object(binding.contract).id),
+      );
+    }
+    for (const entry of contract.array(change.proposed_bindings)) {
+      const binding = contract.object(entry);
+      const before = current.get(contract.string(binding.project_id));
+      const after = contract.string(contract.object(binding.contract).id);
+      if (before) roles.set(before, ["Current"]);
+      roles.set(after, [...(roles.get(after) ?? []), "Proposed"]);
     }
     const revisions = new Map<string, number[]>();
     for (const row of contract.array(impact.revisions)) {
@@ -63,11 +90,32 @@ export class RecordReview {
       versions.push(contract.number(revision.version));
       revisions.set(id, versions);
     }
-    this.published = Array.from(
-      revisions,
-      ([id, versions]) =>
-        (titles.get(id) ?? "Unbound contract") + " · " + versions.join(", "),
+    this.published = Object.entries(contract.object(impact.contracts)).map(
+      ([id, row]) => {
+        const item = contract.object(row);
+        const versions = revisions.get(id) ?? [];
+        const role = roles.get(id);
+        const label = contract.string(item.label);
+        const title = role ? role.join(" and ") + " · " + label : label;
+        return {
+          title: versions.length ? title + " · " + versions.join(", ") : title,
+          href: contract.string(item.href),
+        };
+      },
     );
+  }
+
+  downloadReferences(): void {
+    const link = document.createElement("a");
+    const file = new Blob([this.references], { type: "application/json" });
+    const url = URL.createObjectURL(file);
+    link.href = url;
+    link.download = "contract-references.json";
+    try {
+      link.click();
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    }
   }
 }
 
@@ -113,9 +161,21 @@ export function ReviewChanges({
       <Text fw={600}>Affected projects</Text>
       {review.projects.length ? (
         <List spacing="xs">
-          {review.projects.map(({ title, effects }, index) => (
-            <List.Item key={index}>
-              <Text size="sm">{title}</Text>
+          {review.projects.map(({ title, href, workspaces, effects }) => (
+            <List.Item key={href}>
+              <Anchor size="sm" href={href} target="_blank" rel="noopener">
+                {title}
+              </Anchor>
+              {workspaces.map((root) => (
+                <Text
+                  key={root}
+                  size="xs"
+                  c="dimmed"
+                  style={{ overflowWrap: "anywhere" }}
+                >
+                  {root}
+                </Text>
+              ))}
               {effects.map((effect, i) => (
                 <Text key={i} size="xs" c="dimmed">
                   {effect}
@@ -129,11 +189,17 @@ export function ReviewChanges({
       )}
       {review.published.length > 0 && (
         <Stack gap="xs">
-          <Text fw={600}>Published revisions</Text>
-          {review.published.map((title, i) => (
-            <Text key={i} size="sm">
+          <Text fw={600}>Operating contracts and revisions</Text>
+          {review.published.map(({ title, href }) => (
+            <Anchor
+              key={href}
+              href={href}
+              target="_blank"
+              rel="noopener"
+              size="sm"
+            >
               {title}
-            </Text>
+            </Anchor>
           ))}
           <Text size="sm" c="dimmed">
             Changing a referenced record can make existing guidance stale.
@@ -142,6 +208,15 @@ export function ReviewChanges({
         </Stack>
       )}
       <Text fw={600}>Proposed changes</Text>
+      {review.references && (
+        <Button
+          variant="default"
+          size="xs"
+          onClick={() => review.downloadReferences()}
+        >
+          Download current and proposed references
+        </Button>
+      )}
       <Code block>{review.differences.join("\n") || "No content changes"}</Code>
     </Stack>
   );

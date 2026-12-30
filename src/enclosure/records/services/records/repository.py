@@ -103,9 +103,7 @@ class RecordRepository(DjangoRepository):
         self._sync_resources(record, candidate.resources)
         return self.capture(record.id)
 
-    @transaction.atomic
-    def replace(self, id: str, candidate: RecordCandidate, expected_revision: int) -> Record:
-        record = self.lock_revision(id, expected_revision)
+    def replace(self, record: Record, candidate: RecordCandidate) -> Record:
         record.revision += 1
         record.title = candidate.title
         record.content = candidate.content
@@ -117,10 +115,9 @@ class RecordRepository(DjangoRepository):
         self._sync_resources(record, candidate.resources)
         return self.capture(record.id)
 
-    @transaction.atomic
-    def delete(self, id: str, expected_revision: int) -> None:
+    def delete(self, record: Record) -> None:
         try:
-            self.lock_revision(id, expected_revision).delete()
+            record.delete()
         except ProtectedError as error:
             raise RecordsError("A record published in an operating contract cannot be deleted.") from error
 

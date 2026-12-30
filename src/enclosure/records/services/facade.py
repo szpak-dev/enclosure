@@ -192,9 +192,10 @@ class RecordsService:
             differences=(f"Delete {current.detail.title} and its entire version history.",),
         )
 
-    def record_impact(self, id: str) -> GuidanceImpact:
+    def record_impact(self, id: str, expected_revision: int) -> tuple[Record, GuidanceImpact]:
         self.review.lock()
-        return self.review.impact((id,))
+        record = self.records.lock_revision(id, expected_revision)
+        return record, self.review.impact((id,))
 
     @transaction.atomic
     def preview_record_update(
@@ -204,8 +205,7 @@ class RecordsService:
         expected_revision: int,
         actor: Actor,
     ) -> GuidancePreview:
-        impact = self.record_impact(id)
-        self.records.lock_revision(id, expected_revision)
+        _, impact = self.record_impact(id, expected_revision)
         _, change = self.replacement(id, proposed, expected_revision)
         return self.review.preview(actor, change, impact)
 
@@ -218,10 +218,10 @@ class RecordsService:
         actor: Actor,
         receipt: str,
     ) -> RecordDetail:
-        impact = self.record_impact(id)
+        record, impact = self.record_impact(id, expected_revision)
         version, change = self.replacement(id, proposed, expected_revision)
         self.review.authorize(actor, change, impact, receipt)
-        return self.content.record_detail(self.records.update(id, proposed, version, expected_revision))
+        return self.content.record_detail(self.records.update(record, proposed, version))
 
     @transaction.atomic
     def preview_record_restore(
@@ -231,8 +231,7 @@ class RecordsService:
         expected_revision: int,
         actor: Actor,
     ) -> GuidancePreview:
-        impact = self.record_impact(id)
-        self.records.lock_revision(id, expected_revision)
+        _, impact = self.record_impact(id, expected_revision)
         _, change = self.restoration(id, revision, expected_revision)
         return self.review.preview(actor, change, impact)
 
@@ -245,10 +244,10 @@ class RecordsService:
         actor: Actor,
         receipt: str,
     ) -> RecordDetail:
-        impact = self.record_impact(id)
+        record, impact = self.record_impact(id, expected_revision)
         source, change = self.restoration(id, revision, expected_revision)
         self.review.authorize(actor, change, impact, receipt)
-        return self.content.record_detail(self.records.restore(id, source, expected_revision))
+        return self.content.record_detail(self.records.restore(record, source))
 
     @transaction.atomic
     def preview_record_delete(
@@ -257,8 +256,7 @@ class RecordsService:
         expected_revision: int,
         actor: Actor,
     ) -> GuidancePreview:
-        impact = self.record_impact(id)
-        self.records.lock_revision(id, expected_revision)
+        _, impact = self.record_impact(id, expected_revision)
         return self.review.preview(actor, self.deletion(id, expected_revision), impact)
 
     @transaction.atomic
@@ -269,9 +267,9 @@ class RecordsService:
         actor: Actor,
         receipt: str,
     ) -> None:
-        impact = self.record_impact(id)
+        record, impact = self.record_impact(id, expected_revision)
         self.review.authorize(actor, self.deletion(id, expected_revision), impact, receipt)
-        self.records.delete(id, expected_revision)
+        self.records.delete(record)
 
     def read_record_resource(
         self,

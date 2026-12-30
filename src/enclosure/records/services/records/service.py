@@ -65,11 +65,11 @@ class RecordService:
     def lock_revision(self, id: str, expected_revision: int) -> Record:
         return self.repository.lock_revision(id, expected_revision)
 
-    def update(self, id: str, data: RecordInput, schema_version: int, expected_revision: int) -> Record:
-        return self.repository.replace(id, self._candidate(data, schema_version), expected_revision)
+    def update(self, record: Record, data: RecordInput, schema_version: int) -> Record:
+        return self.repository.replace(record, self._candidate(data, schema_version))
 
-    def delete(self, id: str, expected_revision: int) -> None:
-        self.repository.delete(id, expected_revision)
+    def delete(self, record: Record) -> None:
+        self.repository.delete(record)
 
     def snapshot(self, id: str, revision: int) -> RecordSnapshot:
         return self.repository.snapshot(id, revision)
@@ -77,8 +77,8 @@ class RecordService:
     def history(self, id: str, offset: int, limit: int) -> tuple[RecordRevision, ...]:
         return self.repository.history(id, offset, limit)
 
-    def restore(self, id: str, snapshot: RecordSnapshot, expected_revision: int) -> Record:
-        return self.update(id, snapshot.input, snapshot.detail.schema_version, expected_revision)
+    def restore(self, record: Record, snapshot: RecordSnapshot) -> Record:
+        return self.update(record, snapshot.input, snapshot.detail.schema_version)
 
     def _candidate(self, data: RecordInput, schema_version: int) -> RecordCandidate:
         for resource in data.resources:

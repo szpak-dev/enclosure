@@ -1,11 +1,11 @@
 import json
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event
 
 import pytest
 from django.core.management import call_command
-from django.db import connections
+from django.db import connections, transaction
 from django.test import Client
 
 from tests.guidance_reviews import approve_guidance, previewed
@@ -24,11 +24,30 @@ def test_project_budget_recovery_keeps_others_guidance_and_invalidates_changed_s
 ) -> None:
     roots = [tmp_path / "example-first", tmp_path / "example-second"]
     record = dependencies["record_id"]
+    optional = client.post(
+        "/api/records",
+        {
+            "title": "Shared operating guidance",
+            "category_id": dependencies["category_id"],
+            "tag_ids": [dependencies["tag_id"]],
+            "content": {"summary": "x" * 5000, "applies_when": ["example budget"], "guidance": ["Example guidance"]},
+            "resources": [{"language": "python", "path": "example.py", "content": "example = True\n"}],
+        },
+        content_type=JSON,
+    ).json()
+    source = f"/api/records/{optional['id']}"
+    original = client.get(source).json()
+    versions = client.get(source + "/versions").json()
+    snapshot = client.get(source + "/versions/1", {"limit": 8000}).json()
+    assert not snapshot["has_more"]
     project_ids = []
     for root in roots:
         root.mkdir()
         python_project(root)
-        registered = client.post("/api/projects", registration(discover(client, root), dependencies), content_type=JSON)
+        request = registration(discover(client, root), dependencies)
+        if root == roots[1]:
+            request["record_ids"].append(optional["id"])
+        registered = client.post("/api/projects", request, content_type=JSON)
         assert registered.status_code == 201
         project_ids.append(registered.json()["project"]["id"])
 
@@ -39,6 +58,7 @@ def test_project_budget_recovery_keeps_others_guidance_and_invalidates_changed_s
 
     before = context(roots[1])
     assert before["readiness"] == "ready"
+    assert optional["id"] in {row["id"] for row in before["guidance"]}
     url = f"/api/records/{record}"
     saved = client.get(url).json()
     draft = {
@@ -72,24 +92,17 @@ def test_project_budget_recovery_keeps_others_guidance_and_invalidates_changed_s
     assert client.put(scopes, {"record_ids": [record]}, content_type=JSON).status_code == 200
     assert client.put(url, save, content_type=JSON).status_code == 409
     assert client.get(url).json() == saved
-    optional = client.post(
-        "/api/records",
-        {
-            "title": "Example supplemental",
-            "category_id": dependencies["category_id"],
-            "tag_ids": [dependencies["tag_id"]],
-            "content": {"summary": "x" * 5000, "applies_when": ["example budget"], "guidance": ["Example guidance"]},
-            "resources": [],
-        },
-        content_type=JSON,
-    ).json()
     assert client.put(scopes, {"record_ids": [optional["id"]]}, content_type=JSON).status_code == 200
     omitted = context(roots[0])["receipt"]["omissions"]
     assert omitted[0]["code"] == "optional-budget-exhausted"
+    assert omitted[0]["guidance_ids"] == [optional["id"]]
     assert "bounded reads" in omitted[0]["message"]
     assert client.put(scopes, {"record_ids": []}, content_type=JSON).status_code == 200
     assert context(roots[0])["receipt"]["omissions"] == []
     after = context(roots[1])
+    assert client.get(source).json() == original
+    assert client.get(source + "/versions").json() == versions
+    assert client.get(source + "/versions/1", {"limit": 8000}).json() == snapshot
     assert after["guidance"] == before["guidance"]
     assert after["receipt"]["items"] == before["receipt"]["items"]
     assert client.get(url).json() == saved
@@ -104,8 +117,8 @@ def test_pinned_publication_is_local_until_another_project_binds_the_contract(
     record = dependencies["record_id"]
     projects = []
     for name in ("example-first", "example-second"):
-        root = tmp_path / name
-        root.mkdir()
+        root = tmp_path / name / "service"
+        root.mkdir(parents=True)
         python_project(root)
         registered = client.post("/api/projects", registration(discover(client, root), dependencies), content_type=JSON)
         assert registered.status_code == 201
@@ -141,10 +154,16 @@ def test_pinned_publication_is_local_until_another_project_binds_the_contract(
     assert client.get(other).json() == original
 
     pending = previewed(client, contract + "/revision-preview", guidance)
-    assert (
-        client.put(other, previewed(client, other + "-preview", binding, admin_client), content_type=JSON).status_code
-        == 200
-    )
+    rebind = client.post(other + "-preview", binding, content_type=JSON).json()
+    contracts = rebind["impact"]["contracts"]
+    assert set(contracts) == {original["contract"]["id"], contract_id}
+    assert len({item["label"] for item in contracts.values()}) == 1
+    assert rebind["change"]["proposed_bindings"][0]["contract"]["id"] == contract_id
+    for key, source in contracts.items():
+        link = client.get(source["href"].removeprefix("#"), HTTP_ACCEPT="application/vnd.siren+json")
+        assert link.json()["properties"]["id"] == key
+    approve_guidance(admin_client, rebind["receipt"])
+    assert client.put(other, {**binding, "receipt": rebind["receipt"]}, content_type=JSON).status_code == 200
     assert client.post(contract + "/revisions", pending, content_type=JSON).status_code == 409
     shared = client.post(contract + "/revision-preview", guidance, content_type=JSON).json()
     assert shared["requires_approval"] is True
@@ -161,6 +180,46 @@ def test_pinned_publication_is_local_until_another_project_binds_the_contract(
     approve_guidance(admin_client, preview["receipt"])
     applied = client.put(other, {**following, "receipt": preview["receipt"]}, content_type=JSON).json()
     assert applied["effective_revision"]["version"] == proposal["effective_revision"]["version"]
+
+    policies = [
+        {"kind": "policy", "id": name, "authority": f"example:{name}", "revision": "3"}
+        for name in ("quality", "release")
+    ]
+    policies.append({**policies[0], "id": "second-quality-policy"})
+    update = {**guidance, "references": policies}
+    preview = client.post(contract + "/revision-preview", update, content_type=JSON).json()
+    assert preview["requires_approval"]
+    affected = {item["id"]: item for item in preview["impact"]["projects"]}
+    assert {row["title"] for row in affected.values()} == {"service"}
+    assert len({row["href"] for row in affected.values()}) == 2
+    for key, name in zip(projects, ("example-first", "example-second"), strict=True):
+        assert affected[key]["workspaces"] == [str(tmp_path / name / "service")]
+        assert (
+            client.get(affected[key]["href"].removeprefix("#"), HTTP_ACCEPT="application/vnd.siren+json").json()[
+                "properties"
+            ]["id"]
+            == key
+        )
+    assert any("Pinned" in line for line in affected[first]["effects"])
+    assert any("→ revision 3" in line for line in affected[second]["effects"])
+    change = preview["change"]
+    assert change["previous_references"] == published.json()["references"]
+    assert change["references"][1:] == policies
+    for position, policy in enumerate(policies, start=2):
+        assert any(
+            policy["authority"] in line and f"Proposed reference {position}" in line for line in change["differences"]
+        )
+    body = {**update, "receipt": preview["receipt"]}
+    before = client.get(own).json()
+    assert client.post(contract + "/revisions", body, content_type=JSON).status_code == 409
+    assert client.get(own).json() == before
+    assert client.get(other).json() == applied
+    approve_guidance(admin_client, preview["receipt"])
+    result = client.post(contract + "/revisions", body, content_type=JSON)
+    assert result.status_code == 201
+    assert result.json()["version"] == 3
+    assert client.get(own).json() == before
+    assert client.get(other).json()["effective_revision"] == result.json()
 
 
 @pytest.mark.django_db(transaction=True)
@@ -477,3 +536,56 @@ def test_upgrade_recovers_removed_routes_and_protects_unknown_history(
     current = preview(create("Example after upgrade"))
     assert not current["requires_approval"]
     assert not current["impact"]["incomplete_history"]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("route", ["guidance-scopes", "guidance-relationships"])
+def test_concurrent_assignment_revalidates_committed_guidance(
+    client: Client, dependencies: dict[str, str], tmp_path: Path, route: str
+) -> None:
+    python_project(tmp_path)
+    registered = client.post("/api/projects", registration(discover(client, tmp_path), dependencies), content_type=JSON)
+    assert registered.status_code == 201
+    url = f"/api/projects/{registered.json()['project']['id']}/{route}"
+    draft = {
+        "title": "Example supplemental",
+        "category_id": dependencies["category_id"],
+        "tag_ids": [dependencies["tag_id"]],
+        "resources": [],
+        "content": {"guidance": ["Valid"]},
+    }
+    created = client.post("/api/records", draft, content_type=JSON)
+    assert created.status_code == 201
+    key = created.json()["id"]
+    source = f"/api/records/{key}"
+    data = previewed(
+        client, source + "/update-preview", {**draft, "expected_revision": 1, "content": {"guidance": "malformed"}}
+    )
+    payload = (
+        {"record_ids": [key]}
+        if route == "guidance-scopes"
+        else {
+            "relationships": [
+                {"source_record_id": key, "target_record_id": dependencies["record_id"], "kind": "containment"}
+            ]
+        }
+    )
+    started = Event()
+
+    def assign() -> int:
+        try:
+            other = Client()
+            started.set()
+            return other.put(url, payload, content_type=JSON).status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction.atomic():
+            assert client.put(source, data, content_type=JSON).status_code == 200
+            other = pool.submit(assign)
+            assert started.wait(timeout=10)
+            # Keep the save uncommitted while a second request tries to attach the previous version.
+            wait([other], timeout=1)
+        assert other.result(timeout=10) == 422
+    assert client.get(url).json()["items"] == []

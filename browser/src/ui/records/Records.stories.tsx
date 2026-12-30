@@ -624,7 +624,26 @@ export const SignedInReview: Story = {
     await expect(removed.getAttribute("href")).not.toEqual(
       added.getAttribute("href"),
     );
-    await expect(canvas.getByText("Example project")).toBeVisible();
+    const projects = canvas.getAllByRole("link", { name: "Example project" });
+    await expect(
+      new Set(projects.map((link) => link.getAttribute("href"))).size,
+    ).toBe(2);
+    await expect(
+      canvas.getByRole("link", { name: "Current · Example contract · 1" }),
+    ).toHaveAttribute("href", "#contract-second");
+    await expect(
+      canvas.getByRole("link", { name: "Proposed · Example contract · 1" }),
+    ).toHaveAttribute("href", "#contract-first");
+    await expect(canvas.getByText("first/service")).toBeVisible();
+    await expect(canvas.getByText("second/service")).toBeVisible();
+    await expect(
+      canvas.getByText(/Proposed reference 1.*Proposed reference 2/),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("button", {
+        name: "Download current and proposed references",
+      }),
+    ).toBeEnabled();
     await userEvent.click(
       canvas.getByRole("button", { name: /Approve these changes/ }),
     );

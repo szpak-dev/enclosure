@@ -25,6 +25,8 @@ class AffectedProject(BaseModel):
 
     id: str = Field(description="Identifier of a project affected by the proposal.")
     title: str = Field(description="Project name shown to the reviewer.")
+    href: str = Field(default="", description="Browser destination for this project.")
+    workspaces: tuple[str, ...] = Field(default=(), description="Workspace roots identifying the affected project.")
     effects: tuple[str, ...] = Field(default=(), description="Effects of the proposed change on this project.")
 
 
@@ -85,8 +87,11 @@ class GuidanceChange(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     operation: GuidanceOperation | OperatingContractUpdatePolicy = Field(description="Proposed operation.")
+    previous_references: tuple[OperatingContractReference, ...] = Field(
+        default=(), description="Ordered references before publication or rebinding."
+    )
     references: tuple[OperatingContractReference, ...] = Field(
-        default=(), description="Exact resolved references for publication."
+        default=(), description="Exact resolved references proposed for publication or rebinding."
     )
     proposed_bindings: tuple[AffectedBinding, ...] = Field(
         default=(), description="Bindings after the requested change."
@@ -105,6 +110,9 @@ class GuidanceImpact(BaseModel):
     scopes: tuple[AffectedScope, ...] = Field(description="Direct project references to affected records.")
     relationships: tuple[AffectedRelationship, ...] = Field(
         description="Guidance relationships that involve affected records."
+    )
+    contracts: dict[str, GuidanceSource] = Field(
+        default_factory=dict, description="Operating contracts in the review, including unbound publications."
     )
     revisions: tuple[AffectedRevision, ...] = Field(
         description="Published revisions that reference the affected guidance."
