@@ -5,7 +5,7 @@ from django.db import transaction
 from django.db.models import QuerySet
 from wireup import injectable
 
-from ....shared.contracts.guidance import GuidancePreview
+from ....shared.contracts.guidance import GuidanceProposal
 from ...errors import ApprovalReason, ApprovalResolutionError, SecurityApprovalRequiredError
 from ...models import ApprovalConsumption, ApprovalRequest, ApprovalResolution, GuidanceReview
 from .model import ApprovalDecisionKind, ApprovalScope, ApprovalState
@@ -108,14 +108,14 @@ class DjangoApprovalRepository(ApprovalRepository):
         )
         return True
 
-    def attach_review(self, request_id: str, review: GuidancePreview) -> None:
+    def attach_review(self, request_id: str, review: GuidanceProposal) -> None:
         GuidanceReview.objects.create(request_id=request_id, preview=review.model_dump(mode="json"))
 
     def has_review(self, request_id: str) -> bool:
         return GuidanceReview.objects.filter(request_id=request_id).exists()
 
-    def read_review(self, request_id: str) -> GuidancePreview:
-        return GuidancePreview.model_validate(GuidanceReview.objects.get(request_id=request_id).preview)
+    def read_review(self, request_id: str) -> GuidanceProposal:
+        return GuidanceProposal.model_validate(GuidanceReview.objects.get(request_id=request_id).preview)
 
     @transaction.atomic
     def consume_review(self, request_id: str, scope: ApprovalScope, execution_id: str, now: datetime) -> bool:
@@ -140,7 +140,7 @@ class DjangoApprovalRepository(ApprovalRepository):
         resolution = ApprovalResolution.objects.filter(request=request).first()
         if resolution is not None and resolution.decision == ApprovalDecisionKind.REJECTED:
             raise ApprovalResolutionError("This change was rejected.")
-        if GuidancePreview.model_validate(review.preview).requires_approval:
+        if GuidanceProposal.model_validate(review.preview).requires_approval:
             if resolution is None:
                 raise SecurityApprovalRequiredError(
                     execution_id,

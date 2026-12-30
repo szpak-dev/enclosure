@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from wireup import injectable
 
 from ...shared.contracts.guidance import GuidanceChange, GuidanceImpact, GuidancePreview
+from ..operations import ApprovalOperation
 from .actors import Actor
 from .approvals import ApprovalRequirement, ApprovalView
 from .approvals.service import ApprovalService
@@ -11,6 +12,8 @@ from .audit.service import AuditService
 from .enforcement import AuthorizationDecision
 from .enforcement.service import EnforcementService
 from .policies import OperationIntent
+
+__all__ = ["ApprovalOperation", "SecurityService"]
 
 
 @injectable

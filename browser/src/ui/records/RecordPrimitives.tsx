@@ -187,7 +187,7 @@ export function RecordValue({ value }: { value: JsonValue }): ReactNode {
 }
 
 export class RecordContent extends Component<
-  { value: JsonValue },
+  { value: JsonValue; source?: string },
   { mode: string }
 > {
   state = { mode: "reading" };
@@ -206,7 +206,9 @@ export class RecordContent extends Component<
         {this.state.mode === "reading" ? (
           <RecordValue value={this.props.value} />
         ) : (
-          <Code block>{JSON.stringify(this.props.value, null, 2)}</Code>
+          <Code block>
+            {this.props.source ?? JSON.stringify(this.props.value, null, 2)}
+          </Code>
         )}
       </Stack>
     );

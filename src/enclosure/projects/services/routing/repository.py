@@ -23,6 +23,9 @@ class GuidanceScopeRepository:
     @transaction.atomic
     def replace(self, project_id: str, record_ids: tuple[str, ...]) -> QuerySet[models.GuidanceScope]:
         self.contracts.lock_guidance()
+        self.contracts.retain_authority(
+            project_id, set(self.find(project_id).values_list("record_id", flat=True)) - set(record_ids)
+        )
         self.model.objects.filter(project_id=project_id).delete()
         self.model.objects.bulk_create(
             self.model(project_id=project_id, record_id=record_id, position=position)

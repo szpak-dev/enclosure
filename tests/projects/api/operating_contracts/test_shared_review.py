@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
@@ -201,3 +202,99 @@ def test_registration_cannot_start_with_a_stale_record(
     result = client.post("/api/projects/workspace-contexts", {"root": str(root), "task": "Example"}, content_type=JSON)
     assert result.json()["readiness"] == "ready"
     assert result.json()["guidance"][0]["title"] == client.get(url).json()["title"]
+
+
+def test_detaching_supplemental_guidance_cannot_remove_authority(
+    client: Client, dependencies: dict[str, str], tmp_path: Path
+) -> None:
+    draft = {
+        "title": "Example optional",
+        "category_id": dependencies["category_id"],
+        "tag_ids": [dependencies["tag_id"]],
+        "content": {"guidance": ["Keep this rule"]},
+        "resources": [],
+    }
+    saved = client.post("/api/records", draft, content_type=JSON).json()
+    projects = []
+    for name in ("example-first", "example-second"):
+        root = tmp_path / name
+        root.mkdir()
+        python_project(root)
+        result = client.post("/api/projects", registration(discover(client, root), dependencies), content_type=JSON)
+        projects.append(result.json()["project"]["id"])
+    routes = [f"/api/projects/{key}/guidance-scopes" for key in projects]
+    for ids in ([saved["id"]], []):
+        for route in routes:
+            assert client.put(route, {"record_ids": ids}, content_type=JSON).status_code == 200
+    url = f"/api/records/{saved['id']}"
+    replacement = {**draft, "content": {}, "expected_revision": saved["revision"]}
+    preview = client.post(url + "/update-preview", replacement, content_type=JSON).json()
+    assert preview["requires_approval"]
+    assert {row["id"] for row in preview["impact"]["projects"]} == set(projects)
+    assert not preview["impact"]["scopes"]
+    denied = client.put(url, {**replacement, "receipt": preview["receipt"]}, content_type=JSON)
+    assert denied.status_code == 409
+    for route in routes:
+        assert client.put(route, {"record_ids": [saved["id"]]}, content_type=JSON).status_code == 200
+    assert client.get(url).json() == saved
+
+
+def test_same_title_publication_names_removed_and_added_sources(
+    client: Client, dependencies: dict[str, str], tmp_path: Path
+) -> None:
+    python_project(tmp_path)
+    registered = client.post("/api/projects", registration(discover(client, tmp_path), dependencies), content_type=JSON)
+    project = registered.json()["project"]["id"]
+    binding = client.get(f"/api/projects/{project}/operating-contract-binding").json()
+    contract = binding["contract"]["id"]
+    old = client.get(f"/api/records/{dependencies['record_id']}").json()
+    new = client.post(
+        "/api/records",
+        {
+            "title": old["title"],
+            "category_id": dependencies["category_id"],
+            "tag_ids": [dependencies["tag_id"]],
+            "resources": [],
+            "content": {"guidance": ["Different rule"]},
+        },
+        content_type=JSON,
+    ).json()
+    preview = client.post(
+        f"/api/projects/operating-contracts/{contract}/revision-preview", {"record_ids": [new["id"]]}, content_type=JSON
+    ).json()
+    removed, added = preview["change"]["sources"]
+    assert removed["label"].startswith("Remove " + old["title"])
+    assert added["label"].startswith("Add " + new["title"])
+    client.defaults["HTTP_ACCEPT"] = "application/vnd.siren+json"
+    for link, record in ((removed, old), (added, new)):
+        assert client.get(link["href"].removeprefix("#")).json()["properties"]["id"] == record["id"]
+    review = client.get(preview["browser"].removeprefix("#")).json()
+    assert review["properties"]["change"] == preview["change"]
+    assert "guidance-review" in review["class"]
+    assert "approve_guidance_review" in {action["name"] for action in review["actions"]}
+
+
+def test_supplemental_budget_only_counts_public_guidance(
+    client: Client, dependencies: dict[str, str], tmp_path: Path
+) -> None:
+    python_project(tmp_path)
+    registered = client.post("/api/projects", registration(discover(client, tmp_path), dependencies), content_type=JSON)
+    project = registered.json()["project"]["id"]
+    payload = {
+        "title": "Example supplemental",
+        "category_id": dependencies["category_id"],
+        "tag_ids": [dependencies["tag_id"]],
+        "resources": [],
+        "content": {"summary": "Sample"},
+    }
+    optional = client.post("/api/records", payload, content_type=JSON).json()
+    scopes = f"/api/projects/{project}/guidance-scopes"
+    assert client.put(scopes, {"record_ids": [optional["id"]]}, content_type=JSON).status_code == 200
+    context = client.post(
+        "/api/projects/workspace-contexts", {"root": str(tmp_path), "task": "Example"}, content_type=JSON
+    ).json()
+    guidance = next(row for row in context["guidance"] if row["id"] == optional["id"])
+    assert "record_version" not in guidance
+    assert context["receipt"]["budget"]["used_optional_characters"] == len(
+        json.dumps(guidance, ensure_ascii=False, separators=(",", ":"))
+    )

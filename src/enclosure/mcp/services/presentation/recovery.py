@@ -23,9 +23,12 @@ class PresentationRecoveryService:
         markdown: str,
         envelope: PresentationEnvelope,
     ) -> McpPresentation:
+        if self.within_budget(markdown, envelope):
+            return McpPresentation(markdown=markdown, structured_content=envelope)
+        if envelope.overflow_instructions and envelope.status is not PresentationStatus.ERROR:
+            return self.overflow(envelope)
         if self.structured_within_budget(envelope):
-            text = markdown if len(markdown.encode("utf-8")) <= self.MAX_TEXT_BYTES else envelope.summary
-            return McpPresentation(markdown=text, structured_content=envelope)
+            return McpPresentation(markdown=envelope.summary, structured_content=envelope)
         if envelope.status is PresentationStatus.ERROR:
             return self.terminal(envelope.operation_id, PresentationStatus.ERROR, PresentationFailure.BUDGET)
         if envelope.receipt_fields:
@@ -35,6 +38,18 @@ class PresentationRecoveryService:
         if "collection" in document.classes:
             return self._collection_receipt(envelope, (), {})
         return self._receipt(document, envelope)
+
+    def overflow(self, envelope: PresentationEnvelope) -> McpPresentation:
+        recovery = PresentationEnvelope(
+            operation_id=envelope.operation_id,
+            status=PresentationStatus.INCOMPLETE,
+            summary=" ".join(envelope.overflow_instructions),
+            data={"reason": PresentationFailure.BUDGET},
+            follow_ups=envelope.follow_ups,
+        )
+        if self.within_budget(recovery.summary, recovery):
+            return McpPresentation(markdown=recovery.summary, structured_content=recovery)
+        return self.terminal(envelope.operation_id, PresentationStatus.INCOMPLETE, PresentationFailure.BUDGET)
 
     def compact_receipt(self, envelope: PresentationEnvelope) -> McpPresentation:
         result = PresentationEnvelope(

@@ -8,9 +8,17 @@ from django.db import transaction
 from django.utils import timezone
 from wireup import injectable
 
-from ....shared.contracts.guidance import GuidanceChange, GuidanceImpact, GuidanceOperation, GuidancePreview
+from ....shared.contracts.guidance import (
+    GuidanceChange,
+    GuidanceImpact,
+    GuidanceOperation,
+    GuidancePreview,
+    GuidanceProposal,
+)
 from ....shared.contracts.operating import OperatingContractUpdatePolicy
+from ....shared.siren.service import SirenConfigurationService
 from ...errors import ApprovalReason, ApprovalResolutionError
+from ...operations import ApprovalOperation
 from ..actors import Actor, ActorKind, AuthenticationMethod
 from ..enforcement.model import ApprovalRequiredAuthorization, AuthorizationDecision, AuthorizedExecution
 from ..policies import OperationIntent
@@ -22,6 +30,7 @@ from .repository import ApprovalRepository
 @dataclass(frozen=True)
 class ApprovalService:
     repository: ApprovalRepository
+    navigation: SirenConfigurationService
 
     def authorize(self, actor: Actor, intent: OperationIntent) -> AuthorizationDecision:
         now = timezone.now()
@@ -108,7 +117,7 @@ class ApprovalService:
         )
         self.repository.attach_review(
             request.id,
-            GuidancePreview(
+            GuidanceProposal(
                 change=change,
                 impact=impact,
                 receipt=request.id,
@@ -124,7 +133,7 @@ class ApprovalService:
             or any(binding.update_policy == OperatingContractUpdatePolicy.FOLLOW_LATEST for binding in impact.bindings)
             or (
                 change.operation in (GuidanceOperation.UPDATE, GuidanceOperation.RESTORE, GuidanceOperation.DELETE)
-                and bool(impact.revisions or impact.scopes or impact.relationships)
+                and bool(impact.projects or impact.revisions)
             )
         )
 
@@ -133,7 +142,14 @@ class ApprovalService:
         if request.actor_id != actor.id or request.actor_kind != actor.kind.value:
             if actor.authentication_method != AuthenticationMethod.SESSION or actor.kind != ActorKind.HUMAN:
                 raise ApprovalResolutionError("A signed-in reviewer is required.")
-        return self.repository.read_review(request_id)
+        proposal = self.repository.read_review(request_id)
+        return GuidancePreview(
+            change=proposal.change,
+            impact=proposal.impact,
+            receipt=proposal.receipt,
+            requires_approval=proposal.requires_approval,
+            browser=self.navigation.browser_target(ApprovalOperation.READ, approval_request_id=request_id),
+        )
 
     def approve_review(self, request_id: str, actor: Actor, scope_digest: str) -> ApprovalView:
         if actor.authentication_method != AuthenticationMethod.SESSION or actor.kind != ActorKind.HUMAN:

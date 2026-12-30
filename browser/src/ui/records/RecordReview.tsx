@@ -11,6 +11,8 @@ import { recordContract as contract } from "./RecordContract";
 import { RecordBoundary } from "./RecordPrimitives";
 
 export class RecordReview {
+  readonly browser: string;
+  readonly sources: { label: string; href: string }[];
   readonly receipt: string;
   readonly shared: boolean;
   readonly differences: string[];
@@ -19,15 +21,24 @@ export class RecordReview {
 
   constructor(entity: Entity) {
     const data = contract.object(entity.properties);
+    this.browser = contract.string(data.browser);
     this.receipt = contract.string(data.receipt);
     if (typeof data.requires_approval !== "boolean")
       throw new Error("Missing review decision.");
     this.shared = data.requires_approval;
     const change = contract.object(data.change);
     const impact = contract.object(data.impact);
+    this.sources = contract.array(change.sources).map((row) => {
+      const source = contract.object(row);
+      return {
+        label: contract.string(source.label),
+        href: contract.string(source.href),
+      };
+    });
     this.differences = contract
       .array(change.differences)
-      .map((line) => contract.string(line));
+      .map((line) => contract.string(line))
+      .filter((line) => !this.sources.some((source) => source.label === line));
     this.projects = contract.array(impact.projects).map((row) => {
       const project = contract.object(row);
       return {
@@ -74,19 +85,22 @@ export function ReviewChanges({
           {!decision && (
             <>
               {" "}
-              <Anchor
-                target="_blank"
-                rel="noopener"
-                href={
-                  "#/siren/security/approval-requests/guidance-reviews/" +
-                  encodeURIComponent(review.receipt)
-                }
-              >
+              <Anchor target="_blank" rel="noopener" href={review.browser}>
                 Open review in a new tab
               </Anchor>
             </>
           )}
         </Alert>
+      )}
+      {review.sources.length > 0 && (
+        <Stack gap="xs">
+          <Text fw={600}>Guidance sources</Text>
+          {review.sources.map(({ label, href }) => (
+            <Anchor key={href} href={href} target="_blank" rel="noopener">
+              {label}
+            </Anchor>
+          ))}
+        </Stack>
       )}
       <Text fw={600}>Affected projects</Text>
       {review.projects.length ? (

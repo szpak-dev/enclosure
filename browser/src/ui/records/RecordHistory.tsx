@@ -60,10 +60,10 @@ class RecordHistoryView extends Component<
         const data = contract.object(reason.entity.properties);
         if (
           data.reason_code === RecordFailure.ApprovalRequired &&
-          typeof data.approval_request_id === "string"
+          typeof data.browser === "string"
         ) {
           this.setState({
-            approval: { kind: "available", value: data.approval_request_id },
+            approval: { kind: "available", value: data.browser },
           });
           return;
         }
@@ -241,13 +241,7 @@ class RecordHistoryView extends Component<
     );
   }
   render(): ReactNode {
-    const history = this.props.entity.links.find(
-      (link) =>
-        link.rel.includes("collection") &&
-        new URL(contract.href(link), window.location.origin).pathname.endsWith(
-          "/versions",
-        ),
-    );
+    const history = contract.collection(this.props.entity, "history");
     const { pending, page, snapshot, error, busy, approval } = this.state;
     const removal = contract.action(this.props.entity, "preview_record_delete");
     return (
@@ -294,10 +288,10 @@ class RecordHistoryView extends Component<
         ) : (
           <>
             <Group>
-              {history && (
+              {history.kind === "available" && (
                 <Button
                   variant="default"
-                  onClick={() => void this.run(() => this.list(history))}
+                  onClick={() => void this.run(() => this.list(history.value))}
                 >
                   {page.kind === "available"
                     ? "Latest saves"
@@ -332,14 +326,7 @@ class RecordHistoryView extends Component<
         {approval.kind === "available" && (
           <Alert title="One-time approval required">
             An authorized reviewer must{" "}
-            <a
-              href={
-                "#/siren/security/approval-requests/" +
-                encodeURIComponent(approval.value)
-              }
-              target="_blank"
-              rel="noopener"
-            >
+            <a href={approval.value} target="_blank" rel="noopener">
               approve this deletion
             </a>{" "}
             before you retry.

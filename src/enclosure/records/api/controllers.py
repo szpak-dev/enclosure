@@ -18,7 +18,7 @@ from sirenity import (
 from ...shared.contracts.guidance import GuidancePreview
 from ...shared.http.authentication import RequestIdentity
 from ...shared.http.permissions import ReadSecurityPermission, SecurityPermission
-from ..services.facade import Actor, RecordConflict, RecordDetail, RecordInput, RecordsService
+from ..services.facade import RecordOperation, Actor, RecordConflict, RecordDetail, RecordInput, RecordsService
 from . import schemas
 
 
@@ -133,7 +133,7 @@ class RecordsController(ControllerBase):
         source_inputs={},
         item_follow_ups={
             "record": SirenItemFollowUp(
-                operation_id="get_record",
+                operation_id=RecordOperation.READ.value,
                 parameters={"path.record_id": "id"},
                 rel="item",
                 scope=SirenScope.ENTITY,
@@ -319,7 +319,7 @@ class RecordsController(ControllerBase):
         http_get,
         "/{record_id}",
         response=schemas.Record,
-        operation_id="get_record",
+        operation_id=RecordOperation.READ.value,
         follow_ups={
             "content": SirenFollowUp(
                 operation_id="read_record_content",

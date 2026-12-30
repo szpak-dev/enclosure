@@ -28,6 +28,11 @@ class GuidanceRelationshipRepository:
         relationships: tuple[GuidanceRelationshipInput, ...],
     ) -> QuerySet[models.GuidanceRelationship]:
         self.contracts.lock_guidance()
+        self.contracts.retain_authority(
+            project_id,
+            {key for pair in self.find(project_id).values_list("source_record_id", "target_record_id") for key in pair}
+            - {key for row in relationships for key in (row.source_record_id, row.target_record_id)},
+        )
         self.model.objects.filter(project_id=project_id).delete()
         self.model.objects.bulk_create(
             self.model(

@@ -39,7 +39,11 @@ class GuidanceImpactService:
             row for row in self.repository.affected_relationships(records) if not contracts or row.project_id in owners
         )
         owners.update(row.project_id for row in (*scopes, *relationships))
+        previous = set(self.repository.retained_projects(records)).difference(owners) if not contracts else set()
+        owners.update(previous)
         effects: dict[str, list[str]] = {key: [] for key in owners}
+        for owner in previous:
+            effects[owner].append("Previously routed guidance · Review required even after removal")
         for binding in bindings:
             version = binding.effective_revision.version
             follows = binding.update_policy == OperatingContractUpdatePolicy.FOLLOW_LATEST

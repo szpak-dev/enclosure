@@ -1,3 +1,4 @@
+import { PreviewPage, PreviewState } from "./RecordsPreviewTypes";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
@@ -29,12 +30,12 @@ class NestedRecords extends RecordsPreviewData {
     ],
   };
 }
-const nested = new NestedRecords("normal");
-const normal = new RecordsPreviewData("normal");
+const nested = new NestedRecords(PreviewState.Normal);
+const normal = new RecordsPreviewData(PreviewState.Normal);
 const meta = {
   title: "Browser/Records",
   component: RecordsPreview,
-  args: { initial: "records", scenario: "normal" },
+  args: { initial: PreviewPage.Records, scenario: PreviewState.Normal },
   parameters: { msw: { handlers: normal.handlers() } },
   beforeEach: () => normal.reset(),
 } satisfies Meta<typeof RecordsPreview>;
@@ -68,11 +69,13 @@ export const EmptyRecords: Story = {
       within(canvasElement).getByText("No records yet"),
     ).toBeVisible();
   },
-  args: { scenario: "empty" },
-  parameters: { msw: { handlers: new RecordsPreviewData("empty").handlers() } },
+  args: { scenario: PreviewState.Empty },
+  parameters: {
+    msw: { handlers: new RecordsPreviewData(PreviewState.Empty).handlers() },
+  },
 };
 export const RecordDetails: Story = {
-  args: { initial: "record" },
+  args: { initial: PreviewPage.Record },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
@@ -90,7 +93,7 @@ export const RecordDetails: Story = {
   },
 };
 export const CreateRecord: Story = {
-  args: { initial: "new" },
+  args: { initial: PreviewPage.New },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.type(
@@ -128,7 +131,7 @@ export const CreateRecord: Story = {
   },
 };
 export const EditRecord: Story = {
-  args: { initial: "editor" },
+  args: { initial: PreviewPage.Editor },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     const title = await body.findByRole("textbox", {
@@ -184,7 +187,7 @@ export const EditRecord: Story = {
   },
 };
 export const NestedFieldEdits: Story = {
-  args: { initial: "editor" },
+  args: { initial: PreviewPage.Editor },
   parameters: { msw: { handlers: nested.handlers() } },
   beforeEach: () => nested.reset(),
   play: async ({ canvasElement }) => {
@@ -234,9 +237,11 @@ export const HistoricalSchema: Story = {
       body.queryByRole("radio", { name: "Fields" }),
     ).not.toBeInTheDocument();
   },
-  args: { initial: "editor", scenario: "historical" },
+  args: { initial: PreviewPage.Editor, scenario: PreviewState.Historical },
   parameters: {
-    msw: { handlers: new RecordsPreviewData("historical").handlers() },
+    msw: {
+      handlers: new RecordsPreviewData(PreviewState.Historical).handlers(),
+    },
   },
 };
 export const PreparingEditor: Story = {
@@ -249,12 +254,12 @@ export const PreparingEditor: Story = {
       body.queryByRole("button", { name: "Review changes" }),
     ).not.toBeInTheDocument();
   },
-  args: { initial: "editor", scenario: "loading" },
+  args: { initial: PreviewPage.Editor, scenario: PreviewState.Loading },
   parameters: {
-    msw: { handlers: new RecordsPreviewData("loading").handlers() },
+    msw: { handlers: new RecordsPreviewData(PreviewState.Loading).handlers() },
   },
 };
-const loadFailureData = new RecordsPreviewData("load-failure");
+const loadFailureData = new RecordsPreviewData(PreviewState.LoadFailure);
 export const ResourceLoadFailure: Story = {
   beforeEach: () => loadFailureData.reset(),
   play: async ({ canvasElement }) => {
@@ -273,7 +278,7 @@ export const ResourceLoadFailure: Story = {
       ).toBeEnabled(),
     );
   },
-  args: { initial: "editor", scenario: "load-failure" },
+  args: { initial: PreviewPage.Editor, scenario: PreviewState.LoadFailure },
   parameters: {
     msw: { handlers: loadFailureData.handlers() },
   },
@@ -288,11 +293,13 @@ export const StaleResources: Story = {
       body.queryByRole("button", { name: "Review changes" }),
     ).not.toBeInTheDocument();
   },
-  args: { initial: "editor", scenario: "stale" },
-  parameters: { msw: { handlers: new RecordsPreviewData("stale").handlers() } },
+  args: { initial: PreviewPage.Editor, scenario: PreviewState.Stale },
+  parameters: {
+    msw: { handlers: new RecordsPreviewData(PreviewState.Stale).handlers() },
+  },
 };
 export const Categories: Story = {
-  args: { initial: "categories" },
+  args: { initial: PreviewPage.Categories },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Next page" }));
@@ -306,7 +313,7 @@ export const Categories: Story = {
   },
 };
 export const CategoryDetails: Story = {
-  args: { initial: "category" },
+  args: { initial: PreviewPage.Category },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(
@@ -333,7 +340,7 @@ export const CategoryDetails: Story = {
   },
 };
 export const Tags: Story = {
-  args: { initial: "tags" },
+  args: { initial: PreviewPage.Tags },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(
@@ -345,7 +352,7 @@ export const Tags: Story = {
   },
 };
 export const TagDetails: Story = {
-  args: { initial: "tag" },
+  args: { initial: PreviewPage.Tag },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(body.getByRole("button", { name: "Rename tag" }));
@@ -365,7 +372,7 @@ export const TagDetails: Story = {
   },
 };
 export const Resources: Story = {
-  args: { initial: "resources" },
+  args: { initial: PreviewPage.Resources },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("examples/notes.md")).toBeVisible();
@@ -376,7 +383,7 @@ export const Resources: Story = {
   },
 };
 export const SourcePages: Story = {
-  args: { initial: "source" },
+  args: { initial: PreviewPage.Source },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Characters 0–35/)).toBeVisible();
@@ -407,9 +414,11 @@ export const ProtectedRecord: Story = {
       body.getByRole("heading", { name: "Example decisions", hidden: true }),
     ).toBeInTheDocument();
   },
-  args: { initial: "record", scenario: "protected" },
+  args: { initial: PreviewPage.Record, scenario: PreviewState.Protected },
   parameters: {
-    msw: { handlers: new RecordsPreviewData("protected").handlers() },
+    msw: {
+      handlers: new RecordsPreviewData(PreviewState.Protected).handlers(),
+    },
   },
 };
 export const ApprovalRequired: Story = {
@@ -430,15 +439,15 @@ export const ApprovalRequired: Story = {
       body.getByRole("heading", { name: "Example decisions", hidden: true }),
     ).toBeInTheDocument();
   },
-  args: { initial: "record", scenario: "approval" },
+  args: { initial: PreviewPage.Record, scenario: PreviewState.Approval },
   parameters: {
-    msw: { handlers: new RecordsPreviewData("approval").handlers() },
+    msw: { handlers: new RecordsPreviewData(PreviewState.Approval).handlers() },
   },
 };
 
-const retryData = new RecordsPreviewData("save-failure");
+const retryData = new RecordsPreviewData(PreviewState.SaveFailure);
 export const SaveFailure: Story = {
-  args: { initial: "editor", scenario: "save-failure" },
+  args: { initial: PreviewPage.Editor, scenario: PreviewState.SaveFailure },
   parameters: { msw: { handlers: retryData.handlers() } },
   beforeEach: () => retryData.reset(),
   play: async ({ canvasElement }) => {
@@ -472,9 +481,9 @@ export const SaveFailure: Story = {
   },
 };
 
-const deleteData = new RecordsPreviewData("delete-success");
+const deleteData = new RecordsPreviewData(PreviewState.DeleteSuccess);
 export const DeleteRecord: Story = {
-  args: { initial: "record", scenario: "delete-success" },
+  args: { initial: PreviewPage.Record, scenario: PreviewState.DeleteSuccess },
   parameters: { msw: { handlers: deleteData.handlers() } },
   beforeEach: () => deleteData.reset(),
   play: async ({ canvasElement }) => {
@@ -494,9 +503,11 @@ export const DeleteRecord: Story = {
 };
 
 export const EmptySearch: Story = {
-  args: { scenario: "search-empty" },
+  args: { scenario: PreviewState.SearchEmpty },
   parameters: {
-    msw: { handlers: new RecordsPreviewData("search-empty").handlers() },
+    msw: {
+      handlers: new RecordsPreviewData(PreviewState.SearchEmpty).handlers(),
+    },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -512,9 +523,9 @@ export const EmptySearch: Story = {
     ).toBeVisible();
   },
 };
-const searchFailureData = new RecordsPreviewData("search-failure");
+const searchFailureData = new RecordsPreviewData(PreviewState.SearchFailure);
 export const SearchFailure: Story = {
-  args: { scenario: "search-failure" },
+  args: { scenario: PreviewState.SearchFailure },
   parameters: { msw: { handlers: searchFailureData.handlers() } },
   beforeEach: () => searchFailureData.reset(),
   play: async ({ canvasElement }) => {
@@ -536,9 +547,9 @@ export const SearchFailure: Story = {
 };
 
 export const ConcurrentEdit: Story = {
-  args: { initial: "editor", scenario: "conflict" },
+  args: { initial: PreviewPage.Editor, scenario: PreviewState.Conflict },
   parameters: {
-    msw: { handlers: new RecordsPreviewData("conflict").handlers() },
+    msw: { handlers: new RecordsPreviewData(PreviewState.Conflict).handlers() },
   },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
@@ -554,5 +565,70 @@ export const ConcurrentEdit: Story = {
     await expect(
       body.getByRole("button", { name: "Review changes" }),
     ).toBeDisabled();
+  },
+};
+
+export const SignedInReview: Story = {
+  args: { initial: PreviewPage.Review },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const removed = canvas.getByRole("link", {
+      name: "Remove Example decision",
+    });
+    const added = canvas.getByRole("link", { name: "Add Example decision" });
+    await expect(removed.getAttribute("href")).not.toEqual(
+      added.getAttribute("href"),
+    );
+    await expect(canvas.getByText("Example project")).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: /Approve these changes/ }),
+    );
+    await expect(
+      await canvas.findByText(/Approved for a single save/),
+    ).toBeVisible();
+    await expect(normal.writes).toHaveBeenCalledWith({
+      scope_digest: normal.revision,
+    });
+  },
+};
+export const InspectAndRestore: Story = {
+  args: { initial: PreviewPage.Record },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Version history" }),
+    );
+    await userEvent.click(
+      await canvas.findByRole("link", { name: /Example earlier/ }),
+    );
+    await expect(await canvas.findByText(/Earlier content/)).toBeVisible();
+    await expect(canvas.getByText("Earlier notes")).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Review restore" }),
+    );
+    await expect(
+      await canvas.findByText("Example proposed change"),
+    ).toBeVisible();
+    await expect(normal.writes).not.toHaveBeenCalled();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Restore as a new save" }),
+    );
+    await waitFor(() =>
+      expect(normal.writes).toHaveBeenCalledWith({
+        expected_revision: 1,
+        receipt: "example-receipt",
+      }),
+    );
+  },
+};
+const exact = new RecordsPreviewData(PreviewState.Exact);
+export const ExactRecordDetail: Story = {
+  args: { initial: PreviewPage.Record, scenario: PreviewState.Exact },
+  parameters: { msw: { handlers: exact.handlers() } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("9007199254740993")).toBeVisible();
+    await userEvent.click(canvas.getByRole("radio", { name: "JSON" }));
+    await expect(canvas.getByText(/"count": 9007199254740993/)).toBeVisible();
   },
 };

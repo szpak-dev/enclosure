@@ -89,21 +89,9 @@ export class RecordLoader {
       contract.action(entity, "preview_record_update"),
       "This record does not offer a guarded update.",
     );
-    const read = contract.required(
-      contract.action(entity, "read_record_content"),
-      "The original source cannot be loaded.",
-    );
     const [resources, sourceText] = await Promise.all([
       this.resources(entity, detail),
-      this.text(
-        contract.query(read, {
-          expected_revision: detail.contentRevision,
-          offset: 0,
-          limit: 10000,
-        }),
-        detail.contentRevision,
-        { record_id: detail.id },
-      ),
+      this.content(entity, detail),
     ]);
     const content = new RecordSource(sourceText);
     content.read();
@@ -120,6 +108,22 @@ export class RecordLoader {
         resources,
       },
     };
+  }
+
+  async content(entity: Entity, detail: RecordDetail): Promise<string> {
+    const read = contract.required(
+      contract.action(entity, "read_record_content"),
+      "The original source cannot be loaded.",
+    );
+    return this.text(
+      contract.query(read, {
+        expected_revision: detail.contentRevision,
+        offset: 0,
+        limit: 10000,
+      }),
+      detail.contentRevision,
+      { record_id: detail.id },
+    );
   }
 
   async schema(
@@ -169,16 +173,10 @@ export class RecordLoader {
     entity: Entity,
     detail: RecordDetail,
   ): Promise<ResourceInput[]> {
-    const link = entity.links.find(
-      (candidate) =>
-        candidate.rel.includes("collection") &&
-        new URL(
-          candidate.href.toString(),
-          window.location.origin,
-        ).pathname.endsWith("/resource-manifests"),
+    const link = contract.required(
+      contract.collection(entity, "resources"),
+      "The record does not advertise its resource manifests.",
     );
-    if (!link)
-      throw new Error("The record does not advertise its resource manifests.");
     let target: Target = contract.query(link, {
       expected_revision: detail.resourcesRevision,
       offset: 0,

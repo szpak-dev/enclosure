@@ -7,7 +7,7 @@ from ninja_extra import ControllerBase, api_controller, route
 
 from ...shared.http.authentication import RequestIdentity
 from ...shared.http.permissions import ApprovalPermission, AuditPermission
-from ..services.facade import SecurityService
+from ..services.facade import ApprovalOperation, SecurityService
 from . import schemas
 
 
@@ -20,7 +20,7 @@ class ApprovalController(ControllerBase):
     @route.get(
         "/{approval_request_id}",
         response=schemas.ApprovalRequest,
-        operation_id="get_approval_request",
+        operation_id=ApprovalOperation.REQUEST.value,
         summary="Get an approval request",
         description="Return the exact actor, operation, target, payload digest, expiry, and current resolution state.",
     )
@@ -34,7 +34,7 @@ class ApprovalController(ControllerBase):
     @route.get(
         "/guidance-reviews/{approval_request_id}",
         response=schemas.GuidanceDecision,
-        operation_id="get_guidance_review",
+        operation_id=ApprovalOperation.READ.value,
         summary="Inspect the proposed guidance change",
         description="Read the change, scopes, published references and affected projects before approval.",
     )

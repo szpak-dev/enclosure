@@ -13,7 +13,7 @@
   "data": {
     "reason": {{ reason | tojson }},
     "receipt": {{ data.receipt | tojson }},
-    "browser": {{ ("#/siren/security/approval-requests/guidance-reviews/" ~ data.receipt) | tojson }},
+    "browser": {{ data.browser | tojson }},
     "change": {{ data.change | tojson }},
     "impact": {{ data.impact | tojson }}
   },

@@ -2,6 +2,8 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
+from .....shared.contracts.guidance import GuidanceSource
+
 from ...content.model import RecordSnapshot
 from ...records.service import RecordService
 
@@ -10,6 +12,9 @@ from ...records.service import RecordService
 @dataclass(frozen=True)
 class RecordReaderAdapter:
     records: RecordService
+
+    def guidance_source(self, record_id: str, label: str) -> GuidanceSource:
+        return self.records.guidance_source(record_id, label)
 
     def require(self, record_id: str) -> None:
         self.records.get(record_id)

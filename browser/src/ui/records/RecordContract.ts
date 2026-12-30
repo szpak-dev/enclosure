@@ -8,6 +8,16 @@ import {
   type Target,
 } from "@siren-js/client";
 
+export enum RecordRelation {
+  records = "Record",
+  categories = "Category",
+  tags = "Tag",
+  languages = "Language",
+  history = "RecordJsonContent",
+  resources = "ResourceManifest",
+  schema = "RecordCategoryContentSchema",
+}
+
 export enum RecordFailure {
   Stale = "record_revision_stale",
   ApprovalRequired = "destructive_approval_required",
@@ -37,7 +47,6 @@ export type ResourceManifest = {
 };
 export type RecordDetail = RecordSummary & {
   revision: number;
-  content: JsonObject;
   contentRevision: string;
   resourcesRevision: string;
   resourceCount: number;
@@ -149,7 +158,6 @@ export class RecordContract {
     return {
       ...this.summary(data),
       revision: this.number(data.revision),
-      content: this.jsonObject(data.content),
       contentRevision: this.string(data.content_revision),
       resourcesRevision: this.string(data.resources_revision),
       resourceCount: this.number(data.resource_count),
@@ -187,18 +195,12 @@ export class RecordContract {
 
   collection(
     root: Entity,
-    name: "records" | "categories" | "tags" | "languages",
+    name: keyof typeof RecordRelation,
   ): Available<Target> {
-    const suffix =
-      name === "records" || name === "languages"
-        ? `/${name}`
-        : `/records/${name}`;
     const link = root.links.find(
       (candidate) =>
         candidate.rel.includes("collection") &&
-        new URL(candidate.href.toString(), window.location.origin).pathname
-          .replace(/\/$/, "")
-          .endsWith(suffix),
+        candidate.title === RecordRelation[name],
     );
     return link ? { kind: "available", value: link } : { kind: "unavailable" };
   }

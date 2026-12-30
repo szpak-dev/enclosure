@@ -1,3 +1,4 @@
+import { PreviewPage, type PreviewProps } from "./RecordsPreviewTypes";
 import { Alert, Button, Stack } from "@mantine/core";
 import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, type ReactNode } from "react";
@@ -8,7 +9,6 @@ import { recordContract as contract } from "./RecordContract";
 import { RecordEditor } from "./RecordEditor";
 
 import { RecordsPreviewData } from "./RecordsPreviewData";
-import type { PreviewProps } from "./RecordsPreviewTypes";
 
 type PreviewSession = {
   entity: Entity;
@@ -23,21 +23,14 @@ export class RecordsPreview extends Component<PreviewProps, PreviewSession> {
     entity: this.data.initial(this.props.initial),
     loading: false,
     error: "",
-    editor: this.props.initial === "editor" || this.props.initial === "new",
+    editor:
+      this.props.initial === PreviewPage.Editor ||
+      this.props.initial === PreviewPage.New,
   };
-  private readonly targets: Record<PreviewProps["initial"], string> = {
-    records: "/siren/records",
-    record: "/siren/records/example",
-    editor: "/siren/records/example",
-    new: "/siren/records",
-    categories: "/siren/records/categories",
-    category: "/siren/records/categories/example-notes",
-    tags: "/siren/records/tags",
-    tag: "/siren/records/tags/example-reference",
-    resources: "/siren/records/example/resource-manifests",
-    source: "/siren/records/example/resources/content",
-  };
-  private target: Target = this.targets[this.props.initial];
+  private target: Target = contract.required(
+    contract.target(this.state.entity),
+    "Missing example target.",
+  );
   private async follow(target: Target): Promise<void> {
     this.target = target;
     this.setState({ loading: true, error: "" });
@@ -85,14 +78,14 @@ export class RecordsPreview extends Component<PreviewProps, PreviewSession> {
           {this.state.editor ? (
             <RecordEditor
               action={
-                this.props.initial === "new"
+                this.props.initial === PreviewPage.New
                   ? this.data.create
                   : this.data.update
               }
               source={
-                this.props.initial === "new"
+                this.props.initial === PreviewPage.New
                   ? { kind: "unavailable" }
-                  : { kind: "available", value: "/siren/records/example" }
+                  : contract.target(this.data.record())
               }
               root={this.data.root()}
               onLoad={(target) => this.client.get(target)}

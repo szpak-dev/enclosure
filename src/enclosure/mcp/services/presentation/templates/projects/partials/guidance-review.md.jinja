@@ -2,13 +2,16 @@
 
 {{ presentation_summary }}
 
-Receipt `{{ data.receipt }}`
+[Inspect this review]({{ data.browser }})
+{% for source in data.change.sources %}
+- [{{ source.label }}]({{ source.href }})
+{% endfor %}
 {% for project in data.impact.projects %}
 - {{ project.title }}
 {% for effect in project.effects %}
   - {{ effect }}
 {% endfor %}
 {% endfor %}
-{% for difference in data.change.differences %}
+{% for difference in data.change.differences if difference not in data.change.sources | map(attribute='label') %}
 {{ difference }}
 {% endfor %}

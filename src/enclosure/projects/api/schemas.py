@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from pydantic import Field, JsonValue
 
 from ...shared.contracts.architecture import ArchitectureContractUnitInput, ArchitectureInventory
+from ...shared.contracts.guidance import GuidanceRelationshipKind
 from ...shared.contracts.health import HealthFindingKind
 from ...shared.contracts.health_storage import HealthArtifactLimit
 from ...shared.contracts.operating import (
@@ -141,9 +142,7 @@ class ReplaceGuidanceScopes(StrictSchema):
 class GuidanceRelationshipInput(StrictSchema):
     source_record_id: str = Field(description="Guidance record at the relationship source.")
     target_record_id: str = Field(description="Guidance record at the relationship target.")
-    kind: Literal["prerequisite", "containment", "refinement", "escalation"] = Field(
-        description="Typed guidance-graph relationship."
-    )
+    kind: GuidanceRelationshipKind = Field(description="Typed guidance-graph relationship.")
 
 
 class GuidanceRelationship(GuidanceRelationshipInput):

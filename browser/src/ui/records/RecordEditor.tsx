@@ -21,7 +21,7 @@ import { useMediaQuery } from "@mantine/hooks";
 import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, createRef, type ReactNode } from "react";
 import { generateForm } from "@rjsf/mantine";
-import { RecordSource } from "./RecordSource";
+import { AmbiguousArrayEdit, RecordSource } from "./RecordSource";
 import { getDefaultRegistry, type IChangeEvent } from "@rjsf/core";
 import {
   getUiOptions,
@@ -73,6 +73,7 @@ type EditorState = {
   conflict: boolean;
   latest: Available<PreparedRecord>;
   comparisonError: string;
+  sourceRequired: boolean;
 };
 export type RecordEditorProps = {
   action: Action;
@@ -171,6 +172,7 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
     conflict: false,
     latest: { kind: "unavailable" },
     comparisonError: "",
+    sourceRequired: false,
   };
   private generation = 0;
   private schemaGeneration = 0;
@@ -314,7 +316,10 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
                   ...latest.value.original.value.tags.map((tag) => tag.name),
                 ].join(" · ")}
               </Text>
-              <RecordContent value={latest.value.original.value.content} />
+              <RecordContent
+                value={new RecordSource(latest.value.draft.content).display()}
+                source={latest.value.draft.content}
+              />
               {latest.value.draft.resources.map((resource) => (
                 <Textarea
                   key={resource.path}
@@ -474,8 +479,9 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
       return <Text c="dimmed">Choose a category to edit its content.</Text>;
     const parsed = this.parseDraft(draft.content);
     const exact =
-      schema.content.kind === "available" &&
-      this.needsSource(schema.content.schema);
+      this.state.sourceRequired ||
+      (schema.content.kind === "available" &&
+        this.needsSource(schema.content.schema));
     return (
       <Stack>
         <Text size="sm">
@@ -493,8 +499,9 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
           </Alert>
         ) : exact ? (
           <Alert title="Exact JSON editing">
-            Edit the source directly so numeric input and field names stay
-            intact.
+            {this.state.sourceRequired
+              ? "This array change could alter saved values. The previous draft is intact. Make the change directly in JSON."
+              : "Edit the source directly so numeric input and field names stay intact."}
           </Alert>
         ) : (
           <SegmentedControl
@@ -551,12 +558,17 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
                   this.setState({ mode: "json" });
                   return;
                 }
-                this.change({
-                  content: new RecordSource(draft.content).editedField(
-                    event.formData,
-                    path,
-                  ),
-                });
+                try {
+                  this.change({
+                    content: new RecordSource(draft.content).editedField(
+                      event.formData,
+                      path,
+                    ),
+                  });
+                } catch (reason) {
+                  if (!(reason instanceof AmbiguousArrayEdit)) throw reason;
+                  this.setState({ sourceRequired: true, mode: "json" });
+                }
               }}
             >
               <></>

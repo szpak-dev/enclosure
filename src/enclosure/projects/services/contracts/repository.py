@@ -85,6 +85,13 @@ class OperatingContractRepository:
     def get_revision(self, contract_id: str, version: int) -> models.OperatingContractRevision:
         return self._revisions().get(contract_id=contract_id, version=version)
 
+    def latest_references(self, contract_id: str) -> tuple[OperatingContractReference, ...]:
+        latest = self._revisions().filter(contract_id=contract_id).order_by("-version").first()
+        return () if latest is None else self.revision(latest).references
+
+    def project_title(self, project_id: str) -> str:
+        return models.Project.objects.values_list("title", flat=True).get(pk=project_id)
+
     def get_latest_revision(self, contract_id: str) -> models.OperatingContractRevision:
         return self._revisions().filter(contract_id=contract_id).latest("version")
 
@@ -224,6 +231,19 @@ class OperatingContractRepository:
             for row in models.OperatingContractBinding.objects.filter(bound_revision__contract_id__in=contract_ids)
             .select_related("bound_revision__contract")
             .order_by("project_id")
+        )
+
+    def retain_authority(self, project_id: str, record_ids: set[str]) -> None:
+        models.GuidanceAuthority.objects.bulk_create(
+            (models.GuidanceAuthority(project_id=project_id, record_id=key) for key in sorted(record_ids)),
+            ignore_conflicts=True,
+        )
+
+    def retained_projects(self, record_ids: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(
+            models.GuidanceAuthority.objects.filter(record_id__in=record_ids)
+            .values_list("project_id", flat=True)
+            .distinct()
         )
 
     def affected_scopes(self, record_ids: tuple[str, ...]) -> tuple[AffectedScope, ...]:

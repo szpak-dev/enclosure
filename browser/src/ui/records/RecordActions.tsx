@@ -1,4 +1,3 @@
-import { RecordFailure } from "./RecordContract";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, type ReactNode } from "react";
@@ -7,7 +6,11 @@ import {
   ResourceActions,
   type ResourceActionErrorResolution,
 } from "../resource/ResourceActions";
-import { recordContract as contract } from "./RecordContract";
+import {
+  recordContract as contract,
+  RecordFailure,
+  RecordRelation,
+} from "./RecordContract";
 
 type ActionsProps = {
   actions: readonly Action[];
@@ -89,11 +92,7 @@ export class RecordActions extends Component<ActionsProps> {
                 variant="light"
                 onClick={() =>
                   this.props.onFollow(
-                    schemaReceipt &&
-                      new URL(
-                        contract.href(link),
-                        window.location.origin,
-                      ).pathname.endsWith("/content-schema")
+                    schemaReceipt && link.title === RecordRelation.schema
                       ? contract.query(link, {
                           expected_revision: contract.string(data.revision),
                           schema_version: contract.number(data.version),

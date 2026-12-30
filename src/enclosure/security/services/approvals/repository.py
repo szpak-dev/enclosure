@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from datetime import datetime
 
-from ....shared.contracts.guidance import GuidancePreview
+from ....shared.contracts.guidance import GuidanceProposal
 from ...models import ApprovalRequest, ApprovalResolution
 from .model import ApprovalDecisionKind, ApprovalScope, ApprovalState
 
@@ -44,7 +44,7 @@ class ApprovalRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def attach_review(self, request_id: str, review: GuidancePreview) -> None:
+    def attach_review(self, request_id: str, review: GuidanceProposal) -> None:
         raise NotImplementedError
 
     @abstractmethod
@@ -52,7 +52,7 @@ class ApprovalRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def read_review(self, request_id: str) -> GuidancePreview:
+    def read_review(self, request_id: str) -> GuidanceProposal:
         raise NotImplementedError
 
     @abstractmethod

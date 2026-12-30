@@ -1,16 +1,10 @@
 from django.db import models
 
 from ..shared.contracts.architecture import ArchitecturePublicationContent, ArchitecturePublicationVersion
+from ..shared.contracts.guidance import GuidanceRelationshipKind
 from ..shared.contracts.health_storage import HealthArtifactBudgetKey, HealthArtifactCollection
 from ..shared.contracts.operating import OperatingContractUpdatePolicy
 from ..shared.models import ShortUUIDModel
-
-
-class GuidanceRelationshipKind(models.TextChoices):
-    PREREQUISITE = "prerequisite", "Prerequisite"
-    CONTAINMENT = "containment", "Containment"
-    REFINEMENT = "refinement", "Refinement"
-    ESCALATION = "escalation", "Escalation"
 
 
 class Project(ShortUUIDModel):
@@ -149,6 +143,16 @@ class OperatingContractBinding(ShortUUIDModel):
     )
 
 
+class GuidanceAuthority(ShortUUIDModel):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE)
+    record = models.ForeignKey("records.Record", on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("project", "record"), name="projects_guidance_authority_unique"),
+        ]
+
+
 class GuidanceScope(ShortUUIDModel):
     project = models.ForeignKey(
         Project,
@@ -193,7 +197,7 @@ class GuidanceRelationship(ShortUUIDModel):
     )
     kind = models.CharField(
         max_length=32,
-        choices=GuidanceRelationshipKind,
+        choices=[(kind.value, kind.name.capitalize()) for kind in GuidanceRelationshipKind],
     )
 
     class Meta:
@@ -203,7 +207,7 @@ class GuidanceRelationship(ShortUUIDModel):
                 name="projects_guidance_relationship_unique",
             ),
             models.CheckConstraint(
-                condition=models.Q(kind__in=GuidanceRelationshipKind.values),
+                condition=models.Q(kind__in=[kind.value for kind in GuidanceRelationshipKind]),
                 name="projects_guidance_relationship_kind_valid",
             ),
         ]

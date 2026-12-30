@@ -2,6 +2,7 @@ import { Alert, Code, List, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import { ResourcePage } from "../resource/ResourcePrimitives";
 import type { SirenEntityProps } from "../siren/SirenEntity";
+import { RecordSource } from "./RecordSource";
 import { SirenContinuation } from "../siren/SirenContinuation";
 import { recordContract as contract } from "./RecordContract";
 import { RecordBoundary, RecordContent, RecordLink } from "./RecordPrimitives";
@@ -23,6 +24,7 @@ function RecordDocumentView(props: SirenEntityProps): ReactNode {
     offset === 0 &&
     Array.from(content).length === total &&
     data.has_more === false;
+  const document = complete ? new RecordSource(content) : undefined;
   return (
     <ResourcePage
       title={title}
@@ -44,8 +46,11 @@ function RecordDocumentView(props: SirenEntityProps): ReactNode {
       ) : (
         <></>
       )}
-      {complete ? (
-        <RecordContent value={contract.parseContent(content)} />
+      {document ? (
+        <RecordContent
+          value={document.display()}
+          source={document.formatted()}
+        />
       ) : (
         <>
           <Alert title={source ? "Source text" : "Source page"}>

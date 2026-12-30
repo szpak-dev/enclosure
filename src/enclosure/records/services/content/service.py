@@ -48,7 +48,7 @@ class RecordContentService:
         )
 
     def record_detail(self, record: Record) -> RecordDetail:
-        return self.records.repository.document(record).detail(record.id, record.title, record.revision)
+        return self.records.document(record).detail(record.id, record.title, record.revision)
 
     def read_snapshot(self, snapshot: RecordSnapshot, offset: int, limit: int) -> RecordJsonContent:
         document = self._canonical_json(snapshot.model_dump(mode="json"))
@@ -97,6 +97,7 @@ class RecordContentService:
         return GuidanceChange(
             operation=GuidanceOperation.UPDATE,
             target=current.detail.id,
+            sources=(self.records.guidance_source(current.detail.id, f"{current.detail.title} · Saved version {current.detail.revision}"),),
             payload_digest=payload_digest,
             differences=tuple(diff),
         )
@@ -242,7 +243,7 @@ class RecordContentService:
         return RecordEncoding().canonical(value)
 
     def _resource_manifests(self, record: Record) -> tuple[ResourceManifest, ...]:
-        return self.records.repository.document(record).manifests()
+        return self.records.document(record).manifests()
 
     def _effective_limit(self, total: int, offset: int, limit: int) -> int:
         return max(1, total - offset) if limit == 0 else limit

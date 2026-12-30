@@ -1,4 +1,4 @@
-import { RecordSource } from "../RecordSource";
+import { RecordSource, AmbiguousArrayEdit } from "../RecordSource";
 import { describe, expect, it } from "vitest";
 import { sirenFixtures as fixtures } from "../../../stories/SirenFixtures";
 import { recordContract as contract } from "../RecordContract";
@@ -81,6 +81,40 @@ describe("revision-pinned record documents", () => {
 });
 
 describe("preserving record content", () => {
+  it("preserves numeric spelling when inserting, moving and removing array items", () => {
+    const source = new RecordSource(
+      '{"items":[{"key":"a","other":1.0},{"key":"b","other":2.00}]}',
+    );
+    const changed = source.editedField(
+      { items: [{ key: "b", other: 2 }, { key: "a", other: 1 }, { key: "c" }] },
+      ["items"],
+    );
+    const moved = new RecordSource(changed);
+    expect(moved.text(["items", 0, "other"])).toBe("2.00");
+    expect(moved.text(["items", 1, "other"])).toBe("1.0");
+    const reduced = moved.editedField({ items: [{ key: "a", other: 1 }] }, [
+      "items",
+    ]);
+    expect(new RecordSource(reduced).text(["items", 0, "other"])).toBe("1.0");
+  });
+  it("refuses ambiguous row removals and injected defaults without changing source", () => {
+    const source = new RecordSource('{"items":[{"n":1.0},{"n":1}]}');
+    expect(() => source.editedField({ items: [{ n: 1 }] }, ["items"])).toThrow(
+      AmbiguousArrayEdit,
+    );
+    const another = new RecordSource('{"items":[{"n":1.0}]}');
+    expect(() =>
+      another.editedField({ items: [{ n: 1, extra: "default" }, {}] }, [
+        "items",
+      ]),
+    ).toThrow(AmbiguousArrayEdit);
+    expect(another.text(["items", 0, "n"])).toBe("1.0");
+  });
+  it("presents the exact digits of a number outside editor precision", () => {
+    const source = new RecordSource('{"original":9007199254740993}');
+    expect(source.display().original).toBe("9007199254740993");
+    expect(source.formatted()).toContain("9007199254740993");
+  });
   it.each(["9007199254740993", "0.1234567890123456789", "1e-500"])(
     "rejects lossy JSON number %s",
     (number) => {

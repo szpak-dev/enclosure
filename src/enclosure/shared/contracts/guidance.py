@@ -5,6 +5,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from .operating import OperatingContractReference, OperatingContractUpdatePolicy
 
 
+class GuidanceRelationshipKind(StrEnum):
+    PREREQUISITE = "prerequisite"
+    CONTAINMENT = "containment"
+    REFINEMENT = "refinement"
+    ESCALATION = "escalation"
+
+
 class GuidanceOperation(StrEnum):
     UPDATE = "record.update"
     RESTORE = "record.restore"
@@ -36,7 +43,7 @@ class AffectedRelationship(BaseModel):
     project_id: str = Field(description="Project that owns the relationship.")
     source_record_id: str = Field(description="Record at the start of the relationship.")
     target_record_id: str = Field(description="Record at the end of the relationship.")
-    kind: str = Field(description="How the two records are related.")
+    kind: GuidanceRelationshipKind = Field(description="How the two records are related.")
 
 
 class AffectedContract(BaseModel):
@@ -66,6 +73,13 @@ class AffectedBinding(BaseModel):
     effective_revision: AffectedRevision = Field(description="Revision currently used by the project.")
 
 
+class GuidanceSource(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    label: str = Field(description="Named guidance source and its role in the change.")
+    href: str = Field(description="Browser destination for inspecting this source.")
+
+
 class GuidanceChange(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -78,6 +92,7 @@ class GuidanceChange(BaseModel):
     )
     target: str = Field(description="Record, contract or project targeted by the operation.")
     payload_digest: str = Field(description="Fingerprint of the exact proposal and its base.")
+    sources: tuple[GuidanceSource, ...] = Field(default=(), description="Sources to inspect before approving.")
     differences: tuple[str, ...] = Field(description="Ordered changes for the reviewer to inspect.")
 
 
@@ -97,10 +112,14 @@ class GuidanceImpact(BaseModel):
     )
 
 
-class GuidancePreview(BaseModel):
+class GuidanceProposal(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     change: GuidanceChange = Field(description="Exact change under review.")
     impact: GuidanceImpact = Field(description="Affected projects and published guidance.")
     receipt: str = Field(description="Single-use receipt for this proposal, actor and audience.")
     requires_approval: bool = Field(description="Whether a permitted human must approve this change before saving.")
+
+
+class GuidancePreview(GuidanceProposal):
+    browser: str = Field(description="Browser destination for the exact review.")

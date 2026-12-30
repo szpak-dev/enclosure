@@ -21,3 +21,19 @@ referenced by a published operating contract cannot be deleted.
 Use `pinned` when a project must remain on one reviewed revision. Use
 `follow-latest` only when the contract owner and project have agreed that later
 publications become effective without replacing the binding.
+
+## Review a shared change
+
+Open the review returned by the preview operation. Check the named sources,
+including removals, and inspect each affected project. Two records can share
+a title and a version number. Open their individual links to compare them.
+For a binding, check the effective version as well as the requested version.
+
+Removing a scope or relationship stops routing through it. Projects retains
+the association for review while the project and record exist. Removing all
+routes therefore cannot turn a protected change into an unreviewed save.
+Migration 0015 cannot reconstruct routes removed before it was installed.
+
+If the MCP presentation reports incomplete guidance, stop and follow its
+record reads. Use the revision-pinned content pages until you have read all
+selected guidance. A presentation limit does not authorize shortening a record.

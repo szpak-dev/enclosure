@@ -296,7 +296,7 @@ class ProjectsService:
         project_id: str,
         contract_id: str,
         version: int,
-        update_policy: str,
+        update_policy: OperatingContractUpdatePolicy,
         actor: Actor,
     ) -> GuidancePreview:
         self.registry.get(project_id)
@@ -305,7 +305,7 @@ class ProjectsService:
             project_id,
             contract_id,
             version,
-            OperatingContractUpdatePolicy(update_policy),
+            update_policy,
         )
         return self.contracts.approvals.preview(actor, change, impact)
 
@@ -317,7 +317,7 @@ class ProjectsService:
         project_id: str,
         contract_id: str,
         version: int,
-        update_policy: str,
+        update_policy: OperatingContractUpdatePolicy,
         actor: Actor,
         receipt: str,
     ) -> ConfiguredOperatingContractBinding:
@@ -326,7 +326,7 @@ class ProjectsService:
             project_id,
             contract_id,
             version,
-            OperatingContractUpdatePolicy(update_policy),
+            update_policy,
             actor,
             receipt,
         )
@@ -336,7 +336,7 @@ class ProjectsService:
         project_id: str,
         contract_id: str,
         version: int,
-        update_policy: str,
+        update_policy: OperatingContractUpdatePolicy,
         actor: Actor,
         receipt: str,
     ) -> ConfiguredOperatingContractBinding:
@@ -345,7 +345,7 @@ class ProjectsService:
             project_id,
             contract_id,
             version,
-            OperatingContractUpdatePolicy(update_policy),
+            update_policy,
             actor,
             receipt,
         )

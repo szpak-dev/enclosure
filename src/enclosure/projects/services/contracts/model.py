@@ -1,3 +1,5 @@
+from enum import StrEnum
+
 from pydantic import BaseModel, ConfigDict
 
 from ....shared.contracts.operating import (
@@ -6,6 +8,13 @@ from ....shared.contracts.operating import (
     OperatingContractUpdatePolicy,
 )
 from ....shared.contracts.variants import VariantTag
+
+
+class GuidanceSourceAction(StrEnum):
+    ADD = "Add"
+    REMOVE = "Remove"
+    UPDATE = "Update"
+    KEEP = "Keep"
 
 
 class OperatingContract(BaseModel):

@@ -1,5 +1,6 @@
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 from mcp.types import CallToolResult
@@ -285,3 +286,25 @@ def test_oversized_review_has_a_bounded_browser_destination_without_a_retry_loop
         assert data["reason"] == "preview_ready"
         assert data["browser"] == "#/siren/security/approval-requests/guidance-reviews/" + data["receipt"]
         assert not result.structured_content["follow_ups"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_guidance_markdown_overflow_requires_bounded_reads(tmp_path: Path) -> None:
+    (tmp_path / "uv.lock").write_text("", encoding="utf-8")
+    (tmp_path / "example_app.py").write_text(
+        (Path(__file__).parents[2] / "fixtures/source/example_application.py").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    rest, result = asyncio.run(
+        PublicMcpClient(ConfiguredApplication()).workspace_context(
+            tmp_path, {"summary": "Example guidance", "guidance": ["例" * 5700]}
+        )
+    )
+    assert rest.json()["readiness"] == "ready"
+    assert_bounded(result)
+    assert result.structured_content["status"] == "incomplete"
+    assert result.structured_content["data"]["reason"] == "presentation_budget_exceeded"
+    assert "bounded" in result.content[0].text
+    assert result.structured_content["follow_ups"] == [
+        {"operation_id": "get_record", "arguments": {"record_id": rest.json()["receipt"]["items"][0]["record_id"]}}
+    ]

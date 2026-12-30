@@ -3,9 +3,12 @@ from dataclasses import dataclass
 from django.db.models import QuerySet
 from wireup import injectable
 
+from ....shared.contracts.guidance import GuidanceSource
+from ....shared.siren.service import SirenConfigurationService
+from ...operations import RecordOperation
 from ...models import Record, Resource
 from ..adapter.outbound.resource_validation_adapter import ResourceValidationAdapter
-from ..content.model import RecordRevision, RecordSnapshot
+from ..content.model import RecordDocument, RecordRevision, RecordSnapshot
 from .embeddings import RecordsEmbeddingsService
 from .model import RecordCandidate, RecordInput, RecordResourceCandidate
 from .repository import RecordRepository
@@ -17,6 +20,7 @@ class RecordService:
     repository: RecordRepository
     resources: ResourceValidationAdapter
     embeddings: RecordsEmbeddingsService
+    navigation: SirenConfigurationService
 
     def create(self, data: RecordInput, schema_version: int) -> Record:
         return self.repository.create(self._candidate(data, schema_version))
@@ -24,9 +28,15 @@ class RecordService:
     def get(self, id: str) -> Record:
         return self.repository.get(id)
 
+    def document(self, record: Record) -> RecordDocument:
+        return self.repository.document(record)
+
+    def guidance_source(self, record_id: str, label: str) -> GuidanceSource:
+        return GuidanceSource(label=label, href=self.navigation.browser_target(RecordOperation.READ, record_id=record_id))
+
     def current_snapshot(self, record_id: str) -> RecordSnapshot:
         record = self.get(record_id)
-        document = self.repository.document(record)
+        document = self.document(record)
         return RecordSnapshot(
             detail=document.detail(record.id, record.title, record.revision), resources=document.resources
         )

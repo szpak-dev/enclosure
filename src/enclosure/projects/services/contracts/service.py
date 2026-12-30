@@ -6,15 +6,17 @@ from django.db import transaction
 from wireup import injectable
 
 from ....shared.contracts.actor import Actor
-from ....shared.contracts.guidance import AffectedBinding, GuidanceChange, GuidanceOperation
-from ....shared.contracts.operating import OperatingContractReferenceKind
+from ....shared.contracts.guidance import AffectedBinding, GuidanceChange, GuidanceOperation, GuidanceSource
+from ....shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
 from ..adapter.outbound.approval_adapter import ApprovalAdapter
 from ..adapter.outbound.records_adapter import RecordsAdapter
+from ..adapters.model import WorkspaceGuidance
 from .impact import GuidanceImpactService
 from .model import (
     ConfiguredOperatingContractBinding,
+    GuidanceSourceAction,
     OperatingContract,
     OperatingContractReference,
     OperatingContractRevision,
@@ -73,7 +75,7 @@ class OperatingContractsService:
             raise ProjectsError("An operating contract revision requires mandatory guidance.")
         if any(reference.kind == OperatingContractReferenceKind.GUIDANCE for reference in references):
             raise ProjectsError("Guidance references must be published through record identifiers.")
-        guidance, titles = self.guidance_references(record_ids)
+        guidance, resolved = self.guidance_references(record_ids)
         combined = (*guidance, *references)
         identities = tuple((reference.kind, reference.id) for reference in references)
         if len(identities) != len(set(identities)):
@@ -85,21 +87,15 @@ class OperatingContractsService:
             raise ProjectsError("Operating contract references require identity, authority, and revision.")
 
         contract = self.repository.get_contract(contract_id)
-        changes = list(titles)
-        for reference in references:
-            versions = (
-                self.repository.architecture_versions(reference.revision)
-                if reference.kind == OperatingContractReferenceKind.ARCHITECTURE
-                else ()
-            )
-            version = versions[0] if len(versions) == 1 else reference.revision
-            changes.append(f"{reference.kind.value.capitalize()} · Revision {version}")
+        previous = self.repository.latest_references(contract_id)
+        changes, sources = self.review_sources(previous, combined, resolved)
         return (
             contract,
             GuidanceChange(
                 operation=GuidanceOperation.PUBLISH,
                 target=contract_id,
                 references=combined,
+                sources=sources,
                 payload_digest=sha256(
                     json.dumps([item.model_dump(mode="json") for item in combined], sort_keys=True).encode()
                 ).hexdigest(),
@@ -107,6 +103,52 @@ class OperatingContractsService:
             ),
             combined,
         )
+
+    def review_sources(
+        self,
+        previous: tuple[OperatingContractReference, ...],
+        proposed: tuple[OperatingContractReference, ...],
+        resolved: tuple[WorkspaceGuidance, ...],
+    ) -> tuple[tuple[str, ...], tuple[GuidanceSource, ...]]:
+        prior = {(ref.kind, ref.id): ref for ref in previous}
+        selected = {(ref.kind, ref.id): ref for ref in proposed}
+        removed = tuple(ref for ref in previous if (ref.kind, ref.id) not in selected)
+        missing = tuple(ref.id for ref in removed if ref.kind == OperatingContractReferenceKind.GUIDANCE)
+        existing = self.records.resolve_guidance(missing)
+        by_id = {item.id: item for item in (*resolved, *existing.guidance)}
+        differences: list[str] = []
+        sources: list[GuidanceSource] = []
+        for ref in (*removed, *proposed):
+            key = ref.kind, ref.id
+            if key not in selected:
+                action = GuidanceSourceAction.REMOVE
+            elif key not in prior:
+                action = GuidanceSourceAction.ADD
+            elif prior[key] != ref:
+                action = GuidanceSourceAction.UPDATE
+            else:
+                action = GuidanceSourceAction.KEEP
+            if ref.kind == OperatingContractReferenceKind.GUIDANCE:
+                if ref.id not in by_id:
+                    raise ProjectsError("Guidance is unavailable for review. Restore its record before proceeding.")
+                item = by_id[ref.id]
+                version = (
+                    f"Saved version {item.record_version}"
+                    if ref.revision == item.revision
+                    else "Earlier published content"
+                )
+                label = f"{action.value} {item.title} · {version}"
+                sources.append(self.records.guidance_source(item.id, label))
+                differences.append(label)
+            else:
+                versions = (
+                    self.repository.architecture_versions(ref.revision)
+                    if ref.kind == OperatingContractReferenceKind.ARCHITECTURE
+                    else ()
+                )
+                version = str(versions[0]) if len(versions) == 1 else ref.revision
+                differences.append(f"{action.value} {ref.kind.value} · Revision {version}")
+        return tuple(differences), tuple(sources)
 
     def binding_change(
         self,
@@ -134,14 +176,24 @@ class OperatingContractsService:
             )
         )
         proposed = AffectedBinding.model_validate(configured, from_attributes=True)
+        binding = self.get_binding(project_id)
+        previous = (
+            binding.effective_revision.references if binding.state == OperatingContractBindingState.CONFIGURED else ()
+        )
+        references = configured.effective_revision.references
+        ids = tuple(ref.id for ref in references if ref.kind == OperatingContractReferenceKind.GUIDANCE)
+        changes, sources = self.review_sources(previous, references, self.records.resolve_guidance(ids).guidance)
         return revision, GuidanceChange(
             operation=policy,
             target=project_id,
             proposed_bindings=(proposed,),
+            sources=sources,
             payload_digest=sha256(configured.model_dump_json().encode()).hexdigest(),
             differences=(
-                f"Bind {revision.contract.title} at revision {version} ({policy.value}).",
+                f"Bind {self.repository.project_title(project_id)} to {revision.contract.title} "
+                f"at revision {version} ({policy.value}).",
                 f"Effective revision {configured.effective_revision.version}.",
+                *changes,
             ),
         )
 
@@ -207,7 +259,7 @@ class OperatingContractsService:
     def guidance_references(
         self,
         record_ids: tuple[str, ...],
-    ) -> tuple[tuple[OperatingContractReference, ...], tuple[str, ...]]:
+    ) -> tuple[tuple[OperatingContractReference, ...], tuple[WorkspaceGuidance, ...]]:
         if not record_ids:
             return (), ()
         if len(record_ids) != len(set(record_ids)):
@@ -223,7 +275,7 @@ class OperatingContractsService:
                 revision=item.revision,
             )
             for item in resolution.guidance
-        ), tuple(f"{item.title} · Saved version {item.record_version}" for item in resolution.guidance)
+        ), resolution.guidance
 
     @transaction.atomic
     def bootstrap(

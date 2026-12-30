@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
+from enum import StrEnum
 from threading import RLock
+from urllib.parse import quote
 
 from django.conf import settings
 from sirenity import SirenConfiguration, siren_configuration
@@ -23,6 +25,10 @@ class SirenConfigurationService:
     @property
     def mcp(self) -> SirenConfiguration:
         return self._configuration(SirenTransport.MCP)
+
+    def browser_target(self, operation: StrEnum, **parameters: str) -> str:
+        (route,) = (item for item in self.http.adapter().routes if item.operation_id == operation.value)
+        return "#" + route.public_path.format_map({key: quote(value, safe="") for key, value in parameters.items()})
 
     def _configuration(self, transport: SirenTransport) -> SirenConfiguration:
         with self._lock:

@@ -7,6 +7,7 @@ from pydantic import TypeAdapter
 from wireup import injectable
 
 from .....records.services.adapter.inbound.record_reader_adapter import RecordReaderAdapter
+from .....shared.contracts.guidance import GuidanceSource
 from ...adapters.model import GuidanceContent, GuidanceRanking, WorkspaceGuidance, WorkspaceGuidanceResolution
 
 
@@ -14,6 +15,9 @@ from ...adapters.model import GuidanceContent, GuidanceRanking, WorkspaceGuidanc
 @dataclass(frozen=True)
 class RecordsAdapter:
     records: RecordReaderAdapter
+
+    def guidance_source(self, record_id: str, label: str) -> GuidanceSource:
+        return self.records.guidance_source(record_id, label)
 
     def check_records_existence(self, record_ids: tuple[str, ...]) -> None:
         for record_id in record_ids:

@@ -12,6 +12,8 @@ import type { JsonObject, JsonValue } from "./RecordContract";
 
 type RecordValue<T extends JsonValue = JsonValue> = { content: T; payload: T };
 
+export class AmbiguousArrayEdit extends Error {}
+
 export class RecordSource {
   private readonly root: Node;
   private readonly formatting = { insertSpaces: true, tabSize: 2 };
@@ -36,6 +38,10 @@ export class RecordSource {
     return this.source.slice(node.offset, node.offset + node.length);
   }
 
+  display(): JsonObject {
+    return this.object(this.root, true).content;
+  }
+
   editedField(after: JsonObject, path: JSONPath): string {
     if (!path.length) throw new Error("Use JSON to edit this field safely.");
     let value: JsonValue | undefined = after;
@@ -46,6 +52,39 @@ export class RecordSource {
       }
       value = Array.isArray(value) ? value[Number(key)] : value[key];
     }
+    const previous = findNodeAtLocation(this.root, path);
+    if (previous?.type === "array" && Array.isArray(value)) {
+      const originals = previous.children ?? [];
+      const tokens = new Map<string, string[]>();
+      for (const item of originals) {
+        const key = JSON.stringify(this.value(item, false).content);
+        const source = this.source.slice(
+          item.offset,
+          item.offset + item.length,
+        );
+        const group = tokens.get(key) ?? [];
+        if (group.length && group[0] !== source) throw new AmbiguousArrayEdit();
+        group.push(source);
+        tokens.set(key, group);
+      }
+      let matched = 0;
+      const items = Array.from(value, (item) => {
+        const key = JSON.stringify(item ?? null);
+        const saved = tokens.get(key)?.pop();
+        if (saved === undefined) return key;
+        matched++;
+        return saved;
+      });
+      if (matched < Math.min(value.length, originals.length))
+        throw new AmbiguousArrayEdit();
+      const next =
+        this.source.slice(0, previous.offset) +
+        "[" +
+        items.join(",") +
+        "]" +
+        this.source.slice(previous.offset + previous.length);
+      return new RecordSource(next).formatted();
+    }
     return applyEdits(
       this.source,
       modify(this.source, path, value, { formattingOptions: this.formatting }),
@@ -53,10 +92,10 @@ export class RecordSource {
   }
 
   read(): RecordValue<JsonObject> {
-    return this.object(this.root);
+    return this.object(this.root, false);
   }
 
-  private object(node: Node): RecordValue<JsonObject> {
+  private object(node: Node, display: boolean): RecordValue<JsonObject> {
     const entries = new Map<string, RecordValue>();
     for (const property of node.children ?? []) {
       const [key, value] = property.children ?? [];
@@ -64,7 +103,7 @@ export class RecordSource {
         throw new SyntaxError("Invalid property.");
       if (entries.has(key.value))
         throw new Error("Duplicate JSON key “" + key.value + "”.");
-      entries.set(key.value, this.value(value));
+      entries.set(key.value, this.value(value, display));
     }
     return {
       content: Object.fromEntries(
@@ -76,10 +115,12 @@ export class RecordSource {
     };
   }
 
-  private value(node: Node): RecordValue {
-    if (node.type === "object") return this.object(node);
+  private value(node: Node, display: boolean): RecordValue {
+    if (node.type === "object") return this.object(node, display);
     if (node.type === "array") {
-      const items = (node.children ?? []).map((item) => this.value(item));
+      const items = (node.children ?? []).map((item) =>
+        this.value(item, display),
+      );
       return {
         content: items.map((item) => item.content),
         payload: items.map((item) => item.payload),
@@ -88,6 +129,7 @@ export class RecordSource {
     if (node.type !== "number")
       return { content: node.value, payload: node.value };
     const token = this.source.slice(node.offset, node.offset + node.length);
+    if (display) return { content: token, payload: token };
     const number = Number(token);
     if (
       !Number.isFinite(number) ||

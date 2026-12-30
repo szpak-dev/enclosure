@@ -3,10 +3,44 @@ import type { Entity } from "@siren-js/client";
 import { Component, type ReactNode } from "react";
 import { ResourcePage, Section } from "../resource/ResourcePrimitives";
 import type { SirenEntityProps } from "../siren/SirenEntity";
-import { recordContract as contract, type Available } from "./RecordContract";
+import {
+  recordContract as contract,
+  type Available,
+  type RecordDetail as Detail,
+} from "./RecordContract";
 import { RecordLink, RecordBoundary, RecordContent } from "./RecordPrimitives";
+import { RecordSource } from "./RecordSource";
+import { RecordLoader } from "./RecordLoader";
 import { RecordHistory } from "./RecordHistory";
 import { RecordEditor } from "./RecordEditor";
+
+class SavedContent extends Component<
+  Pick<SirenEntityProps, "entity" | "onLoad"> & { record: Detail },
+  { source: RecordSource } | { error: string } | { loading: true }
+> {
+  state: { source: RecordSource } | { error: string } | { loading: true } = {
+    loading: true,
+  };
+  componentDidMount(): void {
+    const { entity, onLoad, record } = this.props;
+    void new RecordLoader(onLoad)
+      .content(entity, record)
+      .then((text) => this.setState({ source: new RecordSource(text) }))
+      .catch((reason) => this.setState({ error: contract.message(reason) }));
+  }
+  render(): ReactNode {
+    if ("source" in this.state)
+      return (
+        <RecordContent
+          value={this.state.source.display()}
+          source={this.state.source.formatted()}
+        />
+      );
+    if ("error" in this.state)
+      return <Alert color="red">{this.state.error}</Alert>;
+    return <Text>Loading content…</Text>;
+  }
+}
 
 type DetailState = { editing: boolean; saved: Available<Entity> };
 
@@ -56,7 +90,12 @@ export class RecordDetailView extends Component<SirenEntityProps, DetailState> {
           </Text>
         )}
         <Section title="Content">
-          <RecordContent value={record.content} />
+          <SavedContent
+            key={record.id + record.contentRevision}
+            record={record}
+            entity={entity}
+            onLoad={this.props.onLoad}
+          />
         </Section>
         <Section title={`Resources (${record.resourceCount})`}>
           {record.resources.length ? (

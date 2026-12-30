@@ -10,6 +10,7 @@ from ...shared.contracts.actor import Actor
 from ...shared.contracts.guidance import GuidanceChange, GuidanceOperation, GuidancePreview
 from ...shared.contracts.review import GuidanceReview
 from ..errors import RecordConflict, RecordsError
+from ..operations import RecordOperation
 from ..models import Category, CategorySchemaRevision, Record, Tag
 from .categories.service import CategoryService
 from .content import (
@@ -31,7 +32,7 @@ from .records.model import RecordInput
 from .records.service import RecordService
 from .tags.service import TagService
 
-__all__ = ["Actor", "RecordConflict", "RecordDetail", "RecordInput", "RecordsService"]
+__all__ = ["Actor", "RecordConflict", "RecordDetail", "RecordInput", "RecordOperation", "RecordsService"]
 
 
 @injectable
@@ -192,6 +193,7 @@ class RecordsService:
         return GuidanceChange(
             operation=GuidanceOperation.DELETE,
             target=id,
+            sources=(self.records.guidance_source(id, current.detail.title),),
             payload_digest=str(expected_revision),
             differences=(f"Delete {current.detail.title} and its entire version history.",),
         )

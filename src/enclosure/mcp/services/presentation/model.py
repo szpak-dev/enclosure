@@ -33,6 +33,7 @@ class PresentationEnvelope(PresentationValue):
     summary: str
     data: Mapping[str, JsonValue]
     follow_ups: tuple[ToolInvocation, ...]
+    overflow_instructions: tuple[str, ...] = Field(default=(), exclude=True)
     receipt_fields: tuple[str, ...] = Field(default=(), exclude=True)
     images: tuple[PresentationImage, ...] = Field(default=(), exclude=True)
 
