@@ -14,7 +14,7 @@ from sirenity import (
 )
 
 from ...shared.http.permissions import ReadSecurityPermission, SecurityPermission
-from ..services.facade import ScaffoldingService
+from ..services.facade import ScaffoldingCandidate, ScaffoldingService
 from . import schemas
 
 
@@ -28,7 +28,9 @@ class ScaffoldingController(ControllerBase):
         description="Store a reusable source-code template and its parameter specification.",
     )
     def create(self, request, body: schemas.ScaffoldingInput):
-        value = DjangoRequest.resolve(request, ScaffoldingService).create(body)
+        value = DjangoRequest.resolve(request, ScaffoldingService).create(
+            ScaffoldingCandidate.model_validate(body, from_attributes=True)
+        )
         return Status(201, value)
 
     @siren_pagination(
@@ -171,7 +173,9 @@ class ScaffoldingController(ControllerBase):
         scaffolding_id: Annotated[str, Path(description="Scaffolding identifier.")],
         body: schemas.ScaffoldingInput,
     ):
-        return DjangoRequest.resolve(request, ScaffoldingService).update(scaffolding_id, body)
+        return DjangoRequest.resolve(request, ScaffoldingService).update(
+            scaffolding_id, ScaffoldingCandidate.model_validate(body, from_attributes=True)
+        )
 
     @route.post(
         "/{scaffolding_id}/renderings",
@@ -187,7 +191,9 @@ class ScaffoldingController(ControllerBase):
         scaffolding_id: Annotated[str, Path(description="Scaffolding identifier.")],
         body: schemas.RenderScaffolding,
     ):
-        return DjangoRequest.resolve(request, ScaffoldingService).render_page(scaffolding_id, body)
+        return DjangoRequest.resolve(request, ScaffoldingService).render_page(
+            scaffolding_id, body.parameters, body.offset, body.limit
+        )
 
     @route.post(
         "/{scaffolding_id}/rendered-file-content",
@@ -203,7 +209,9 @@ class ScaffoldingController(ControllerBase):
         scaffolding_id: Annotated[str, Path(description="Scaffolding identifier.")],
         body: schemas.ReadScaffoldingRenderedFile,
     ):
-        return DjangoRequest.resolve(request, ScaffoldingService).read_rendered_file(scaffolding_id, body)
+        return DjangoRequest.resolve(request, ScaffoldingService).read_rendered_file(
+            scaffolding_id, body.parameters, body.path, body.expected_revision, body.offset, body.limit
+        )
 
     @route.delete(
         "/{scaffolding_id}",

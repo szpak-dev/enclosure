@@ -4,8 +4,7 @@ from django.db.models import QuerySet
 from pydantic import JsonValue
 from wireup import injectable
 
-from enclosure.shared import DomainError, JsonSchemaService
-
+from ....shared import DomainError, JsonSchemaService
 from ...errors import RecordsError
 from ...models import Category, CategorySchemaRevision
 from .repository import CategoryRepository

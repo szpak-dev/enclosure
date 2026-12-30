@@ -5,7 +5,7 @@ from modwire_hex.django import DjangoRequest
 from ninja import Path, Query
 from ninja_extra import ControllerBase, api_controller, route
 
-from ...shared.http.authentication import DjangoActorAuthenticator
+from ...shared.http.authentication import RequestIdentity
 from ...shared.http.permissions import ApprovalPermission, AuditPermission
 from ..services.facade import SecurityService
 from . import schemas
@@ -44,7 +44,7 @@ class ApprovalController(ControllerBase):
         approval_request_id: Annotated[str, Path(description="Review receipt.")],
     ) -> schemas.GuidanceDecision:
         service = DjangoRequest.resolve(request, SecurityService)
-        actor = DjangoRequest.resolve(request, DjangoActorAuthenticator).bound_actor(request)
+        actor = DjangoRequest.resolve(request, RequestIdentity).bound_actor(request)
         review = service.read_review(approval_request_id, actor)
         return schemas.GuidanceDecision(
             **review.model_dump(),
@@ -66,7 +66,7 @@ class ApprovalController(ControllerBase):
     ) -> schemas.ApprovalRequest:
         view = DjangoRequest.resolve(request, SecurityService).approve_review(
             approval_request_id,
-            DjangoRequest.resolve(request, DjangoActorAuthenticator).bound_actor(request),
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
             body.scope_digest,
         )
         return schemas.ApprovalRequest.model_validate(view)
@@ -85,7 +85,7 @@ class ApprovalController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, SecurityService).approve(
             approval_request_id,
-            DjangoRequest.resolve(request, DjangoActorAuthenticator).bound_actor(request),
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
         )
 
     @route.post(
@@ -102,7 +102,7 @@ class ApprovalController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, SecurityService).reject(
             approval_request_id,
-            DjangoRequest.resolve(request, DjangoActorAuthenticator).bound_actor(request),
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
         )
 
 

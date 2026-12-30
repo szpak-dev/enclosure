@@ -1,4 +1,4 @@
-from enclosure.shared import DomainError
+from .. import DomainError
 
 
 class SourceCodeError(DomainError): ...

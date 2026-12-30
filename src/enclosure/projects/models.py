@@ -1,9 +1,9 @@
 from django.db import models
 
-from ..core.models import ShortUUIDModel
 from ..shared.contracts.architecture import ArchitecturePublicationContent, ArchitecturePublicationVersion
 from ..shared.contracts.health_storage import HealthArtifactBudgetKey, HealthArtifactCollection
 from ..shared.contracts.operating import OperatingContractUpdatePolicy
+from ..shared.models import ShortUUIDModel
 
 
 class GuidanceRelationshipKind(models.TextChoices):

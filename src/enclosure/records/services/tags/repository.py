@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from django.db import IntegrityError, transaction
 from wireup import injectable
 
-from ....core.models import DjangoRepository
+from ....shared.models import DjangoRepository
 from ...errors import RecordsError
 from ...models import Tag
 

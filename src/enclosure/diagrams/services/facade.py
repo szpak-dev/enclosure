@@ -15,16 +15,6 @@ from ...shared.contracts.authoring import (
 from ...shared.contracts.snapshot import DiagramContractSnapshot
 from ...shared.contracts.structure import ClassStructureContract, TreeStructureContract
 from ...shared.contracts.universal import UniversalContractModel
-from ..api.schemas import (
-    ApplyDiagramCommand,
-    ApplyDiagramCommandBatch,
-    CreateDiagram,
-    CreateDiagramBatch,
-    CreateDiagramSet,
-    FindDiagramPage,
-    UpdateDiagram,
-    UpdateDiagramSet,
-)
 from ..models import Diagram, DiagramOrderField, DiagramOrdering, DiagramSet, SortDirection
 from .catalog import DiagramCatalogService, DiagramKindContentPage
 from .content import DiagramContentDocument, DiagramContentPage, DiagramContentService
@@ -38,6 +28,8 @@ from .editing.model import DiagramBatchReceipt, DiagramPage
 from .editing.service import DiagramEditingService
 from .mermaiden.model import DiagramCommand
 from .png import DiagramPng, DiagramPngService
+
+__all__ = ["DiagramCommand", "DiagramOrdering", "DiagramOrderField", "SortDirection", "DiagramsService", "DiagramPng"]
 
 
 @injectable
@@ -77,8 +69,8 @@ class DiagramsService:
     def get_command_schema(self, kind: str, operation: str) -> dict[str, object]:
         return self.catalog.get_command_schema(kind, operation)
 
-    def create_set(self, input: CreateDiagramSet) -> DiagramSet:
-        return self.diagram_sets.create(input.title, input.description)
+    def create_set(self, title: str, description: str) -> DiagramSet:
+        return self.diagram_sets.create(title, description)
 
     def get_set(self, id: str) -> DiagramSet:
         return self.diagram_sets.get(id)
@@ -86,31 +78,26 @@ class DiagramsService:
     def find_all_sets(self) -> QuerySet[DiagramSet]:
         return self.diagram_sets.find_all()
 
-    def find_set_page(self, input: FindDiagramPage) -> DiagramSetPage:
-        ordering = DiagramOrdering(
-            field=DiagramOrderField(input.order_by),
-            direction=SortDirection(input.direction),
-        )
-        return self.diagram_sets.find_page(input.offset, input.limit, ordering)
+    def find_set_page(self, offset: int, limit: int, ordering: DiagramOrdering) -> DiagramSetPage:
+        return self.diagram_sets.find_page(offset, limit, ordering)
 
-    def update_set(self, id: str, input: UpdateDiagramSet) -> DiagramSet:
-        return self.diagram_sets.replace(id, input.title, input.description)
+    def update_set(self, id: str, title: str, description: str) -> DiagramSet:
+        return self.diagram_sets.replace(id, title, description)
 
     def delete_set(self, id: str) -> None:
         self.diagram_sets.delete(id)
 
-    def create_diagram(self, diagram_set_id: str, input: CreateDiagram) -> Diagram:
-        return self.editing.create(diagram_set_id, input.title, input.kind)
+    def create_diagram(self, diagram_set_id: str, title: str, kind: str) -> Diagram:
+        return self.editing.create(diagram_set_id, title, kind)
 
     def create_diagram_batch(
         self,
         diagram_set_id: str,
-        input: CreateDiagramBatch,
+        title: str,
+        kind: str,
+        commands: tuple[DiagramCommand, ...],
     ) -> DiagramBatchReceipt:
-        commands = tuple(
-            DiagramCommand(operation=command.operation, arguments=command.arguments) for command in input.commands
-        )
-        return self.editing.create_batch(diagram_set_id, input.title, input.kind, commands)
+        return self.editing.create_batch(diagram_set_id, title, kind, commands)
 
     def get_diagram(self, id: str) -> Diagram:
         return self.editing.get(id)
@@ -176,8 +163,8 @@ class DiagramsService:
             limit,
         )
 
-    def update_diagram(self, id: str, input: UpdateDiagram) -> Diagram:
-        return self.editing.rename(id, input.expected_revision, input.title)
+    def update_diagram(self, id: str, expected_revision: int, title: str) -> Diagram:
+        return self.editing.rename(id, expected_revision, title)
 
     def get_diagram_in_set(self, diagram_set_id: str, id: str) -> Diagram:
         return self.editing.get_in_set(diagram_set_id, id)
@@ -185,40 +172,32 @@ class DiagramsService:
     def find_all_diagrams(self) -> QuerySet[Diagram]:
         return self.editing.find_all()
 
-    def find_diagram_page(self, input: FindDiagramPage) -> DiagramPage:
-        ordering = DiagramOrdering(
-            field=DiagramOrderField(input.order_by),
-            direction=SortDirection(input.direction),
-        )
-        return self.editing.find_page(input.offset, input.limit, ordering)
+    def find_diagram_page(self, offset: int, limit: int, ordering: DiagramOrdering) -> DiagramPage:
+        return self.editing.find_page(offset, limit, ordering)
 
     def find_diagrams_in_set(self, diagram_set_id: str) -> QuerySet[Diagram]:
         return self.editing.find_in_set(diagram_set_id)
 
-    def find_diagram_set_page(self, diagram_set_id: str, input: FindDiagramPage) -> DiagramPage:
-        ordering = DiagramOrdering(
-            field=DiagramOrderField(input.order_by),
-            direction=SortDirection(input.direction),
-        )
-        return self.editing.find_in_set_page(diagram_set_id, input.offset, input.limit, ordering)
+    def find_diagram_set_page(
+        self, diagram_set_id: str, offset: int, limit: int, ordering: DiagramOrdering
+    ) -> DiagramPage:
+        return self.editing.find_in_set_page(diagram_set_id, offset, limit, ordering)
 
     def apply_command(
         self,
         id: str,
-        input: ApplyDiagramCommand,
+        expected_revision: int,
+        command: DiagramCommand,
     ) -> Diagram:
-        command = DiagramCommand(operation=input.operation, arguments=input.arguments)
-        return self.editing.apply(id, input.expected_revision, command)
+        return self.editing.apply(id, expected_revision, command)
 
     def apply_command_batch(
         self,
         id: str,
-        input: ApplyDiagramCommandBatch,
+        expected_revision: int,
+        commands: tuple[DiagramCommand, ...],
     ) -> DiagramBatchReceipt:
-        commands = tuple(
-            DiagramCommand(operation=command.operation, arguments=command.arguments) for command in input.commands
-        )
-        return self.editing.apply_batch(id, input.expected_revision, commands)
+        return self.editing.apply_batch(id, expected_revision, commands)
 
     def delete_diagram(self, id: str) -> None:
         self.editing.delete(id)

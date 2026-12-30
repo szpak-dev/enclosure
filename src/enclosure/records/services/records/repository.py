@@ -8,7 +8,7 @@ from django.db.models.deletion import ProtectedError
 from pgvector.django import CosineDistance
 from wireup import injectable
 
-from ....core.models import DjangoRepository
+from ....shared.models import DjangoRepository
 from ...errors import RecordConflict, RecordsError
 from ...models import Record, RecordVersion, Resource
 from ..content.model import RecordCategory, RecordDocument, RecordRevision, RecordSnapshot, RecordTag

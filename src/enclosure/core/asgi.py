@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from enclosure.shared.execution import CancellationSignal, RequestCancellationContext
+from ..shared.execution import CancellationSignal, RequestCancellationContext
 
 
 @dataclass(frozen=True)
@@ -55,20 +55,6 @@ class DisconnectAwareApplication:
             await send(message)
 
 
-@dataclass(frozen=True)
-class RoutingApplication:
-    django: ASGIApp
-    mcp: ASGIApp
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "lifespan":
-            await self.mcp(scope, receive, send)
-        elif scope["type"] == "http" and scope["path"].rstrip("/") == "/mcp":
-            await self.mcp(scope, receive, send)
-        else:
-            await self.django(scope, receive, send)
-
-
 class ApplicationFactory:
     def build(self) -> ASGIApp:
         os.environ.setdefault("DJANGO_SETTINGS_MODULE", "enclosure.core.settings")
@@ -81,13 +67,16 @@ class ApplicationFactory:
         if settings.DEBUG:
             django_application = ASGIStaticFilesHandler(django_application)
 
-        from enclosure.mcp.application import McpApplication
+        from modwire_hex.django import DjangoRequest
+
+        from ..shared.http.routes import HttpRoutes
+
+        with DjangoRequest.enter_scope() as scope:
+            routes: HttpRoutes = scope.get(HttpRoutes)
+            application = routes.wrap(django_application)
 
         return DisconnectAwareApplication(
-            application=RoutingApplication(
-                django=django_application,
-                mcp=McpApplication().build(),
-            ),
+            application=application,
             cancellation=RequestCancellationContext(),
         )
 

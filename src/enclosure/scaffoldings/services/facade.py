@@ -3,16 +3,13 @@ from dataclasses import dataclass
 from pydantic import JsonValue
 from wireup import injectable
 
-from enclosure.shared.source_code.package import CodePackage, SourceCodePackage
-
-from ..api.schemas import ReadScaffoldingRenderedFile, RenderScaffolding, ScaffoldingInput
+from ...shared.source_code.package import CodePackage, SourceCodePackage
 from .content.model import ScaffoldingDetail, ScaffoldingPage, ScaffoldingTemplateContent, TemplateManifestPage
 from .content.service import ScaffoldingContentService
 from .registry.model import ScaffoldingCandidate, ScaffoldingValue
 from .registry.repository import ScaffoldingRepository
 from .renderings.model import RenderedFile, RenderedFileContent, RenderingPage
 from .renderings.service import RenderingService
-from .spec.model import ScaffoldingSpec, Template, Variable, VariableType, WriteMode
 from .spec.service import ScaffoldingSpecService
 
 
@@ -24,30 +21,8 @@ class ScaffoldingService:
     spec_service: ScaffoldingSpecService
     content: ScaffoldingContentService
 
-    def candidate(self, input: ScaffoldingInput) -> ScaffoldingCandidate:
-        spec = ScaffoldingSpec(
-            language=input.spec.language,
-            variables=tuple(
-                Variable(name=variable.name, type=VariableType(variable.type)) for variable in input.spec.variables
-            ),
-            templates=tuple(
-                Template(
-                    path=template.path,
-                    content=template.content,
-                    write_mode=WriteMode(template.write_mode),
-                )
-                for template in input.spec.templates
-            ),
-        )
-        return ScaffoldingCandidate(
-            language_id=input.language_id,
-            name=input.name,
-            description=input.description,
-            spec=spec,
-        )
-
-    def create(self, input: ScaffoldingInput) -> ScaffoldingDetail:
-        return self.content.detail(self.repository.create(self.candidate(input)))
+    def create(self, candidate: ScaffoldingCandidate) -> ScaffoldingDetail:
+        return self.content.detail(self.repository.create(candidate))
 
     def get(self, id: str) -> ScaffoldingValue:
         return self.repository.get(id)
@@ -71,8 +46,8 @@ class ScaffoldingService:
     def get_detail(self, id: str) -> ScaffoldingDetail:
         return self.content.detail(self.get(id))
 
-    def update(self, id: str, input: ScaffoldingInput) -> ScaffoldingDetail:
-        return self.content.detail(self.repository.replace(id, self.candidate(input)))
+    def update(self, id: str, candidate: ScaffoldingCandidate) -> ScaffoldingDetail:
+        return self.content.detail(self.repository.replace(id, candidate))
 
     def delete(self, id: str) -> None:
         self.repository.delete(id)
@@ -108,23 +83,27 @@ class ScaffoldingService:
     ) -> TemplateManifestPage:
         return self.content.read_template_manifests(self.get(id), expected_revision, offset, limit)
 
-    def render_page(self, id: str, input: RenderScaffolding) -> RenderingPage:
+    def render_page(self, id: str, parameters: dict[str, JsonValue], offset: int, limit: int) -> RenderingPage:
         scaffolding = self.get(id)
-        prepared = self.spec_service.prepare(scaffolding.spec, input.parameters)
-        return self.renderings.page(scaffolding.id, prepared, input.offset, input.limit)
+        prepared = self.spec_service.prepare(scaffolding.spec, parameters)
+        return self.renderings.page(scaffolding.id, prepared, offset, limit)
 
     def read_rendered_file(
         self,
         id: str,
-        input: ReadScaffoldingRenderedFile,
+        parameters: dict[str, JsonValue],
+        path: str,
+        expected_revision: str,
+        offset: int,
+        limit: int,
     ) -> RenderedFileContent:
         scaffolding = self.get(id)
-        prepared = self.spec_service.prepare(scaffolding.spec, input.parameters)
+        prepared = self.spec_service.prepare(scaffolding.spec, parameters)
         return self.renderings.read_file(
             scaffolding.id,
             prepared,
-            input.path,
-            input.expected_revision,
-            input.offset,
-            input.limit,
+            path,
+            expected_revision,
+            offset,
+            limit,
         )

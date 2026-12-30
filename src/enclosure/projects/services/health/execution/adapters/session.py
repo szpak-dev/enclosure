@@ -7,8 +7,6 @@ import structlog
 from django.db import connections
 from modwire.application import CacheOutcome
 
-from enclosure.diagnostics.services.reporter import CacheDiagnosticsReporter
-
 from .....errors import ProjectsError
 from ..evaluation import HealthWorkerEvaluationService
 from ..model import (
@@ -24,7 +22,7 @@ from ..reporter import HealthPhaseReporter
 
 
 @dataclass(frozen=True)
-class HealthWorkerSession(CacheDiagnosticsReporter, HealthPhaseReporter):
+class HealthWorkerSession(HealthPhaseReporter):
     connection: Connection
     evaluation: HealthWorkerEvaluationService
 
@@ -50,7 +48,7 @@ class HealthWorkerSession(CacheDiagnosticsReporter, HealthPhaseReporter):
             workspace_id=request.source.workspace_id,
         )
         phase_reporter_token = self.evaluation.phases.set_reporter(self)
-        cache_reporter_token = self.evaluation.cache.set_reporter(self)
+        cache_reporter_token = self.evaluation.cache.set_reporter(self.report_cache_outcomes)
         try:
             try:
                 result = self.evaluation.evaluate(request)

@@ -5,7 +5,7 @@ from django.db.models.deletion import ProtectedError
 from pydantic import JsonValue
 from wireup import injectable
 
-from ....core.models import DjangoRepository
+from ....shared.models import DjangoRepository
 from ...errors import RecordsError
 from ...models import Category, CategorySchemaRevision, RecordVersion
 

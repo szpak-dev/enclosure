@@ -19,11 +19,11 @@ from pydantic import JsonValue, TypeAdapter
 from wireup import injectable
 from yaml import YAMLError
 
-from .....diagnostics.services import CacheDiagnosticsContext
 from .....shared.contracts.correspondence import LanguageScope, SourceScan, SourceScanPolicy
 from .....shared.contracts.evidence import FileObservationRevision, FilesystemScope, InventoryCompleteness
 from .....shared.contracts.path import RelativeSourcePath
 from ....errors import ProjectsError
+from ...adapter.outbound.cache_observation_adapter import CacheObservationAdapter
 from ..model import (
     ArchitectureCodeMapObservation,
     ArchitectureReportObservation,
@@ -35,7 +35,7 @@ from ..model import (
 @injectable
 @dataclass(frozen=True)
 class ArchitectureAdapter:
-    cache_diagnostics: CacheDiagnosticsContext
+    cache_diagnostics: CacheObservationAdapter
     application: ModwireApplication = field(default_factory=ModwireApplication.create, init=False)
 
     def observe_files(self, source: ArchitectureSource, scope: FilesystemScope) -> FileObservation:

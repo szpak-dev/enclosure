@@ -2,9 +2,7 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from ....security.services.actors import Actor
-from ....security.services.facade import SecurityService
-from ....shared.contracts.guidance import GuidanceChange, GuidanceImpact, GuidancePreview
+from ....shared.contracts.guidance import GuidanceImpact
 from ....shared.contracts.operating import OperatingContractUpdatePolicy
 from .repository import OperatingContractRepository
 
@@ -13,7 +11,6 @@ from .repository import OperatingContractRepository
 @dataclass(frozen=True)
 class GuidanceImpactService:
     repository: OperatingContractRepository
-    security: SecurityService
 
     def record(self, record_id: str) -> GuidanceImpact:
         return self.audience((record_id,), (), ())
@@ -67,10 +64,3 @@ class GuidanceImpactService:
             scopes=scopes,
             relationships=relationships,
         )
-
-    def preview(self, actor: Actor, change: GuidanceChange, impact: GuidanceImpact) -> GuidancePreview:
-        request = self.security.request_review(actor, change, impact)
-        return self.security.read_review(request.request_id, actor)
-
-    def authorize(self, actor: Actor, change: GuidanceChange, impact: GuidanceImpact, receipt: str) -> None:
-        self.security.consume_review(actor, change, impact, receipt)

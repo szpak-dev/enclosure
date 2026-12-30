@@ -5,7 +5,7 @@ from enum import StrEnum
 
 from django.db import models
 
-from ..core.models import ShortUUIDModel
+from ..shared.models import ShortUUIDModel
 
 
 class DiagramOrderField(StrEnum):

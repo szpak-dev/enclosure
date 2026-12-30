@@ -5,8 +5,7 @@ from typing import ClassVar
 from structlog.stdlib import BoundLogger, get_logger
 from wireup import injectable
 
-from enclosure.diagnostics.services import CacheDiagnosticsContext
-
+from ..adapter.outbound.cache_observation_adapter import CacheObservationAdapter
 from .model import (
     DiagnosticOwner,
     DiagnosticStage,
@@ -22,7 +21,7 @@ from .model import (
 class McpDiagnosticsService:
     logger: ClassVar[BoundLogger] = get_logger(__name__)
 
-    cache: CacheDiagnosticsContext
+    cache: CacheObservationAdapter
 
     def begin(self, request: McpDiagnosticRequest) -> DiagnosticTrace:
         started_ns = perf_counter_ns()

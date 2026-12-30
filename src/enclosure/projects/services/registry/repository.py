@@ -4,7 +4,7 @@ from django.db import transaction
 from django.db.models import QuerySet
 from wireup import injectable
 
-from ....core.models import DjangoRepository
+from ....shared.models import DjangoRepository
 from ... import models
 from .model import ProjectCandidate
 

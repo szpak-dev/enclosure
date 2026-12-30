@@ -5,12 +5,13 @@ from hashlib import sha256
 from django.db import transaction
 from wireup import injectable
 
-from ....security.services.actors import Actor
+from ....shared.contracts.actor import Actor
 from ....shared.contracts.guidance import AffectedBinding, GuidanceChange, GuidanceOperation
 from ....shared.contracts.operating import OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
-from ..adapters.records import RecordsAdapter
+from ..adapter.outbound.approval_adapter import ApprovalAdapter
+from ..adapter.outbound.records_adapter import RecordsAdapter
 from .impact import GuidanceImpactService
 from .model import (
     ConfiguredOperatingContractBinding,
@@ -29,6 +30,7 @@ class OperatingContractsService:
     records: RecordsAdapter
     repository: OperatingContractRepository
     impact: GuidanceImpactService
+    approvals: ApprovalAdapter
 
     def create(self, title: str, authority: str, provenance: str) -> OperatingContract:
         if not title.strip() or not authority.strip() or not provenance.strip():
@@ -49,7 +51,7 @@ class OperatingContractsService:
     ) -> OperatingContractRevision:
         impact = self.impact.publication(contract_id, record_ids)
         contract, change, combined = self.publication(contract_id, record_ids, references)
-        self.impact.authorize(actor, change, impact, receipt)
+        self.approvals.authorize(actor, change, impact, receipt)
         return self._revision(self.repository.create_revision(contract, combined))
 
     def publication_change(
@@ -157,7 +159,7 @@ class OperatingContractsService:
     ) -> models.OperatingContractRevision:
         impact = self.impact.binding(project_id, contract_id)
         revision, change = self.binding(project_id, contract_id, version, update_policy)
-        self.impact.authorize(actor, change, impact, receipt)
+        self.approvals.authorize(actor, change, impact, receipt)
         return revision
 
     @transaction.atomic

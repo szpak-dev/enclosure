@@ -17,7 +17,7 @@ from ....shared.contracts.architecture import (
 from ....shared.contracts.snapshot import DiagramContractSnapshot
 from ....shared.contracts.universal import StructuralDiagramKind
 from ...errors import ProjectsError
-from ..adapters.diagrams import DiagramStructureAdapter
+from ..adapter.outbound.diagram_structure_adapter import DiagramStructureAdapter
 from ..architecture_manifests.compiler import ArchitectureContractCompiler
 from ..architecture_manifests.inventory import ArchitectureInventoryValidator
 from .correspondence import CorrespondenceValidator
@@ -50,7 +50,7 @@ class ArchitectureContractsService:
             if unit.key in unit_keys:
                 raise ProjectsError(f"Architecture contract unit key {unit.key!r} is duplicated.")
             unit_keys.add(unit.key)
-            if self.diagrams.diagrams.get_authoring_context(unit.diagram_set_id) != unit.authoring:
+            if self.diagrams.authoring_context(unit.diagram_set_id) != unit.authoring:
                 raise ProjectsError("Publication authoring context is stale or does not belong to this set.")
             self.correspondence.validate(unit)
             resolved_diagrams: list[DiagramContractSnapshot] = []

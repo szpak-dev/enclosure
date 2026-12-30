@@ -2,9 +2,9 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from .....diagnostics.services import CacheDiagnosticsContext
 from .....shared.contracts.comparison import ArchitectureComparisonConclusion
 from .....shared.contracts.health_storage import HealthScopeRevision, HealthSourceRevision
+from ...adapter.outbound.cache_observation_adapter import CacheObservationAdapter
 from ...architecture_conformance.evidence.service import ArchitectureEvidenceService
 from ...architecture_conformance.service import ArchitectureConformanceService
 from ...reports.adapters.architecture import ArchitectureAdapter
@@ -16,7 +16,7 @@ from .model import CompletedHealthExecutionResult, HealthExecutionPhase, HealthE
 @dataclass(frozen=True)
 class HealthWorkerEvaluationService:
     architecture: ArchitectureAdapter
-    cache: CacheDiagnosticsContext
+    cache: CacheObservationAdapter
     phases: HealthPhaseDiagnostics
     conformance: ArchitectureConformanceService
     evidence: ArchitectureEvidenceService

@@ -2,9 +2,8 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from enclosure.shared.source_code.errors import SourceCodeError
-from enclosure.shared.source_code.package import CodePackage
-
+from ....shared.source_code.errors import SourceCodeError
+from ....shared.source_code.package import CodePackage
 from ...errors import ScaffoldingError
 
 

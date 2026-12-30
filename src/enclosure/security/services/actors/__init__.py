@@ -1,11 +1,9 @@
-from .context import ActorExecutionContext
+from ....shared.contracts.actor import Actor, ActorKind, AuthenticationMethod
 from .contract import BearerIdentityProvider
 from .identity import DjangoSignedBearerIdentityProvider
-from .model import Actor, ActorKind, AuthenticationMethod
 
 __all__ = [
     "Actor",
-    "ActorExecutionContext",
     "ActorKind",
     "AuthenticationMethod",
     "BearerIdentityProvider",

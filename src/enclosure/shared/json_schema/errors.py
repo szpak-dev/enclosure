@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from enclosure.shared import DomainError
+from .. import DomainError
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from .model import Actor
+from ....shared.contracts.actor import Actor
 
 
 class BearerIdentityProvider(ABC):

@@ -4,18 +4,18 @@ from django.db.models import QuerySet
 from wireup import injectable
 
 from ...models import Record, Resource
+from ..adapter.outbound.resource_validation_adapter import ResourceValidationAdapter
 from ..content.model import RecordRevision, RecordSnapshot
 from .embeddings import RecordsEmbeddingsService
 from .model import RecordCandidate, RecordInput, RecordResourceCandidate
 from .repository import RecordRepository
-from .resource_validator import ResourceValidator
 
 
 @injectable
 @dataclass(frozen=True)
 class RecordService:
     repository: RecordRepository
-    resources: ResourceValidator
+    resources: ResourceValidationAdapter
     embeddings: RecordsEmbeddingsService
 
     def create(self, data: RecordInput, schema_version: int) -> Record:
@@ -23,6 +23,13 @@ class RecordService:
 
     def get(self, id: str) -> Record:
         return self.repository.get(id)
+
+    def current_snapshot(self, record_id: str) -> RecordSnapshot:
+        record = self.get(record_id)
+        document = self.repository.document(record)
+        return RecordSnapshot(
+            detail=document.detail(record.id, record.title, record.revision), resources=document.resources
+        )
 
     def get_resource(self, record_id: str, path: str) -> Resource:
         return self.repository.get_resource(record_id, path)

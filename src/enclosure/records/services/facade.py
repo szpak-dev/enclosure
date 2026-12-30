@@ -3,11 +3,12 @@ from dataclasses import dataclass
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.db.models import QuerySet
+from pydantic import JsonValue
 from wireup import injectable
 
-from ...security.services.actors import Actor
+from ...shared.contracts.actor import Actor
 from ...shared.contracts.guidance import GuidanceChange, GuidanceOperation, GuidancePreview
-from ..api import schemas
+from ...shared.contracts.review import GuidanceReview
 from ..errors import RecordConflict, RecordsError
 from ..models import Category, CategorySchemaRevision, Record, Tag
 from .categories.service import CategoryService
@@ -26,12 +27,11 @@ from .content import (
 )
 from .content.model import RecordRevision, RecordSnapshot
 from .content.service import RecordContentService
-from .records.impact import RecordImpact
 from .records.model import RecordInput
 from .records.service import RecordService
 from .tags.service import TagService
 
-__all__ = ["Actor", "RecordConflict", "RecordDetail", "RecordsService"]
+__all__ = ["Actor", "RecordConflict", "RecordDetail", "RecordInput", "RecordsService"]
 
 
 @injectable
@@ -41,13 +41,13 @@ class RecordsService:
     tags: TagService
     records: RecordService
     content: RecordContentService
-    impact: RecordImpact
+    review: GuidanceReview
 
-    def create_category(self, data: schemas.CreateCategory) -> Category:
-        return self.categories.create(data.title, data.content_schema)
+    def create_category(self, title: str, content_schema: dict[str, JsonValue]) -> Category:
+        return self.categories.create(title, content_schema)
 
-    def create_category_detail(self, data: schemas.CreateCategory) -> RecordCategoryDetail:
-        return self.content.category_detail(self.create_category(data))
+    def create_category_detail(self, title: str, content_schema: dict[str, JsonValue]) -> RecordCategoryDetail:
+        return self.content.category_detail(self.create_category(title, content_schema))
 
     def get_category(self, id: str) -> Category:
         return self.categories.get(id)
@@ -68,35 +68,35 @@ class RecordsService:
             limit=limit,
         )
 
-    def update_category(self, id: str, data: schemas.UpdateCategory) -> Category:
-        return self.categories.update(id, data.title)
+    def update_category(self, id: str, title: str) -> Category:
+        return self.categories.update(id, title)
 
     def update_category_detail(
         self,
         id: str,
-        data: schemas.UpdateCategory,
+        title: str,
     ) -> RecordCategoryDetail:
-        return self.content.category_detail(self.update_category(id, data))
+        return self.content.category_detail(self.update_category(id, title))
 
     def update_category_content_schema(
         self,
         id: str,
-        data: schemas.UpdateCategoryContentSchema,
+        content_schema: dict[str, JsonValue],
     ) -> CategorySchemaRevision:
-        return self.categories.update_content_schema(id, data.content_schema)
+        return self.categories.update_content_schema(id, content_schema)
 
     def update_category_content_schema_receipt(
         self,
         id: str,
-        data: schemas.UpdateCategoryContentSchema,
+        content_schema: dict[str, JsonValue],
     ) -> CategorySchemaRevisionReceipt:
-        return self.content.category_schema_receipt(self.update_category_content_schema(id, data))
+        return self.content.category_schema_receipt(self.update_category_content_schema(id, content_schema))
 
     def delete_category(self, id: str) -> None:
         self.categories.delete(id)
 
-    def create_tag(self, data: schemas.WriteTag) -> Tag:
-        return self.tags.create(data.name)
+    def create_tag(self, name: str) -> Tag:
+        return self.tags.create(name)
 
     def get_tag(self, id: str) -> Tag:
         return self.tags.get(id)
@@ -114,21 +114,20 @@ class RecordsService:
             limit=limit,
         )
 
-    def update_tag(self, id: str, data: schemas.WriteTag) -> Tag:
-        return self.tags.update(id, data.name)
+    def update_tag(self, id: str, name: str) -> Tag:
+        return self.tags.update(id, name)
 
     def delete_tag(self, id: str) -> None:
         self.tags.delete(id)
 
     @transaction.atomic
-    def create_record(self, data: schemas.WriteRecord) -> Record:
-        record_input = RecordInput.model_validate(data, from_attributes=True)
-        schema_version = self.categories.current_schema_version(record_input.category_id)
-        self.categories.validate_content(record_input.category_id, schema_version, record_input.content)
-        self.tags.require_all(record_input.tag_ids)
-        return self.records.create(record_input, schema_version)
+    def create_record(self, data: RecordInput) -> Record:
+        schema_version = self.categories.current_schema_version(data.category_id)
+        self.categories.validate_content(data.category_id, schema_version, data.content)
+        self.tags.require_all(data.tag_ids)
+        return self.records.create(data, schema_version)
 
-    def create_record_detail(self, data: schemas.WriteRecord) -> RecordDetail:
+    def create_record_detail(self, data: RecordInput) -> RecordDetail:
         return self.content.record_detail(self.create_record(data))
 
     def get_record(self, id: str) -> Record:
@@ -164,13 +163,12 @@ class RecordsService:
     def read_record_snapshot(self, id: str, revision: int, offset: int, limit: int) -> RecordJsonContent:
         return self.content.read_snapshot(self.records.snapshot(id, revision), offset, limit)
 
-    def replacement(self, id: str, data: schemas.ReplaceRecord) -> tuple[RecordInput, int, GuidanceChange]:
-        current = self.records.snapshot(id, data.expected_revision)
-        proposed = RecordInput.model_validate(data, from_attributes=True)
+    def replacement(self, id: str, proposed: RecordInput, expected_revision: int) -> tuple[int, GuidanceChange]:
+        current = self.records.snapshot(id, expected_revision)
         version = self.records.schema_version(
             current, proposed.category_id, self.categories.current_schema_version(proposed.category_id)
         )
-        return proposed, version, self.content.changes(current, proposed, version)
+        return version, self.content.changes(current, proposed, version)
 
     def restoration(self, id: str, revision: int, expected_revision: int) -> tuple[RecordSnapshot, GuidanceChange]:
         current = self.records.snapshot(id, expected_revision)
@@ -202,26 +200,28 @@ class RecordsService:
     def preview_record_update(
         self,
         id: str,
-        data: schemas.ReplaceRecord,
+        proposed: RecordInput,
+        expected_revision: int,
         actor: Actor,
     ) -> GuidancePreview:
-        impact = self.impact.record(id)
-        self.records.lock_revision(id, data.expected_revision)
-        _, _, change = self.replacement(id, data)
-        return self.impact.preview(actor, change, impact)
+        impact = self.review.impact(id)
+        self.records.lock_revision(id, expected_revision)
+        _, change = self.replacement(id, proposed, expected_revision)
+        return self.review.preview(actor, change, impact)
 
     @transaction.atomic
     def update_record_detail(
         self,
         id: str,
-        data: schemas.ReplaceRecord,
+        proposed: RecordInput,
+        expected_revision: int,
         actor: Actor,
         receipt: str,
     ) -> RecordDetail:
-        impact = self.impact.record(id)
-        proposed, version, change = self.replacement(id, data)
-        self.impact.authorize(actor, change, impact, receipt)
-        return self.content.record_detail(self.records.update(id, proposed, version, data.expected_revision))
+        impact = self.review.impact(id)
+        version, change = self.replacement(id, proposed, expected_revision)
+        self.review.authorize(actor, change, impact, receipt)
+        return self.content.record_detail(self.records.update(id, proposed, version, expected_revision))
 
     @transaction.atomic
     def preview_record_restore(
@@ -231,10 +231,10 @@ class RecordsService:
         expected_revision: int,
         actor: Actor,
     ) -> GuidancePreview:
-        impact = self.impact.record(id)
+        impact = self.review.impact(id)
         self.records.lock_revision(id, expected_revision)
         _, change = self.restoration(id, revision, expected_revision)
-        return self.impact.preview(actor, change, impact)
+        return self.review.preview(actor, change, impact)
 
     @transaction.atomic
     def restore_record(
@@ -245,9 +245,9 @@ class RecordsService:
         actor: Actor,
         receipt: str,
     ) -> RecordDetail:
-        impact = self.impact.record(id)
+        impact = self.review.impact(id)
         source, change = self.restoration(id, revision, expected_revision)
-        self.impact.authorize(actor, change, impact, receipt)
+        self.review.authorize(actor, change, impact, receipt)
         return self.content.record_detail(self.records.restore(id, source, expected_revision))
 
     @transaction.atomic
@@ -257,9 +257,9 @@ class RecordsService:
         expected_revision: int,
         actor: Actor,
     ) -> GuidancePreview:
-        impact = self.impact.record(id)
+        impact = self.review.impact(id)
         self.records.lock_revision(id, expected_revision)
-        return self.impact.preview(actor, self.deletion(id, expected_revision), impact)
+        return self.review.preview(actor, self.deletion(id, expected_revision), impact)
 
     @transaction.atomic
     def delete_record(
@@ -269,8 +269,8 @@ class RecordsService:
         actor: Actor,
         receipt: str,
     ) -> None:
-        impact = self.impact.record(id)
-        self.impact.authorize(actor, self.deletion(id, expected_revision), impact, receipt)
+        impact = self.review.impact(id)
+        self.review.authorize(actor, self.deletion(id, expected_revision), impact, receipt)
         self.records.delete(id, expected_revision)
 
     def read_record_resource(

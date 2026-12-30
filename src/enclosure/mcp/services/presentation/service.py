@@ -4,8 +4,7 @@ from dataclasses import dataclass
 from pydantic import JsonValue, ValidationError
 from wireup import injectable
 
-from enclosure.shared import TemplateService
-
+from ....shared import TemplateService
 from ..bootstrap import AgentBootstrapService
 from ..operations import SirenDocument, ToolCatalogue
 from .errors import PresentationTemplateNotFound

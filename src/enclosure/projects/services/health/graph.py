@@ -5,7 +5,7 @@ from wireup import injectable
 from ....shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
-from ..adapters.records import RecordsAdapter
+from ..adapter.outbound.records_adapter import RecordsAdapter
 from ..contracts.model import ConfiguredOperatingContractBinding, UnconfiguredOperatingContractBinding
 from ..routing.service import WorkspaceRoutingService
 from .model import (

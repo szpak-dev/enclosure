@@ -16,9 +16,9 @@ from sirenity import (
 )
 
 from ...shared.contracts.guidance import GuidancePreview
-from ...shared.http.authentication import DjangoActorAuthenticator
+from ...shared.http.authentication import RequestIdentity
 from ...shared.http.permissions import ReadSecurityPermission, SecurityPermission
-from ..services.facade import Actor, RecordConflict, RecordDetail, RecordsService
+from ..services.facade import Actor, RecordConflict, RecordDetail, RecordInput, RecordsService
 from . import schemas
 
 
@@ -32,7 +32,7 @@ class TagsController(ControllerBase):
         description="Create a tag for classifying records.",
     )
     def create(self, request, body: schemas.WriteTag):
-        tag = DjangoRequest.resolve(request, RecordsService).create_tag(body)
+        tag = DjangoRequest.resolve(request, RecordsService).create_tag(body.name)
         return Status(201, tag)
 
     @siren_pagination(
@@ -81,7 +81,7 @@ class TagsController(ControllerBase):
         tag_id: Annotated[str, Path(description="Record tag identifier.")],
         body: schemas.WriteTag,
     ):
-        return DjangoRequest.resolve(request, RecordsService).update_tag(tag_id, body)
+        return DjangoRequest.resolve(request, RecordsService).update_tag(tag_id, body.name)
 
     @route.delete(
         "/{tag_id}",
@@ -97,6 +97,9 @@ class TagsController(ControllerBase):
 
 @api_controller("/records", tags=["Records"], permissions=[SecurityPermission])
 class RecordsController(ControllerBase):
+    def record_input(self, body: schemas.WriteRecord) -> RecordInput:
+        return RecordInput.model_validate(body, from_attributes=True)
+
     def guarded[T](
         self,
         request: HttpRequest,
@@ -104,7 +107,7 @@ class RecordsController(ControllerBase):
         status: int,
     ) -> Status[T] | Status[schemas.StaleRecord]:
         records = DjangoRequest.resolve(request, RecordsService)
-        actor = DjangoRequest.resolve(request, DjangoActorAuthenticator).bound_actor(request)
+        actor = DjangoRequest.resolve(request, RequestIdentity).bound_actor(request)
         try:
             return Status(status, operation(records, actor))
         except RecordConflict as error:
@@ -118,7 +121,7 @@ class RecordsController(ControllerBase):
         description="Store a categorized, tagged record and its source resources.",
     )
     def create(self, request, body: schemas.WriteRecord):
-        record = DjangoRequest.resolve(request, RecordsService).create_record_detail(body)
+        record = DjangoRequest.resolve(request, RecordsService).create_record_detail(self.record_input(body))
         return Status(201, record)
 
     @siren_pagination(
@@ -163,7 +166,9 @@ class RecordsController(ControllerBase):
         description="Create a category whose JSON Schema validates record content.",
     )
     def create_category(self, request, body: schemas.CreateCategory):
-        category = DjangoRequest.resolve(request, RecordsService).create_category_detail(body)
+        category = DjangoRequest.resolve(request, RecordsService).create_category_detail(
+            body.title, body.content_schema
+        )
         return Status(201, category)
 
     @siren_pagination(
@@ -232,7 +237,7 @@ class RecordsController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, RecordsService).update_category_detail(
             category_id,
-            body,
+            body.title,
         )
 
     @siren_follow_ups(
@@ -264,7 +269,7 @@ class RecordsController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, RecordsService).update_category_content_schema_receipt(
             category_id,
-            body,
+            body.content_schema,
         )
 
     @SirenContinuation(
@@ -525,7 +530,9 @@ class RecordsController(ControllerBase):
     ) -> Status[GuidancePreview] | Status[schemas.StaleRecord]:
         return self.guarded(
             request,
-            lambda records, actor: records.preview_record_update(record_id, body, actor),
+            lambda records, actor: records.preview_record_update(
+                record_id, self.record_input(body), body.expected_revision, actor
+            ),
             200,
         )
 
@@ -544,7 +551,9 @@ class RecordsController(ControllerBase):
     ) -> Status[RecordDetail] | Status[schemas.StaleRecord]:
         return self.guarded(
             request,
-            lambda records, actor: records.update_record_detail(record_id, body, actor, body.receipt),
+            lambda records, actor: records.update_record_detail(
+                record_id, self.record_input(body), body.expected_revision, actor, body.receipt
+            ),
             200,
         )
 

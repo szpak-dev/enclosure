@@ -14,7 +14,7 @@ from ....shared.contracts.explorer import (
 )
 from ....shared.contracts.operating import OperatingContractBindingState
 from ...errors import ProjectsError
-from ..adapters.diagrams import DiagramStructureAdapter
+from ..adapter.outbound.diagram_structure_adapter import DiagramStructureAdapter
 from ..architecture_contracts.service import ArchitectureContractsService
 from ..architecture_manifests.service import ArchitectureManifestService
 from ..contracts.service import OperatingContractsService

@@ -5,7 +5,7 @@ from wireup import injectable
 from ....shared.contracts.operating import OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
-from ..adapters.records import RecordsAdapter
+from ..adapter.outbound.records_adapter import RecordsAdapter
 from ..contracts.model import OperatingContractReference
 from .applicability import GuidanceApplicabilityService
 from .budget import GuidanceBudgetService

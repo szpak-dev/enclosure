@@ -25,7 +25,14 @@ from ...shared.contracts.authoring import (
 )
 from ...shared.contracts.universal import UniversalContractModel
 from ...shared.http.permissions import SecurityPermission
-from ..services.facade import DiagramPng, DiagramsService
+from ..services.facade import (
+    DiagramCommand,
+    DiagramOrderField,
+    DiagramOrdering,
+    DiagramPng,
+    DiagramsService,
+    SortDirection,
+)
 from . import schemas
 
 
@@ -170,8 +177,16 @@ class UniversalModelsController(ControllerBase):
         )
 
 
+class DiagramCollectionController(ControllerBase):
+    def ordering(self, query: schemas.FindDiagramPage) -> DiagramOrdering:
+        return DiagramOrdering(field=DiagramOrderField(query.order_by), direction=SortDirection(query.direction))
+
+    def commands(self, commands: list[schemas.DiagramCommand]) -> tuple[DiagramCommand, ...]:
+        return tuple(DiagramCommand(operation=item.operation, arguments=item.arguments) for item in commands)
+
+
 @api_controller("/diagram-sets", tags=["Diagram sets"], permissions=[SecurityPermission])
-class DiagramSetsController(ControllerBase):
+class DiagramSetsController(DiagramCollectionController):
     @siren_follow_ups(
         http_post,
         "/{diagram_set_id}/authoring-model",
@@ -283,7 +298,7 @@ class DiagramSetsController(ControllerBase):
         description="Create a collection in which an agent can build diagrams for one topic.",
     )
     def create(self, request, body: schemas.CreateDiagramSet):
-        diagram_set = DjangoRequest.resolve(request, DiagramsService).create_set(body)
+        diagram_set = DjangoRequest.resolve(request, DiagramsService).create_set(body.title, body.description)
         return Status(201, diagram_set)
 
     @siren_pagination(
@@ -312,7 +327,9 @@ class DiagramSetsController(ControllerBase):
         description="Return one bounded page of diagram-set summaries.",
     )
     def find_all(self, request, query: Query[schemas.FindDiagramPage]):
-        return DjangoRequest.resolve(request, DiagramsService).find_set_page(query)
+        return DjangoRequest.resolve(request, DiagramsService).find_set_page(
+            query.offset, query.limit, self.ordering(query)
+        )
 
     @route.get(
         "/{diagram_set_id}",
@@ -343,7 +360,8 @@ class DiagramSetsController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, DiagramsService).update_set(
             diagram_set_id,
-            body,
+            body.title,
+            body.description,
         )
 
     @route.delete(
@@ -376,7 +394,8 @@ class DiagramSetsController(ControllerBase):
     ):
         diagram = DjangoRequest.resolve(request, DiagramsService).create_diagram(
             diagram_set_id,
-            body,
+            body.title,
+            body.kind,
         )
         return Status(201, diagram)
 
@@ -398,7 +417,9 @@ class DiagramSetsController(ControllerBase):
     ):
         receipt = DjangoRequest.resolve(request, DiagramsService).create_diagram_batch(
             diagram_set_id,
-            body,
+            body.title,
+            body.kind,
+            self.commands(body.commands),
         )
         return Status(201, receipt)
 
@@ -438,7 +459,9 @@ class DiagramSetsController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, DiagramsService).find_diagram_set_page(
             diagram_set_id,
-            query,
+            query.offset,
+            query.limit,
+            self.ordering(query),
         )
 
     @siren_follow_ups(
@@ -492,7 +515,7 @@ class DiagramSetsController(ControllerBase):
 
 
 @api_controller("/diagrams", tags=["Diagrams"], permissions=[SecurityPermission])
-class DiagramsController(ControllerBase):
+class DiagramsController(DiagramCollectionController):
     @http_get(
         "/{diagram_id}/png",
         response=schemas.DiagramPng,
@@ -550,7 +573,9 @@ class DiagramsController(ControllerBase):
         description="Return one bounded page of diagram summaries.",
     )
     def find_all(self, request, query: Query[schemas.FindDiagramPage]):
-        return DjangoRequest.resolve(request, DiagramsService).find_diagram_page(query)
+        return DjangoRequest.resolve(request, DiagramsService).find_diagram_page(
+            query.offset, query.limit, self.ordering(query)
+        )
 
     @SirenContinuation(
         http_get,
@@ -636,7 +661,8 @@ class DiagramsController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, DiagramsService).update_diagram(
             diagram_id,
-            body,
+            body.expected_revision,
+            body.title,
         )
 
     @route.delete(
@@ -665,7 +691,8 @@ class DiagramsController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, DiagramsService).apply_command(
             diagram_id,
-            body,
+            body.expected_revision,
+            DiagramCommand(operation=body.operation, arguments=body.arguments),
         )
 
     @route.post(
@@ -683,5 +710,6 @@ class DiagramsController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, DiagramsService).apply_command_batch(
             diagram_id,
-            body,
+            body.expected_revision,
+            self.commands(body.commands),
         )

@@ -5,9 +5,9 @@ from django.conf import settings
 from django.core import signing
 from wireup import injectable
 
+from ....shared.contracts.actor import Actor
+from ....shared.contracts.credentials import InvalidBearerTokenError
 from .contract import BearerIdentityProvider
-from .errors import InvalidBearerTokenError
-from .model import Actor
 
 
 @injectable(as_type=BearerIdentityProvider)

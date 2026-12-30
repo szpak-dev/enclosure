@@ -236,3 +236,28 @@ def test_record_catalogue_attacks_preserve_every_public_resource() -> None:
     assert client.get(tag_url).json() == tag_before
     assert client.get("/api/records/categories").json() == categories_before
     assert client.get("/api/records/tags").json() == tags_before
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("invalid", ["unknownDiagram", "---\ntitle: unclosed", "   "])
+def test_mermaid_attachment_requires_a_known_diagram_and_preserves_its_source(invalid: str) -> None:
+    client = Client()
+    category, tag = create_dependencies(client)
+    data = record_input(category["id"], tag["id"])
+    resource = {"path": "example.mmd", "language": "mermaid", "content": invalid}
+    data["resources"] = [resource]
+
+    rejected = client.post("/api/records", data=data, content_type="application/json")
+    assert rejected.status_code == 422
+    assert client.get("/api/records").json()["items"] == []
+
+    resource["content"] = "---\ntitle: Example\n---\nflowchart LR\n    A --> B\n"
+    created = client.post("/api/records", data=data, content_type="application/json")
+    assert created.status_code == 201
+    saved = created.json()
+    response = client.get(
+        f"/api/records/{saved['id']}/resources/content",
+        {"path": resource["path"], "expected_revision": saved["resources"][0]["revision"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == resource["content"]

@@ -8,8 +8,7 @@ from typing import cast
 
 from modwire.application import CacheOutcome
 
-from enclosure.shared.execution import CancellationSignal
-
+from ......shared.execution import CancellationSignal
 from ..model import (
     CompletedHealthExecutionResult,
     HealthCacheOutcomeDiagnostic,

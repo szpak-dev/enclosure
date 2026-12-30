@@ -7,26 +7,20 @@ from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 from pydantic import AnyHttpUrl
 
-from enclosure.security.errors import SecurityAuthenticationError
-from enclosure.security.services.actors import Actor, ActorKind, AuthenticationMethod, BearerIdentityProvider
-from enclosure.security.services.actors.errors import InvalidBearerTokenError
+from ....shared.contracts.actor import Actor, ActorKind, AuthenticationMethod
+from ....shared.contracts.credentials import InvalidBearerTokenError
+from ...services.adapter.outbound.actor_credentials_adapter import ActorCredentialsAdapter
 
 
 @dataclass(frozen=True)
 class McpTokenVerifierAdapter:
-    bearer: BearerIdentityProvider
+    credentials: ActorCredentialsAdapter
 
     async def verify_token(self, token: str) -> AccessToken | None:
         try:
-            actor = self.bearer.authenticate(token)
+            return self.credentials.access_token(token)
         except InvalidBearerTokenError:
             return None
-        return AccessToken(
-            token=token,
-            client_id=actor.kind.value,
-            scopes=list(actor.permissions),
-            subject=actor.id,
-        )
 
 
 @dataclass(frozen=True)
@@ -42,7 +36,7 @@ class McpActorAuthenticator:
             )
         access_token = get_access_token()
         if access_token is None or access_token.subject is None:
-            raise SecurityAuthenticationError("mcp_bearer_token_missing")
+            raise InvalidBearerTokenError("mcp_bearer_token_missing")
         return Actor(
             id=access_token.subject,
             kind=ActorKind(access_token.client_id),

@@ -3,9 +3,8 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from enclosure.shared.source_code.package import CodePackage, SourceCodePackage
-from enclosure.shared.source_code.renderer import SourceCodeRenderer
-
+from ....shared.source_code.package import CodePackage, SourceCodePackage
+from ....shared.source_code.renderer import SourceCodeRenderer
 from ...errors import ScaffoldingError
 from ..spec.model import PreparedScaffolding, WriteMode
 from .model import RenderedFile, RenderedFileContent, RenderedFileManifest, RenderingPage

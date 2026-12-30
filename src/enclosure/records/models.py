@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import models
 from pgvector.django import VectorField
 
-from ..core.models import ShortUUIDModel
+from ..shared.models import ShortUUIDModel
 
 
 class Category(ShortUUIDModel):

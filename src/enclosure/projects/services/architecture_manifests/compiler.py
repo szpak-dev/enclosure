@@ -12,7 +12,7 @@ from ....shared.contracts.assertions import (
 from ....shared.contracts.manifest import ArchitectureContractManifestUnit, ArchitectureDiagramRevision
 from ....shared.contracts.universal import StructuralDiagramKind
 from ...errors import ProjectsError
-from ..adapters.diagrams import DiagramStructureAdapter
+from ..adapter.outbound.diagram_structure_adapter import DiagramStructureAdapter
 from .compilers.classes import ClassSignatureCompiler
 from .compilers.placements import ArchitectureClassPlacementCompiler
 from .compilers.tree import TreeStructureCompiler
