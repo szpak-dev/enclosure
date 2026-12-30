@@ -1,3 +1,7 @@
+import type {
+  JSONSchema7Type as JsonValue,
+  JSONSchema7Object as JsonObject,
+} from "json-schema";
 import { RecordSource } from "./RecordSource";
 import {
   Action,
@@ -24,9 +28,7 @@ export enum RecordFailure {
   GuidanceReview = "shared_authority_approval_required",
 }
 
-export type JsonValue =
-  string | number | boolean | null | JsonValue[] | JsonObject;
-export type JsonObject = { [name: string]: JsonValue };
+export type { JsonValue, JsonObject };
 export type Available<T> =
   { kind: "available"; value: T } | { kind: "unavailable" };
 export type RecordTag = { id: string; name: string };
@@ -64,7 +66,7 @@ export type RecordChoice = { value: string; label: string; target: Target };
 
 export class RecordContract {
   object(value: unknown): Record<string, unknown> {
-    if (typeof value !== "object" || value === null || Array.isArray(value))
+    if (typeof value !== "object" || !value || Array.isArray(value))
       throw new Error("The server returned an incomplete Records document.");
     return Object.fromEntries(Object.entries(value));
   }
@@ -89,7 +91,7 @@ export class RecordContract {
 
   json(value: unknown): JsonValue {
     if (
-      value === null ||
+      (typeof value === "object" && !value) ||
       typeof value === "string" ||
       typeof value === "boolean"
     )

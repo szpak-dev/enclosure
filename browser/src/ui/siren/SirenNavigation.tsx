@@ -68,11 +68,9 @@ export function SirenNavigation({
                   {group.resources.map((resource) => (
                     <NavLink
                       active={sameTarget(activeTarget, resource.target)}
-                      aria-current={
-                        sameTarget(activeTarget, resource.target)
-                          ? "page"
-                          : undefined
-                      }
+                      {...(sameTarget(activeTarget, resource.target)
+                        ? { "aria-current": "page" as const }
+                        : {})}
                       component="a"
                       href={`#${href(resource.target)}`}
                       key={resource.id}

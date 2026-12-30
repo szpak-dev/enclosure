@@ -10,25 +10,26 @@ export function readFormValues(
   controls: readonly FormControl[],
   registeredValues: ReadonlyMap<string, unknown>,
 ): FormValues {
-  return Object.fromEntries(
-    controls.map(({ name, valueType }) => {
-      if (registeredValues.has(name)) return [name, registeredValues.get(name)];
-      const entries = formData.getAll(name);
-
-      if (valueType === "array") {
-        return [name, entries.filter((value) => value !== "")];
-      }
-      if (valueType === "boolean") return [name, entries.length > 0];
-      if (valueType === "number" && entries[0] !== "") {
-        return [name, Number(entries[0])];
-      }
-
-      return [
+  const values = new Map<string, unknown>();
+  for (const { name, valueType } of controls) {
+    if (registeredValues.has(name)) {
+      values.set(name, registeredValues.get(name));
+      continue;
+    }
+    const entries = formData.getAll(name);
+    if (valueType === "boolean") values.set(name, entries.length > 0);
+    else if (valueType === "array" || entries.length > 1)
+      values.set(
         name,
-        entries.length > 1
-          ? entries.filter((value) => value !== "")
-          : entries[0],
-      ];
-    }),
-  );
+        entries.filter((value) => value !== ""),
+      );
+    else if (entries.length === 1) {
+      const [value] = entries;
+      values.set(
+        name,
+        valueType === "number" && value !== "" ? Number(value) : value,
+      );
+    }
+  }
+  return Object.fromEntries(values);
 }

@@ -43,12 +43,7 @@ export class RecordsPreview extends Component<PreviewProps, PreviewSession> {
   render(): ReactNode {
     return (
       <SirenActionExecutionProvider
-        execute={async (action, values) => {
-          const result = await this.client.execute(action, values);
-          return result === null
-            ? { kind: "empty" }
-            : { kind: "entity", entity: result };
-        }}
+        execute={(action, values) => this.client.execute(action, values)}
       >
         <Stack component="main" p="md">
           {this.state.error ? (
@@ -69,8 +64,9 @@ export class RecordsPreview extends Component<PreviewProps, PreviewSession> {
               onFollow={(target) => void this.follow(target)}
               onRefresh={() => void this.follow(this.target)}
               onSubmit={(action: Action, values: Record<string, unknown>) => {
-                void this.client.execute(action, values).then((entity) => {
-                  if (entity !== null) this.setState({ entity });
+                void this.client.execute(action, values).then((result) => {
+                  if (result.kind === "entity")
+                    this.setState({ entity: result.entity });
                 });
               }}
             />

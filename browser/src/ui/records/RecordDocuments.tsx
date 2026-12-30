@@ -24,7 +24,7 @@ function RecordDocumentView(props: SirenEntityProps): ReactNode {
     offset === 0 &&
     Array.from(content).length === total &&
     data.has_more === false;
-  const document = complete ? new RecordSource(content) : undefined;
+  const document = complete && new RecordSource(content);
   return (
     <ResourcePage
       title={title}

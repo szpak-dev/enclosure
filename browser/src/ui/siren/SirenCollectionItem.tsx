@@ -1,6 +1,5 @@
 import { EmbeddedLink, type SubEntity, type Target } from "@siren-js/client";
 import { NavLink, Stack, Text } from "@mantine/core";
-import type { ReactElement } from "react";
 import { RelativeTime } from "../time/RelativeTime";
 import { collectionItemPresentation } from "./SirenLabels";
 
@@ -23,22 +22,24 @@ export function SirenCollectionItem({
       : (item.links.find((link) => link.rel.includes("self")) ??
         item.links.find((link) => !link.rel.includes("self")));
   const presentation = collectionItemPresentation(item, index, ambiguousTitle);
-  const description: ReactElement | string | undefined =
+  const description =
     presentation.kind === "title-and-description" ? (
       presentation.description
     ) : presentation.kind === "title-and-updated-at" ? (
       <RelativeTime prefix="Updated " timestamp={presentation.updatedAt} />
-    ) : undefined;
+    ) : (
+      false
+    );
 
   if (!target) {
     return (
       <Stack gap={0} py="xs">
         <Text>{presentation.title}</Text>
-        {description ? (
+        {description && (
           <Text c="dimmed" size="sm">
             {description}
           </Text>
-        ) : null}
+        )}
         <Text c="dimmed" size="xs">
           No destination advertised.
         </Text>

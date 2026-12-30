@@ -43,8 +43,8 @@ export type Finding = {
   kind: "missing" | "mismatched" | "unexpected" | "unverified";
   assertion_reference: Reference;
   coordinate: Coordinate;
-  detail: string | null;
-  reason: string | null;
+  detail?: string;
+  reason?: string;
   differences: { coordinate: Coordinate; expected: Fact; observed: Fact }[];
 };
 export type Omission = {
@@ -61,15 +61,42 @@ export type CheckResult = {
   omissions: Omission[];
 };
 export type Outline = {
-  publication_id: string | null;
-  manifest_digest: string | null;
+  publication_id?: string;
+  manifest_digest?: string;
   types: { identity: Identity; name: string }[];
   assertions: {
     assertion: Assertion;
     coordinate: Coordinate;
-    language: string | null;
+    language?: string;
   }[];
 };
+export function readOutline(properties: object): Outline {
+  const { publication_id, manifest_digest, assertions, types } =
+    properties as Outline;
+  return {
+    ...(publication_id ? { publication_id } : {}),
+    ...(manifest_digest ? { manifest_digest } : {}),
+    types,
+    assertions: assertions.map(({ assertion, coordinate, language }) =>
+      language
+        ? { assertion, coordinate, language }
+        : { assertion, coordinate },
+    ),
+  };
+}
+
+export function readCheck(properties: object): CheckResult {
+  const { notices, ...check } = properties as CheckResult;
+  return {
+    ...check,
+    notices: notices.map(({ detail, reason, ...finding }) => ({
+      ...finding,
+      ...(detail ? { detail } : {}),
+      ...(reason ? { reason } : {}),
+    })),
+  };
+}
+
 export function referenceKey(ref: Reference): string {
   switch (ref.kind) {
     case "coverage":

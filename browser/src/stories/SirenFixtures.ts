@@ -9,6 +9,10 @@ import {
 } from "@siren-js/client";
 
 export class SirenFixtures {
+  response(status: number, body?: BodyInit): Response {
+    return new Response(body, { status });
+  }
+
   link(href: string, rel: string[], title: string): Link {
     return Object.assign(new Link(), {
       class: [],

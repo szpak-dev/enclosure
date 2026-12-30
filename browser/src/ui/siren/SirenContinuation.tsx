@@ -19,10 +19,8 @@ export function SirenContinuation({
     ([name]) => name === "limit",
   )?.[1];
   const pageSize =
-    typeof limit === "number" || typeof limit === "string"
-      ? String(limit)
-      : undefined;
-  if (!previous && !next && !pageSize) return null;
+    typeof limit === "number" || typeof limit === "string" ? String(limit) : "";
+  if (!previous && !next && !pageSize) return <></>;
 
   return (
     <Group justify="space-between">
@@ -34,7 +32,7 @@ export function SirenContinuation({
         <span />
       )}
       <Group>
-        {previous ? (
+        {previous && (
           <Button
             component="a"
             href={`#${previous.href}`}
@@ -46,8 +44,8 @@ export function SirenContinuation({
           >
             {linkLabel(previous)}
           </Button>
-        ) : null}
-        {next ? (
+        )}
+        {next && (
           <Button
             component="a"
             href={`#${next.href}`}
@@ -59,7 +57,7 @@ export function SirenContinuation({
           >
             {linkLabel(next)}
           </Button>
-        ) : null}
+        )}
       </Group>
     </Group>
   );

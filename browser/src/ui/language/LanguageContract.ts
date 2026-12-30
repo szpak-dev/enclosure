@@ -21,7 +21,7 @@ export class LanguageContract {
         "Language metadata is missing. Reload to retrieve the complete resource.",
       );
     const raw: unknown = entity.properties;
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    if (typeof raw !== "object" || !raw || Array.isArray(raw))
       throw new Error(
         "Language metadata is missing. Reload to retrieve the complete resource.",
       );

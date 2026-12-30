@@ -98,7 +98,7 @@ function SymbolRow({
   return (
     <Accordion
       key={String(facts.failed)}
-      defaultValue={facts.failed ? "finding" : null}
+      {...(facts.failed ? { defaultValue: "finding" } : {})}
       variant="default"
       chevronSize={14}
     >

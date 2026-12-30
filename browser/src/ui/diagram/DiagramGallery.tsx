@@ -25,24 +25,26 @@ export function DiagramGallery({
   onLoad,
   onSubmit,
 }: DiagramGalleryProps) {
-  const [collection, setCollection] =
-    useState<Entity<DiagramCollectionProperties> | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [state, setState] = useState<
+    | { kind: "loading" }
+    | { kind: "ready"; collection: Entity<DiagramCollectionProperties> }
+    | { kind: "failed"; message: string }
+  >({ kind: "loading" });
   const properties = entity.properties as DiagramSetProperties;
 
   const loadCollection = useCallback(async () => {
-    setError(null);
-    setIsLoading(true);
+    setState({ kind: "loading" });
     try {
       const loaded = await onLoad(collectionTarget);
       if (!isOrderedDiagramCollection(loaded))
         throw new Error("Diagram collection ordering is unavailable.");
-      setCollection(loaded);
+      setState({ kind: "ready", collection: loaded });
     } catch (reason) {
-      setError(reason as Error);
-    } finally {
-      setIsLoading(false);
+      setState({
+        kind: "failed",
+        message:
+          reason instanceof Error ? reason.message : "Diagram loading failed.",
+      });
     }
   }, [collectionTarget, onLoad]);
 
@@ -55,15 +57,15 @@ export function DiagramGallery({
       <Stack>
         <div>
           <Title order={1}>{properties.title}</Title>
-          {properties.description ? (
+          {properties.description && (
             <Text c="dimmed">{properties.description}</Text>
-          ) : null}
+          )}
         </div>
 
-        {error ? (
+        {state.kind === "failed" && (
           <Alert color="red" role="alert" title="Unable to load diagrams">
             <Stack gap="xs">
-              {error.message}
+              {state.message}
               <Button
                 onClick={() => void loadCollection()}
                 size="xs"
@@ -73,17 +75,19 @@ export function DiagramGallery({
               </Button>
             </Stack>
           </Alert>
-        ) : null}
+        )}
 
-        {isLoading ? (
+        {state.kind === "loading" ? (
           <Text role="status">Loading diagrams…</Text>
-        ) : collection ? (
+        ) : state.kind === "ready" ? (
           <DiagramCollection
-            collection={collection}
+            collection={state.collection}
             onFollow={onFollow}
             onLoad={onLoad}
           />
-        ) : null}
+        ) : (
+          <></>
+        )}
 
         <SirenActions
           actions={entity.actions}

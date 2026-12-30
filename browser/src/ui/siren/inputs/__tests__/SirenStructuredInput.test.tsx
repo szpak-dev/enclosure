@@ -70,6 +70,26 @@ function field(name: string, type: string, value?: unknown): Field {
 afterEach(cleanup);
 
 describe("SirenStructuredInput", () => {
+  it("keeps an initially empty text input controlled through typing and clearing", () => {
+    const errors = vi.spyOn(console, "error");
+    try {
+      render(
+        <MantineProvider>
+          <SirenActionForm action={action([])} onSubmit={vi.fn()} />
+        </MantineProvider>,
+      );
+      const input = screen.getByRole("textbox", { name: "example_property" });
+      expect(input).toHaveValue("");
+      for (const value of ["First", "", "Second"]) {
+        fireEvent.change(input, { target: { value } });
+        expect(input).toHaveValue(value);
+      }
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it("initializes a new JSON object instead of rendering Undefined", async () => {
     const onSubmit = vi.fn();
     const exampleAction = Object.assign(new Action(), {

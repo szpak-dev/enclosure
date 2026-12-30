@@ -139,7 +139,8 @@ export function RecordRows({
 }
 
 export function RecordValue({ value }: { value: JsonValue }): ReactNode {
-  if (value === null) return <Code>null</Code>;
+  if (typeof value === "object" && !value)
+    return <Code>{JSON.stringify(value)}</Code>;
   if (typeof value === "string")
     return (
       <Text style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
@@ -164,7 +165,7 @@ export function RecordValue({ value }: { value: JsonValue }): ReactNode {
   return entries.length ? (
     <Stack gap="md">
       {entries.map(([name, item]) =>
-        typeof item === "object" && item !== null ? (
+        typeof item === "object" && item ? (
           <Accordion key={name} variant="contained">
             <Accordion.Item value={name}>
               <Accordion.Control>{name}</Accordion.Control>
@@ -207,7 +208,8 @@ export class RecordContent extends Component<
           <RecordValue value={this.props.value} />
         ) : (
           <Code block>
-            {this.props.source ?? JSON.stringify(this.props.value, null, 2)}
+            {this.props.source ??
+              JSON.stringify(this.props.value, (_, item) => item, 2)}
           </Code>
         )}
       </Stack>

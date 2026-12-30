@@ -205,6 +205,52 @@ def test_registration_cannot_start_with_a_stale_record(
     assert result.json()["guidance"][0]["title"] == client.get(url).json()["title"]
 
 
+def bind_replacement(client: Client, admin_client: Client, project: str, record_id: str) -> None:
+    binding = f"/api/projects/{project}/operating-contract-binding"
+    contract_id = client.get(binding).json()["contract"]["id"]
+    contract = f"/api/projects/operating-contracts/{contract_id}"
+    proposal = {"record_ids": [record_id]}
+    preview = previewed(client, contract + "/revision-preview", proposal, admin_client)
+    publication = client.post(contract + "/revisions", preview, content_type=JSON)
+    assert publication.status_code == 201, publication.content
+    change = {"contract_id": contract_id, "version": publication.json()["version"], "update_policy": "pinned"}
+    result = client.put(binding, previewed(client, binding + "-preview", change, admin_client), content_type=JSON)
+    assert result.status_code == 200, result.content
+
+
+def test_malformed_guidance_cannot_enter_scopes_and_a_bound_source_can_be_replaced(
+    client: Client, admin_client: Client, dependencies: dict[str, str], tmp_path: Path
+) -> None:
+    python_project(tmp_path)
+    registered = client.post("/api/projects", registration(discover(client, tmp_path), dependencies), content_type=JSON)
+    project = registered.json()["project"]["id"]
+    url = f"/api/records/{dependencies['record_id']}"
+    draft = {
+        "title": "Project context",
+        "category_id": dependencies["category_id"],
+        "content": {"guidance": "not a list"},
+        "tag_ids": [dependencies["tag_id"]],
+        "resources": [],
+    }
+    revision = previewed(client, url + "/update-preview", {**draft, "expected_revision": 1}, admin_client)
+    response = client.put(url, revision, content_type=JSON)
+    assert response.status_code == 200, response.content
+    scope = f"/api/projects/{project}/guidance-scopes"
+    assert client.put(scope, {"record_ids": [dependencies["record_id"]]}, content_type=JSON).status_code == 422
+    assert client.get(scope).json()["items"] == []
+    request = {"root": str(tmp_path), "task": "Example"}
+    context = client.post("/api/projects/workspace-contexts", request, content_type=JSON).json()
+    assert context["readiness"] == "incomplete"
+    assert context["guidance"] == []
+    assert "mandatory_guidance_unavailable" in {item["code"] for item in context["receipt"]["diagnostics"]}
+    replacement = client.post("/api/records", {**draft, "content": {"guidance": ["Valid"]}}, content_type=JSON)
+    bind_replacement(client, admin_client, project, replacement.json()["id"])
+    context = client.post("/api/projects/workspace-contexts", request, content_type=JSON).json()
+    assert context["readiness"] == "ready"
+    assert context["guidance"][0]["guidance"] == ["Valid"]
+    assert client.get(url).json() == response.json()
+
+
 def test_detaching_supplemental_guidance_cannot_remove_authority(
     client: Client, dependencies: dict[str, str], tmp_path: Path
 ) -> None:
@@ -339,6 +385,32 @@ def test_schema_review_requires_the_exact_schema_and_project_audience(
     assert client.put(url, payload, content_type=JSON).json()["version"] == 2
     assert client.put(url, payload, content_type=JSON).status_code == 409
     assert client.get(category).json()["schema_version"] == 2
+
+    first, second = (tmp_path / name for name in ("first", "second"))
+    request = {"root": str(first), "task": "Example"}
+    context_url = "/api/projects/workspace-contexts"
+    stale = client.post(context_url, request, content_type=JSON).json()
+    assert stale["readiness"] == "incomplete"
+    original_url = f"/api/records/{dependencies['record_id']}"
+    original = client.get(original_url).json()
+    replacement = client.post(
+        "/api/records",
+        {
+            "title": original["title"],
+            "category_id": dependencies["category_id"],
+            "tag_ids": [dependencies["tag_id"]],
+            "content": {"example": "New mandatory field"},
+            "resources": [],
+        },
+        content_type=JSON,
+    ).json()
+    assert replacement["schema_version"] == 2
+    bind_replacement(client, admin_client, stale["project_id"], replacement["id"])
+    assert client.post(context_url, request, content_type=JSON).json()["readiness"] == "ready"
+    other = client.post(context_url, {**request, "root": str(second)}, content_type=JSON).json()
+    assert other["readiness"] == "incomplete"
+    assert other["guidance"][0]["id"] == dependencies["record_id"]
+    assert client.get(original_url).json() == original
 
 
 @pytest.mark.django_db(transaction=True)

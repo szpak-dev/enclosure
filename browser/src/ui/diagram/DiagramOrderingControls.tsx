@@ -36,7 +36,7 @@ const directions = [
   { label: "Descending", value: DiagramSortDirection.Descending },
 ];
 
-function orderField(value: string | null): DiagramOrderField {
+function orderField(value: unknown): DiagramOrderField {
   switch (value) {
     case DiagramOrderField.CreatedAt:
       return DiagramOrderField.CreatedAt;

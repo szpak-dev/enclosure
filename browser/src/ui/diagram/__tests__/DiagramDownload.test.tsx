@@ -119,7 +119,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each([
+it.each<[string, Record<string, unknown>, string?]>([
   ["wrong diagram", { diagram_id: "example-other" }],
   ["stale revision", { revision: 2 }],
   ["wrong width", { width: 1 }],
@@ -129,15 +129,19 @@ it.each([
   ["invalid PNG", { content: btoa("Example invalid image payload") }],
   ["wrong media type", { media_type: "text/html" }],
   ["empty content", { content: "" }],
-  ["missing filename", { filename: undefined }],
+  ["missing filename", {}, "filename"],
   ["damaged digest", { content_revision: "example-corrupt" }],
-])("rejects %s without saving a file", async (_name, changes) => {
+])("rejects %s without saving a file", async (_name, changes, omit) => {
   const document = await diagramPngFixtures.document();
   loadExport.mockResolvedValue(
     sirenFixtures.entity(
       ["diagram-png"],
       "Example PNG",
-      { ...document.properties, ...changes },
+      Object.fromEntries(
+        Object.entries({ ...document.properties, ...changes }).filter(
+          ([key]) => key !== omit,
+        ),
+      ),
       [],
       [],
       [],

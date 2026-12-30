@@ -59,20 +59,22 @@ function RenderingResult({ actions, entity, values }: RenderingResultProps) {
   const files = pages.loaded.flatMap((page) =>
     scaffoldingPresentation.renderedFiles(page.properties),
   );
-  const hasMore = scaffoldingPresentation.boolean(
+  const hasMore = scaffoldingPresentation.value(
     pages.current.properties,
     "has_more",
   );
-  const pageLimit = scaffoldingPresentation.integer(
+  const pageLimit = scaffoldingPresentation.value(
     pages.current.properties,
     "limit",
   );
-  const nextPageOffset = scaffoldingPresentation.integer(
+  const nextPageOffset = scaffoldingPresentation.value(
     pages.current.properties,
     "next_offset",
   );
   const canLoadMore =
-    hasMore === true && pageLimit !== undefined && nextPageOffset !== undefined;
+    hasMore === true &&
+    Number.isInteger(pageLimit) &&
+    Number.isInteger(nextPageOffset);
   const parameters = values.parameters;
 
   useEffect(() => {
@@ -128,12 +130,11 @@ function RenderingResult({ actions, entity, values }: RenderingResultProps) {
                             });
                             return;
                           }
-                          const returnedContent =
-                            scaffoldingPresentation.string(
-                              response.entity.properties,
-                              "content",
-                            );
-                          if (returnedContent === undefined) {
+                          const returnedContent = scaffoldingPresentation.value(
+                            response.entity.properties,
+                            "content",
+                          );
+                          if (typeof returnedContent !== "string") {
                             setContent({
                               kind: "failed",
                               message:
@@ -170,18 +171,18 @@ function RenderingResult({ actions, entity, values }: RenderingResultProps) {
           This scaffolding produced an empty source package.
         </Alert>
       )}
-      {pageFailure ? (
+      {pageFailure && (
         <Alert color="red" role="alert" title="Unable to continue rendering">
           {pageFailure}
         </Alert>
-      ) : null}
-      {hasMore === true && !canLoadMore ? (
+      )}
+      {hasMore === true && !canLoadMore && (
         <Alert color="red.9" title="Rendering continuation unavailable">
           The server reported more rendered files without a complete limit and
           next offset.
         </Alert>
-      ) : null}
-      {canLoadMore ? (
+      )}
+      {canLoadMore && (
         <Button
           loading={loadingPage}
           onClick={() => {
@@ -219,23 +220,23 @@ function RenderingResult({ actions, entity, values }: RenderingResultProps) {
         >
           Load more rendered files
         </Button>
-      ) : null}
-      {content.kind === "loading" ? (
+      )}
+      {content.kind === "loading" && (
         <Text role="status">Loading rendered content…</Text>
-      ) : null}
-      {content.kind === "failed" ? (
+      )}
+      {content.kind === "failed" && (
         <Alert color="red" role="alert" title="Rendered content unavailable">
           {content.message}
         </Alert>
-      ) : null}
-      {content.kind === "ready" ? (
+      )}
+      {content.kind === "ready" && (
         <RenderedContentPanel
           actions={actions}
           content={content}
           parameters={parameters}
           setContent={setContent}
         />
-      ) : null}
+      )}
     </Stack>
   );
 }
@@ -254,15 +255,15 @@ function RenderedContentPanel({
   setContent,
 }: RenderedContentPanelProps) {
   const execution = useSirenActionExecution();
-  const nextOffset = scaffoldingPresentation.integer(
+  const nextOffset = scaffoldingPresentation.value(
     content.entity.properties,
     "next_offset",
   );
-  const hasMore = scaffoldingPresentation.boolean(
+  const hasMore = scaffoldingPresentation.value(
     content.entity.properties,
     "has_more",
   );
-  const limit = scaffoldingPresentation.integer(
+  const limit = scaffoldingPresentation.value(
     content.entity.properties,
     "limit",
   );
@@ -277,10 +278,10 @@ function RenderedContentPanel({
   const canLoadMore =
     hasMore === true &&
     execution.kind === "available" &&
-    nextOffset !== undefined &&
-    limit !== undefined &&
-    revision !== undefined &&
-    path !== undefined;
+    Number.isInteger(nextOffset) &&
+    Number.isInteger(limit) &&
+    !!revision &&
+    !!path;
   return (
     <Paper p="lg" radius="md" withBorder>
       <Stack>
@@ -325,11 +326,11 @@ function RenderedContentPanel({
                       });
                       return;
                     }
-                    const returnedContent = scaffoldingPresentation.string(
+                    const returnedContent = scaffoldingPresentation.value(
                       response.entity.properties,
                       "content",
                     );
-                    if (returnedContent === undefined) {
+                    if (typeof returnedContent !== "string") {
                       setContent({
                         kind: "failed",
                         message:

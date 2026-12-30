@@ -129,7 +129,10 @@ class TestOperatingContractInvariants:
         assert response.json()["receipt"]["diagnostics"] == [
             {
                 "code": "guidance_revision_stale",
-                "message": "Bound guidance uses an obsolete category schema revision. Review and republish it.",
+                "message": (
+                    "Bound guidance uses an obsolete schema. Create a new record under the current schema, "
+                    "preserve the content, tags and resources, then review, publish and bind the replacement."
+                ),
                 "guidance_ids": [dependencies["record_id"]],
             }
         ]

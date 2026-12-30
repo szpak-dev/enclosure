@@ -1,6 +1,6 @@
 from typing import TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 
 class GuidanceContent(TypedDict, total=False):
@@ -19,12 +19,15 @@ class WorkspaceGuidance(BaseModel):
     summary: str
     authority: str
     revision: str
-    record_version: int = Field(exclude=True)
+    record_version: int
     schema_revision: int
     current_schema_revision: int
     applies_when: tuple[str, ...]
     guidance: tuple[str, ...]
     checks: tuple[str, ...]
+
+    def budget_characters(self) -> int:
+        return len(self.model_dump_json(exclude={"record_version"}))
 
 
 class WorkspaceGuidanceResolution(BaseModel):

@@ -359,5 +359,11 @@ class TestHealthGuidanceInvariants:
         assert context.json()["receipt"]["omissions"] == []
         assert health.status_code == 200
         assert health.json()["healthy"] is True
+        confirmed = client.get(
+            f"/api/projects/{project['id']}/workspaces/{workspace['id']}/architecture-health-findings",
+            query_params={"expected_revision": health.json()["revision"], "offset": 0, "limit": 1},
+        )
+        assert confirmed.status_code == 200, confirmed.content
+        assert confirmed.json()["revision"] == health.json()["revision"]
         assert health.json()["failures"] == []
         assert {finding["rule"] for finding in health.json()["advisories"]} == {"unreachable-guidance"}

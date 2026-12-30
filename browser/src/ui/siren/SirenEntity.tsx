@@ -80,7 +80,7 @@ export function SirenEntity({
             )
             .map(([name]) => name)}
         />
-        {entity === root ? null : (
+        {entity !== root && (
           <SirenRelatedResources
             onFollow={onFollow}
             resources={navigableResources(entity)}

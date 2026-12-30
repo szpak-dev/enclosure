@@ -17,19 +17,19 @@ const GENERIC_TITLES = new Set([
   "response",
 ]);
 
-function text(value: unknown): string | undefined {
-  if (typeof value !== "string" && typeof value !== "number") return undefined;
+function text(value: unknown): string {
+  if (typeof value !== "string" && typeof value !== "number") return "";
   const result = String(value).trim();
-  return result || undefined;
+  return result;
 }
 
-function title(value: unknown): string | undefined {
+function title(value: unknown): string {
   const result = text(value);
   return result &&
     !GENERIC_TITLES.has(result.toLowerCase()) &&
     !/summary$/i.test(result)
     ? result
-    : undefined;
+    : "";
 }
 
 function humanize(value: string): string {
@@ -56,28 +56,28 @@ function pluralize(value: string): string {
   return `${value}s`;
 }
 
-function resourceClass(classes: string[]): string | undefined {
+function resourceClass(classes: string[]): string {
   const className = [...classes]
     .reverse()
     .find((candidate) => !GENERIC_CLASSES.has(candidate.toLowerCase()));
-  return className ? humanize(className) : undefined;
+  return className ? humanize(className) : "";
 }
 
-function linkPath(link: { href: string }): string | undefined {
+function linkPath(link: { href: string }): string {
   try {
     const path = new URL(link.href.toString(), window.location.origin).pathname;
     const segment = path.split("/").filter(Boolean).at(-1);
-    return segment ? humanize(segment) : undefined;
+    return segment ? humanize(segment) : "";
   } catch {
-    return undefined;
+    return "";
   }
 }
 
-function selfLink(value: object): Link | undefined {
+function selfLink(value: object): Link | false {
   const links = (value as { links?: unknown }).links;
   return Array.isArray(links)
-    ? (links as Link[]).find((link) => link.rel.includes("self"))
-    : undefined;
+    ? (links as Link[]).find((link) => link.rel.includes("self")) || false
+    : false;
 }
 
 function properties(item: object): Record<string, unknown> {
@@ -86,13 +86,13 @@ function properties(item: object): Record<string, unknown> {
     : {};
 }
 
-function identifyingProperty(item: object): string | undefined {
+function identifyingProperty(item: object): string {
   const entries = Object.entries(properties(item));
   const display = entries.find(
     ([name, value]) => /^(title|name|label)$/i.test(name) && text(value),
   );
   if (display) return text(display[1]);
-  return undefined;
+  return "";
 }
 
 export function collectionLabel(entity: Entity): string {
@@ -107,14 +107,14 @@ export function collectionLabel(entity: Entity): string {
 
 export function entityLabel(entity: Entity): string {
   return (
-    identifyingProperty(entity) ??
-    title(entity.title) ??
-    resourceClass(entity.class) ??
+    identifyingProperty(entity) ||
+    title(entity.title) ||
+    resourceClass(entity.class) ||
     "Resource"
   );
 }
 
-export function itemTitle(item: SubEntity): string | undefined {
+export function itemTitle(item: SubEntity): string {
   return title(item.title);
 }
 
@@ -127,7 +127,7 @@ export function collectionItemLabel(
   if (identity) return identity;
   const projected = itemTitle(item);
   if (projected && !ambiguousTitle) return projected;
-  const className = resourceClass(item.class) ?? "Resource";
+  const className = resourceClass(item.class) || "Resource";
   return `${className} ${index + 1}`;
 }
 
@@ -159,7 +159,7 @@ export function collectionItemPresentation(
       updatedAt,
     };
   const description =
-    text(itemProperties.description) ?? text(itemProperties.summary);
+    text(itemProperties.description) || text(itemProperties.summary);
   if (description && description !== primary)
     return { kind: "title-and-description", title: primary, description };
   return { kind: "title", title: primary };
@@ -172,11 +172,11 @@ export function linkLabel(link: Link): string {
       ? pluralize(humanize(projected))
       : projected;
   return (
-    linkPath(link) ??
+    linkPath(link) ||
     link.rel
       .filter((relation) => relation !== "self")
       .map(humanize)
-      .find(Boolean) ??
+      .find(Boolean) ||
     "Resource"
   );
 }

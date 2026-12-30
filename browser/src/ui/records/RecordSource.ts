@@ -12,7 +12,7 @@ import type { JsonObject, JsonValue } from "./RecordContract";
 
 type RecordValue<T extends JsonValue = JsonValue> = { content: T; payload: T };
 
-export class AmbiguousArrayEdit extends Error {}
+export class AmbiguousRecordEdit extends Error {}
 
 export class RecordSource {
   private readonly root: Node;
@@ -28,7 +28,11 @@ export class RecordSource {
   formatted(): string {
     return applyEdits(
       this.source,
-      format(this.source, undefined, this.formatting),
+      format(
+        this.source,
+        { offset: 0, length: this.source.length },
+        this.formatting,
+      ),
     );
   }
 
@@ -44,16 +48,37 @@ export class RecordSource {
 
   editedField(after: JsonObject, path: JSONPath): string {
     if (!path.length) throw new Error("Use JSON to edit this field safely.");
-    let value: JsonValue | undefined = after;
+    let value: JsonValue = after;
     for (const key of path) {
-      if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) {
-        value = undefined;
-        break;
-      }
-      value = Array.isArray(value) ? value[Number(key)] : value[key];
+      if (!value || typeof value !== "object") return this.removeField(path);
+      const entries: [string, JsonValue][] = Object.entries(value);
+      const entry = entries.find(([name]) => name === String(key));
+      if (!entry) return this.removeField(path);
+      value = entry[1];
     }
     const previous = findNodeAtLocation(this.root, path);
-    if (previous?.type === "array" && Array.isArray(value)) {
+    if (previous?.type === "object") {
+      // Generated forms can send the entire object for a single added or renamed key.
+      // Only patch additions when every saved child is still accounted for.
+      if (!value || typeof value !== "object" || Array.isArray(value))
+        throw new AmbiguousRecordEdit();
+      const original = this.object(previous, false).content;
+      for (const [name, child] of Object.entries(original)) {
+        if (
+          !Object.hasOwn(value, name) ||
+          JSON.stringify(value[name]) !== JSON.stringify(child)
+        )
+          throw new AmbiguousRecordEdit();
+      }
+      const additions = Object.keys(value).filter(
+        (name) => !Object.hasOwn(original, name),
+      );
+      if (!additions.length) return this.source;
+      if (additions.length !== 1) throw new AmbiguousRecordEdit();
+      return this.editedField(after, [...path, ...additions]);
+    }
+    if (previous?.type === "array") {
+      if (!Array.isArray(value)) throw new AmbiguousRecordEdit();
       const originals = previous.children ?? [];
       const tokens = new Map<string, string[]>();
       for (const item of originals) {
@@ -63,20 +88,22 @@ export class RecordSource {
           item.offset + item.length,
         );
         const group = tokens.get(key) ?? [];
-        if (group.length && group[0] !== source) throw new AmbiguousArrayEdit();
+        if (group.length && group[0] !== source)
+          throw new AmbiguousRecordEdit();
         group.push(source);
         tokens.set(key, group);
       }
       let matched = 0;
       const items = Array.from(value, (item) => {
-        const key = JSON.stringify(item ?? null);
+        const key = JSON.stringify(item);
+        if (!key) throw new AmbiguousRecordEdit();
         const saved = tokens.get(key)?.pop();
-        if (saved === undefined) return key;
+        if (!saved) return key;
         matched++;
         return saved;
       });
       if (matched < Math.min(value.length, originals.length))
-        throw new AmbiguousArrayEdit();
+        throw new AmbiguousRecordEdit();
       const next =
         this.source.slice(0, previous.offset) +
         "[" +
@@ -89,6 +116,22 @@ export class RecordSource {
       this.source,
       modify(this.source, path, value, { formattingOptions: this.formatting }),
     );
+  }
+
+  private removeField(path: JSONPath): string {
+    const node = findNodeAtLocation(this.root, path);
+    if (!node) return this.source;
+    const field = node.parent?.type === "property" ? node.parent : node;
+    const siblings = field.parent?.children ?? [];
+    const index = siblings.indexOf(field);
+    if (index < 0) throw new Error("Missing field in the saved document.");
+    const prior = siblings[index - 1];
+    const next = siblings[index + 1];
+    const start = prior ? prior.offset + prior.length : field.offset;
+    const end = !prior && next ? next.offset : field.offset + field.length;
+    return new RecordSource(
+      this.source.slice(0, start) + this.source.slice(end),
+    ).formatted();
   }
 
   read(): RecordValue<JsonObject> {

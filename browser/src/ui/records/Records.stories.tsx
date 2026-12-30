@@ -211,7 +211,7 @@ export const NestedFieldEdits: Story = {
     };
     await expect(
       body.getByRole("textbox", { name: "Content JSON" }),
-    ).toHaveValue(JSON.stringify(expected, null, 2));
+    ).toHaveValue(JSON.stringify(expected, (_, item) => item, 2));
     await userEvent.click(body.getByRole("button", { name: "Review changes" }));
     await userEvent.click(
       await body.findByRole("button", { name: "Save changes" }),
@@ -232,7 +232,7 @@ export const HistoricalSchema: Story = {
     ).toBeVisible();
     await expect(
       body.getByRole("textbox", { name: "Content JSON" }),
-    ).toHaveValue(JSON.stringify(normal.content, null, 2));
+    ).toHaveValue(JSON.stringify(normal.content, (_, item) => item, 2));
     await expect(
       body.queryByRole("radio", { name: "Fields" }),
     ).not.toBeInTheDocument();
@@ -370,6 +370,29 @@ export const Tags: Story = {
     );
     await expect(
       await canvas.findByRole("button", { name: "Rename tag" }),
+    ).toBeVisible();
+  },
+};
+export const TagDeletionApproval: Story = {
+  args: { initial: PreviewPage.Tag, scenario: PreviewState.Approval },
+  parameters: {
+    msw: { handlers: new RecordsPreviewData(PreviewState.Approval).handlers() },
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(body.getByRole("button", { name: "Delete tag" }));
+    await userEvent.click(
+      await body.findByRole("button", { name: "Continue" }),
+    );
+    const drawer = await body.findByRole("dialog", { name: "Delete tag" });
+    await userEvent.click(
+      within(drawer).getByRole("button", { name: "Delete tag" }),
+    );
+    await expect(
+      await within(drawer).findByText("One-time approval required"),
+    ).toBeVisible();
+    await expect(
+      within(drawer).getByRole("link", { name: "Open review in a new tab" }),
     ).toBeVisible();
   },
 };

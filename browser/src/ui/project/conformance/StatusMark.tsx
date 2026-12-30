@@ -18,7 +18,7 @@ const marks = {
 export function StatusMark({ facts }: { facts: EvidenceCounts }) {
   const scheme = useComputedColorScheme();
   const status = facts.status;
-  if (!status) return null;
+  if (!status) return <></>;
   const { icon: Icon, color } = marks[status];
   return (
     <Box

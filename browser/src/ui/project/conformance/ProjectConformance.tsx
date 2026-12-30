@@ -10,10 +10,10 @@ import {
 import { type Action, type Link, type Target } from "@siren-js/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspaceCheck } from "./useWorkspaceCheck";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { SirenEntityProps } from "../../siren/SirenEntity";
 import { projectPresentation } from "../ProjectPresentation";
-import type { Outline } from "./contracts";
+import { readOutline, type Outline } from "./contracts";
 import { indexOutline } from "./indexing";
 import { evidenceIndex, Outcome } from "./outcomes";
 import { OutcomeFilter } from "./OutcomeFilter";
@@ -26,14 +26,10 @@ type Workspace = { root: string; active: boolean; target: Target };
 function workspaceLabel(workspace: Workspace) {
   return workspace.active ? `${workspace.root} · Active` : workspace.root;
 }
-type Loaded<T> =
-  | { kind: "ready"; value: T }
-  | { kind: "loading" }
-  | { kind: "error"; message: string };
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "The request failed.";
 
-async function workspaces(link: Link | undefined, load: Load) {
+async function workspaces(load: Load, link?: Link) {
   const options: Workspace[] = [];
   let pageLink = link;
   while (pageLink) {
@@ -64,22 +60,26 @@ function WorkspaceView({
   reloadOutline: () => void;
   reloadChoices: () => void;
   outline: Outline;
-  options: Workspace[] | undefined;
-  workspace: Workspace | undefined;
-  setSelected: (root: string | null) => void;
+  options: Workspace[];
+  workspace?: Workspace;
+  setSelected: (root: string) => void;
   workspaceCheck: ReturnType<typeof useWorkspaceCheck>;
 }) {
   const { check, completed, freshness, ready, restoreError } = workspaceCheck;
   const stale =
     !!completed && completed.manifest_digest !== outline.manifest_digest;
-  const result = stale ? undefined : completed;
-  const [picked, setPicked] = useState<string>();
+  const result = !stale && completed;
+  const [picked, setPicked] = useState("");
   const [selectedFilter, setFilter] = useState(Outcome.All);
   const filter = result ? selectedFilter : Outcome.All;
-  const index = useMemo(() => indexOutline(outline, result), [outline, result]);
+  const index = useMemo(
+    () => (result ? indexOutline(outline, result) : indexOutline(outline)),
+    [outline, result],
+  );
   const evidence = useMemo(() => evidenceIndex(index.files), [index]);
-  const unverified =
-    result?.notices.filter((note) => note.kind === "unverified").length ?? 0;
+  const unverified = result
+    ? result.notices.filter((note) => note.kind === "unverified").length
+    : 0;
   const summary =
     result &&
     [
@@ -105,12 +105,13 @@ function WorkspaceView({
                   value: item.root,
                   label: workspaceLabel(item),
                 }))}
-                value={workspace?.root ?? null}
+                value={workspace?.root ?? ""}
                 placeholder="Select workspace"
                 onChange={(value) => {
                   setFilter(Outcome.All);
+                  if (typeof value !== "string") return;
                   setSelected(value);
-                  setPicked(undefined);
+                  setPicked("");
                 }}
                 allowDeselect={false}
               />
@@ -156,7 +157,7 @@ function WorkspaceView({
             title={new Date(completed.checked_at).toLocaleString()}
           >
             Last checked{" "}
-            {new Date(completed.checked_at).toLocaleString(undefined, {
+            {new Date(completed.checked_at).toLocaleString([], {
               dateStyle: "short",
               timeStyle: "short",
             })}
@@ -199,7 +200,7 @@ function WorkspaceView({
         </Alert>
       )}
       <FileExplorer
-        key={JSON.stringify([filter, result?.revision])}
+        key={JSON.stringify(result ? [filter, result.revision] : [filter])}
         picked={picked}
         setPicked={setPicked}
         index={index}
@@ -219,67 +220,58 @@ export function ProjectConformance({
   onLoad,
 }: {
   outlineLink: Action;
-  diagramAction?: Action | undefined;
-  coverageAction?: Action | undefined;
-  workspaceLink: Link | undefined;
+  diagramAction?: Action;
+  coverageAction?: Action;
+  workspaceLink?: Link;
   onLoad: Load;
 }) {
-  const [outline, setOutline] = useState<Loaded<Outline>>({ kind: "loading" });
+  const outline = useQuery({
+    queryKey: ["conformance-outline", outlineLink.href.toString()],
+    queryFn: async () =>
+      readOutline((await onLoad(outlineLink.href)).properties),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
   const client = useQueryClient();
   const choicesKey = [
     "project-workspaces",
     outlineLink.href.toString(),
-    workspaceLink?.href.toString(),
+    ...(workspaceLink ? [workspaceLink.href.toString()] : []),
   ];
   const bindings = useQuery({
     queryKey: choicesKey,
-    queryFn: () => workspaces(workspaceLink, onLoad),
+    queryFn: () => workspaces(onLoad, workspaceLink),
     retry: false,
   });
-  const [selected, setSelected] = useState<string | null>(null);
-  const options = bindings.data;
+  const [selected, setSelected] = useState("");
+  const options = bindings.data ?? [];
   const workspace =
-    options?.find((item) => item.root === selected) ??
-    options?.find((item) => item.active) ??
-    (options?.length === 1 ? options[0] : undefined);
+    options.length === 1
+      ? options[0]
+      : (options.find((item) => item.root === selected) ??
+        options.find((item) => item.active));
   const workspaceCheck = useWorkspaceCheck(
     outlineLink.href.toString(),
-    workspace?.target,
-    outline.kind === "ready" ? outline.value.manifest_digest : null,
     onLoad,
+    workspace?.target,
+    outline.data?.manifest_digest,
   );
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let current = true;
-    setOutline({ kind: "loading" });
-    void onLoad(outlineLink.href)
-      .then((response) => {
-        if (current)
-          setOutline({ kind: "ready", value: response.properties as Outline });
-      })
-      .catch((error) => {
-        if (current) setOutline({ kind: "error", message: message(error) });
-      });
-    return () => {
-      current = false;
-    };
-  }, [outlineLink, onLoad, retry]);
-  if (outline.kind === "loading")
+  if (outline.isPending)
     return <Skeleton role="status" aria-label="Loading conformance" h={32} />;
-  if (outline.kind === "error")
+  if (outline.isError)
     return (
       <Alert color="red" title="Conformance unavailable">
-        {outline.message}{" "}
+        {message(outline.error)}{" "}
         <Button
           size="compact-xs"
           variant="subtle"
-          onClick={() => setRetry(retry + 1)}
+          onClick={() => void outline.refetch()}
         >
           Retry
         </Button>
       </Alert>
     );
-  if (!outline.value.manifest_digest)
+  if (!outline.data.manifest_digest || !outline.data.publication_id)
     return (
       <Text c="dimmed" size="sm">
         No accepted architecture contract.
@@ -287,26 +279,31 @@ export function ProjectConformance({
     );
   return (
     <Stack gap="sm">
+      {outline.isFetching && (
+        <Text role="status" size="xs">
+          Refreshing accepted design…
+        </Text>
+      )}
       {bindings.isError && (
         <Alert title="Workspaces unavailable">{message(bindings.error)}</Alert>
       )}
       <AcceptedSources.Provider
         value={{
-          publication: outline.value.publication_id,
-          diagram: diagramAction,
-          coverage: coverageAction,
+          publication: outline.data.publication_id,
+          ...(diagramAction ? { diagram: diagramAction } : {}),
+          ...(coverageAction ? { coverage: coverageAction } : {}),
         }}
       >
         <WorkspaceView
           key={outlineLink.href.toString()}
-          workspace={workspace}
+          {...(workspace ? { workspace } : {})}
           setSelected={setSelected}
           workspaceCheck={workspaceCheck}
-          reloadOutline={() => setRetry((value) => value + 1)}
+          reloadOutline={() => void outline.refetch()}
           reloadChoices={() =>
             void client.invalidateQueries({ queryKey: choicesKey })
           }
-          outline={outline.value}
+          outline={outline.data}
           options={options}
         />
       </AcceptedSources.Provider>

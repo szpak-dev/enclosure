@@ -1,12 +1,8 @@
 import { parse, type Entity } from "@siren-js/client";
 
-type ErrorProperties = Record<string, unknown>;
+import { isRecord } from "./isRecord";
 
-function record(value: unknown): ErrorProperties | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as ErrorProperties)
-    : undefined;
-}
+type ErrorProperties = Record<string, unknown>;
 
 function location(value: unknown): (string | number)[] {
   const values = Array.isArray(value)
@@ -36,11 +32,9 @@ function locationLabel(values: (string | number)[]): string {
   );
 }
 
-function violationMessage(value: ErrorProperties): string | undefined {
+function violationMessage(value: ErrorProperties): string {
   const message = value.msg ?? value.message ?? value.detail;
-  return typeof message === "string" && message.trim()
-    ? message.trim()
-    : undefined;
+  return typeof message === "string" && message.trim() ? message.trim() : "";
 }
 
 function detailValues(properties: ErrorProperties): unknown {
@@ -55,12 +49,11 @@ function detailValues(properties: ErrorProperties): unknown {
 function detailText(value: unknown): string {
   if (Array.isArray(value))
     return value.map(detailText).filter(Boolean).join(", ");
-  const values = record(value);
-  if (values)
-    return Object.entries(values)
+  if (isRecord(value))
+    return Object.entries(value)
       .map(([name, item]) => `${name}: ${detailText(item)}`)
       .join("; ");
-  return value == null ? String(value) : String(value);
+  return String(value ?? "");
 }
 
 function errorDetails(
@@ -77,8 +70,8 @@ function errorDetails(
       details.push(item.trim());
       return;
     }
-    const violation = record(item);
-    if (!violation) return;
+    if (!isRecord(item)) return;
+    const violation = item;
     const message = violationMessage(violation);
     if (!message) return;
     const path = location(
@@ -96,7 +89,7 @@ function errorDetails(
         .join(" ");
   });
 
-  if (!details.length && value != null) {
+  if (!details.length) {
     const fallback = detailText(value);
     if (fallback) details.push(fallback);
   }
@@ -139,7 +132,7 @@ export async function sirenResponseError(
     const payload = (await response.clone().json()) as Record<string, unknown>;
     const entity = await parse(payload);
     const { details, fieldErrors } = errorDetails(entity, new Set(fields));
-    const title = entity.title?.trim() || undefined;
+    const title = entity.title?.trim() ?? "";
     const detail = details.join(" ");
     const message = [title, detail].filter(Boolean).join(": ") || fallback;
     return new SirenResponseError(

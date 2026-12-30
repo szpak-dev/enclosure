@@ -42,17 +42,14 @@ const outline: Outline = {
   assertions: [
     ...["VERSION", "tools/build.ts", "about.md"].map((path) => ({
       assertion: { ...file, element_id: path, path },
-      language: null,
       coordinate: { ...coord, path, facet: "file" },
     })),
     {
       assertion: file,
-      language: null,
       coordinate: { ...coord, facet: "file" },
     },
     {
       assertion: { ...file, element_id: "archive", path: emptyFile },
-      language: null,
       coordinate: { ...coord, path: emptyFile, facet: "file" },
     },
     {
@@ -139,7 +136,7 @@ const locations = [
   { path: "/workspace", root: "/work/catalog" },
   { path: "/staging", root: "/work/staging/catalog" },
 ];
-function workspaceOptions(active: string | null) {
+function workspaceOptions(active: string) {
   return locations.map(({ root, path }) =>
     fixture.embeddedEntity(
       ["workspace"],
@@ -156,7 +153,7 @@ const savedChecks = new Map<string, CheckResult>();
 function loader(
   design: Outline = outline,
   comparison: CheckResult = result,
-  initialActive: string | null = "/workspace",
+  initialActive: string = "/workspace",
 ) {
   let active = initialActive;
   return async (target: Target): Promise<Entity> => {
@@ -205,7 +202,9 @@ function loader(
         );
       case "/stage-latest":
       case "/latest":
-        return document({ completed: savedChecks.get(href) ?? null });
+        return document(
+          savedChecks.has(href) ? { completed: savedChecks.get(href) } : {},
+        );
       case "/stage-check":
       case "/check":
         active = href === "/check" ? "/workspace" : "/staging";
@@ -311,8 +310,6 @@ export const Keyboard: Story = {
 export const Empty: Story = {
   args: {
     onLoad: loader({
-      publication_id: null,
-      manifest_digest: null,
       types: [],
       assertions: [],
     }),
@@ -386,8 +383,6 @@ function finding(
     kind,
     assertion_reference: reference,
     coordinate,
-    reason: null,
-    detail: null,
     differences: [],
   };
 }
@@ -811,7 +806,7 @@ export const LastCheckedWorkspace: Story = {
 };
 export const NoActiveWorkspace: Story = {
   render: function Example(args) {
-    const [onLoad] = useState(() => loader(outline, result, null));
+    const [onLoad] = useState(() => loader(outline, result, ""));
     return <ProjectConformance {...args} onLoad={onLoad} />;
   },
   play: async ({ canvasElement }) => {

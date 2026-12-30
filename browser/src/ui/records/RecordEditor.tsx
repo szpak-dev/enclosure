@@ -21,7 +21,7 @@ import { useMediaQuery } from "@mantine/hooks";
 import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, createRef, type ReactNode } from "react";
 import { generateForm } from "@rjsf/mantine";
-import { AmbiguousArrayEdit, RecordSource } from "./RecordSource";
+import { AmbiguousRecordEdit, RecordSource } from "./RecordSource";
 import { getDefaultRegistry, type IChangeEvent } from "@rjsf/core";
 import {
   getUiOptions,
@@ -35,6 +35,7 @@ import Ajv2020 from "ajv/dist/2020";
 import { SirenResponseError } from "../../client/SirenError";
 import { RecordReview, ReviewChanges } from "./RecordReview";
 import { RecordContent } from "./RecordPrimitives";
+import { ControlledInput } from "../form/ControlledInput";
 import { Form } from "../form/Form";
 import {
   useSirenActionExecution,
@@ -500,7 +501,7 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
         ) : exact ? (
           <Alert title="Exact JSON editing">
             {this.state.sourceRequired
-              ? "This array change could alter saved values. The previous draft is intact. Make the change directly in JSON."
+              ? "This change could alter other saved values. The previous draft is intact. Make the change directly in JSON."
               : "Edit the source directly so numeric input and field names stay intact."}
           </Alert>
         ) : (
@@ -535,7 +536,10 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
               schema={schema.content.schema}
               validator={this.validator}
               formData={parsed.value}
-              templates={{ ArrayFieldTitleTemplate: RecordArrayTitle }}
+              templates={{
+                BaseInputTemplate: ControlledInput,
+                ArrayFieldTitleTemplate: RecordArrayTitle,
+              }}
               idPrefix="record-content"
               fields={{ SchemaField: RecordSchemaField }}
               experimental_defaultFormStateBehavior={{
@@ -566,7 +570,7 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
                     ),
                   });
                 } catch (reason) {
-                  if (!(reason instanceof AmbiguousArrayEdit)) throw reason;
+                  if (!(reason instanceof AmbiguousRecordEdit)) throw reason;
                   this.setState({ sourceRequired: true, mode: "json" });
                 }
               }}
@@ -612,9 +616,9 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
                     required
                     searchable
                     data={data.categories}
-                    value={draft.categoryId || null}
+                    value={draft.categoryId}
                     onChange={(value) =>
-                      this.change({ categoryId: value === null ? "" : value })
+                      this.change({ categoryId: value ?? "" })
                     }
                     error={this.error(errors, "category_id")}
                     nothingFoundMessage="No matching categories"
@@ -686,10 +690,10 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
                                 required
                                 searchable
                                 data={data.languages}
-                                value={resource.language || null}
+                                value={resource.language}
                                 onChange={(language) =>
                                   this.resource(index, {
-                                    language: language === null ? "" : language,
+                                    language: language ?? "",
                                   })
                                 }
                               />

@@ -1,6 +1,6 @@
 import type { Action } from "@siren-js/client";
 import { createContext, useContext, type ReactNode } from "react";
-import type { ActionExecutionResult } from "../../app/useSirenBrowser";
+import type { ActionExecutionResult } from "../../client/SirenClient";
 
 export type SirenActionExecutor = (
   action: Action,

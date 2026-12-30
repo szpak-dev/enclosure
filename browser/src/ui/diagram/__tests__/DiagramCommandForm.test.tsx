@@ -285,7 +285,7 @@ describe("DiagramCommandForm", () => {
           422,
           "/advertised-command-target",
           "Validation failed",
-          undefined,
+          "Validation",
           [],
           { arguments: "Invalid arguments" },
         ),
@@ -320,7 +320,7 @@ describe("DiagramCommandForm", () => {
           "revision conflict",
         ),
       )
-      .mockResolvedValueOnce(undefined);
+      .mockImplementationOnce(async () => {});
     const onLoad = loader();
     const { view } = renderForm({
       onLoad,

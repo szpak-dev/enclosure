@@ -5,7 +5,7 @@ import {
   useComputedColorScheme,
   VisuallyHidden,
 } from "@mantine/core";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, createRef, useState } from "react";
 import { MermaidRenderer, type MermaidTheme } from "./MermaidRenderer";
 import { MermaidViewport } from "./MermaidViewport";
 
@@ -27,7 +27,7 @@ export function MermaidEmbed({
   source,
   title,
 }: MermaidEmbedProps) {
-  const host = useRef<HTMLDivElement>(null);
+  const [host] = useState(() => createRef<HTMLDivElement>());
   const renderingId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const colorScheme = useComputedColorScheme();
   const theme: MermaidTheme = colorScheme === "dark" ? "dark" : "default";
@@ -91,10 +91,10 @@ export function MermaidEmbed({
         loaderProps={{ "aria-hidden": true }}
         visible={state.status === "loading"}
       />
-      {state.status === "loading" ? (
+      {state.status === "loading" && (
         <VisuallyHidden role="status">Loading Mermaid preview</VisuallyHidden>
-      ) : null}
-      {state.status === "error" ? (
+      )}
+      {state.status === "error" && (
         <Alert
           color="red"
           role="alert"
@@ -104,7 +104,7 @@ export function MermaidEmbed({
         >
           {state.message}
         </Alert>
-      ) : null}
+      )}
       <MermaidViewport
         host={host}
         key={`${diagramId}:${revision}:${theme}`}

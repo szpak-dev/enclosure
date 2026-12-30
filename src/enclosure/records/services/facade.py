@@ -79,29 +79,13 @@ class RecordsService:
     ) -> RecordCategoryDetail:
         return self.content.category_detail(self.update_category(id, title))
 
-    def schema_proposal(self, id: str, schema: dict[str, JsonValue]) -> tuple[Category, GuidanceChange, GuidanceImpact]:
-        self.review.lock()
-        category, members = self.categories.publication(id)
-        impact = self.review.impact(tuple(key for key, _, _, _ in members))
-        return category, self.content.schema_change(category, members, schema), impact
-
     def update_category_content_schema_receipt(
         self,
         id: str,
         content_schema: dict[str, JsonValue],
         actor: Actor,
     ) -> CategorySchemaRevisionReceipt:
-        schema = self.categories.valid_schema(content_schema)
-        with transaction.atomic():
-            category, change, impact = self.schema_proposal(id, schema)
-            if not impact.has_authority():
-                return self.content.category_schema_receipt(self.categories.update_content_schema(category, schema))
-            review = self.review.preview(actor, change, impact)
-        with transaction.atomic():
-            category, current, audience = self.schema_proposal(id, schema)
-            self.review.authorize(actor, current, audience, review.receipt)
-            revision = self.categories.update_content_schema(category, schema)
-            return self.content.category_schema_receipt(revision)
+        return self.content.publish_schema(id, content_schema, actor)
 
     def delete_category(self, id: str) -> None:
         self.categories.delete(id)

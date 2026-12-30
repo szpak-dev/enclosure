@@ -163,7 +163,7 @@ export class RecordLoader {
   private isSchema(value: unknown): value is RJSFSchema {
     return (
       typeof value === "object" &&
-      value !== null &&
+      !!value &&
       !Array.isArray(value) &&
       this.validator.validateSchema(value) === true
     );
@@ -241,10 +241,9 @@ export class RecordLoader {
   ): Promise<string> {
     const seen = new Set<string>();
     let content = "";
+    this.visit(seen, target);
+    let page = firstPage ?? (await this.load(target));
     while (true) {
-      this.visit(seen, target);
-      const page = firstPage ?? (await this.load(target));
-      firstPage = undefined;
       const data = contract.object(page.properties);
       if (
         contract.string(data.revision) !== revision ||
@@ -274,6 +273,8 @@ export class RecordLoader {
           "The source document returned an invalid continuation.",
         );
       target = next.value;
+      this.visit(seen, target);
+      page = await this.load(target);
     }
   }
 

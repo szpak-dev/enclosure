@@ -1,3 +1,4 @@
+import { isRecord } from "../../client/isRecord";
 import {
   Action,
   EmbeddedLink,
@@ -59,21 +60,9 @@ export class ScaffoldingPresentation {
     return "Not reported";
   }
 
-  string(properties: object, name: string): string | undefined {
+  string(properties: object, name: string): string {
     const value = this.value(properties, name);
-    return typeof value === "string" ? value : undefined;
-  }
-
-  integer(properties: object, name: string): number | undefined {
-    const value = this.value(properties, name);
-    return typeof value === "number" && Number.isInteger(value)
-      ? value
-      : undefined;
-  }
-
-  boolean(properties: object, name: string): boolean | undefined {
-    const value = this.value(properties, name);
-    return typeof value === "boolean" ? value : undefined;
+    return typeof value === "string" ? value : "";
   }
 
   itemProperties(item: SubEntity): object {
@@ -115,8 +104,8 @@ export class ScaffoldingPresentation {
   }
 
   spec(properties: object): ScaffoldingSpecState {
-    const rawSpec = this.record(this.value(properties, "spec"));
-    if (!rawSpec) return { kind: "unavailable" };
+    const rawSpec = this.value(properties, "spec");
+    if (!isRecord(rawSpec)) return { kind: "unavailable" };
     const language = this.value(rawSpec, "language");
     const rawVariables = this.value(rawSpec, "variables");
     const rawTemplates = this.value(rawSpec, "templates");
@@ -126,25 +115,14 @@ export class ScaffoldingPresentation {
       !Array.isArray(rawTemplates)
     )
       return { kind: "unavailable" };
-    const variables = rawVariables.map((value) => this.variable(value));
-    const templates = rawTemplates.map((value) => this.template(value));
+    const variables = rawVariables.flatMap((value) => this.variable(value));
+    const templates = rawTemplates.flatMap((value) => this.template(value));
     if (
-      variables.some((value) => value === undefined) ||
-      templates.some((value) => value === undefined)
+      variables.length !== rawVariables.length ||
+      templates.length !== rawTemplates.length
     )
       return { kind: "unavailable" };
-    return {
-      kind: "available",
-      spec: {
-        language,
-        templates: templates.filter(
-          (value): value is TemplateManifest => value !== undefined,
-        ),
-        variables: variables.filter(
-          (value): value is ScaffoldingVariable => value !== undefined,
-        ),
-      },
-    };
+    return { kind: "available", spec: { language, templates, variables } };
   }
 
   manifestTarget(entity: Entity): PresentedTarget {
@@ -198,22 +176,13 @@ export class ScaffoldingPresentation {
   renderedFiles(properties: object): readonly RenderedFileManifest[] {
     const items = this.value(properties, "items");
     if (!Array.isArray(items)) return [];
-    return items
-      .map((value) => this.renderedFile(value))
-      .filter((value): value is RenderedFileManifest => value !== undefined);
+    return items.flatMap((value) => this.renderedFile(value));
   }
 
-  private record(value: unknown): Record<string, unknown> | undefined {
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined;
-  }
-
-  private variable(value: unknown): ScaffoldingVariable | undefined {
-    const record = this.record(value);
-    if (!record) return undefined;
-    const name = this.value(record, "name");
-    const type = this.value(record, "type");
+  private variable(value: unknown): ScaffoldingVariable[] {
+    if (!isRecord(value)) return [];
+    const name = this.value(value, "name");
+    const type = this.value(value, "type");
     if (
       typeof name !== "string" ||
       typeof type !== "string" ||
@@ -221,25 +190,24 @@ export class ScaffoldingPresentation {
         type,
       )
     )
-      return undefined;
-    return { name, type: type as ScaffoldingVariableType };
+      return [];
+    return [{ name, type: type as ScaffoldingVariableType }];
   }
 
-  private template(value: unknown): TemplateManifest | undefined {
-    const record = this.record(value);
-    if (!record) return undefined;
-    const path = this.value(record, "path");
-    const revision = this.value(record, "revision");
-    const sizeBytes = this.value(record, "size_bytes");
-    const writeMode = this.value(record, "write_mode");
+  private template(value: unknown): TemplateManifest[] {
+    if (!isRecord(value)) return [];
+    const path = this.value(value, "path");
+    const revision = this.value(value, "revision");
+    const sizeBytes = this.value(value, "size_bytes");
+    const writeMode = this.value(value, "write_mode");
     if (
       typeof path !== "string" ||
       typeof revision !== "string" ||
       typeof sizeBytes !== "number" ||
       typeof writeMode !== "string"
     )
-      return undefined;
-    return { path, revision, sizeBytes, writeMode };
+      return [];
+    return [{ path, revision, sizeBytes, writeMode }];
   }
 
   private parameterSchema(variable: ScaffoldingVariable): object {
@@ -250,14 +218,13 @@ export class ScaffoldingPresentation {
     return common;
   }
 
-  private renderedFile(value: unknown): RenderedFileManifest | undefined {
-    const record = this.record(value);
-    if (!record) return undefined;
-    const overwrite = this.value(record, "overwrite");
-    const path = this.value(record, "path");
-    const preview = this.value(record, "preview");
-    const revision = this.value(record, "revision");
-    const sizeBytes = this.value(record, "size_bytes");
+  private renderedFile(value: unknown): RenderedFileManifest[] {
+    if (!isRecord(value)) return [];
+    const overwrite = this.value(value, "overwrite");
+    const path = this.value(value, "path");
+    const preview = this.value(value, "preview");
+    const revision = this.value(value, "revision");
+    const sizeBytes = this.value(value, "size_bytes");
     if (
       typeof overwrite !== "boolean" ||
       typeof path !== "string" ||
@@ -265,8 +232,8 @@ export class ScaffoldingPresentation {
       typeof revision !== "string" ||
       typeof sizeBytes !== "number"
     )
-      return undefined;
-    return { overwrite, path, preview, revision, sizeBytes };
+      return [];
+    return [{ overwrite, path, preview, revision, sizeBytes }];
   }
 }
 

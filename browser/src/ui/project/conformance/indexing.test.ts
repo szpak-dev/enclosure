@@ -36,7 +36,6 @@ it("keeps repeated class views independent", () => {
       },
       {
         coordinate,
-        language: null,
         assertion: {
           kind: "file",
           unit_key: "domain",

@@ -34,7 +34,6 @@ class StorybookContractVerifier {
   constructor(port = 6106) {
     this.port = port;
     this.origin = `http://127.0.0.1:${port}`;
-    this.server = undefined;
     this.serverOutput = "";
   }
 
@@ -133,12 +132,20 @@ class StorybookContractVerifier {
     this.server.stderr.on("data", recordOutput);
   }
 
+  get running() {
+    return (
+      !!this.server &&
+      typeof this.server.exitCode !== "number" &&
+      !this.server.signalCode
+    );
+  }
+
   async waitUntilReady() {
     const deadline = Date.now() + 90_000;
     const manifestUrl = `${this.origin}/manifests/components.json`;
 
     while (Date.now() < deadline) {
-      if (this.server.exitCode !== null) {
+      if (!this.running) {
         throw new Error(
           `Storybook exited before it became ready.\n${this.serverOutput}`,
         );
@@ -263,12 +270,12 @@ class StorybookContractVerifier {
   }
 
   async stopServer() {
-    if (!this.server || this.server.exitCode !== null) {
+    if (!this.running) {
       return;
     }
     this.server.kill("SIGTERM");
     await Promise.race([once(this.server, "exit"), pause(5_000)]);
-    if (this.server.exitCode === null) {
+    if (this.running) {
       this.server.kill("SIGKILL");
       await once(this.server, "exit");
     }

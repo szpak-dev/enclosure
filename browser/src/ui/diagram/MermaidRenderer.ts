@@ -43,8 +43,8 @@ export class MermaidRenderer {
       return application.render(renderingId, source);
     });
     MermaidRenderer.available = rendering.then(
-      () => undefined,
-      () => undefined,
+      () => {},
+      () => {},
     );
 
     return rendering;

@@ -39,7 +39,7 @@ export class SirenEntityRendererRegistry {
     };
   }
 
-  resolve(entity: Entity): SirenEntityRenderer | undefined {
+  resolve(entity: Entity): SirenEntityRenderer | false {
     const conditional = this.conditionalRenderers.find(({ matches }) =>
       matches(entity),
     );
@@ -48,6 +48,6 @@ export class SirenEntityRendererRegistry {
       const renderer = this.renderers.get(className);
       if (renderer) return renderer;
     }
-    return undefined;
+    return false;
   }
 }

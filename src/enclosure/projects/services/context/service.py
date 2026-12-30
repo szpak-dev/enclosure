@@ -131,7 +131,7 @@ class WorkspaceContextService:
             diagnostics.append(
                 WorkspaceContextDiagnostic(
                     code="mandatory_guidance_unavailable",
-                    message="One or more bound guidance records no longer exist. Rebind or restore them.",
+                    message="Guidance is missing or malformed. Restore its record or bind a reviewed replacement.",
                     guidance_ids=tuple(sorted(missing_ids)),
                 )
             )
@@ -143,7 +143,10 @@ class WorkspaceContextService:
             diagnostics.append(
                 WorkspaceContextDiagnostic(
                     code="guidance_revision_stale",
-                    message="Bound guidance uses an obsolete category schema revision. Review and republish it.",
+                    message=(
+                        "Bound guidance uses an obsolete schema. Create a new record under the current schema, "
+                        "preserve the content, tags and resources, then review, publish and bind the replacement."
+                    ),
                     guidance_ids=stale_ids,
                 )
             )

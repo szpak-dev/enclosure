@@ -57,7 +57,9 @@ export function ColorSchemeControl() {
               key={scheme}
               leftSection={<OptionIcon aria-hidden size={16} />}
               onClick={() => setColorScheme(scheme)}
-              rightSection={selectedOption ? <IconCheck size={16} /> : null}
+              {...(selectedOption
+                ? { rightSection: <IconCheck size={16} /> }
+                : {})}
               role="menuitemradio"
             >
               {option.label}

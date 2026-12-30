@@ -1,3 +1,4 @@
+import { isRecord } from "../../client/isRecord";
 import { Button, Fieldset, Stack } from "@mantine/core";
 import { Field, type Action } from "@siren-js/client";
 import { useState } from "react";
@@ -26,7 +27,7 @@ export type SirenActionFormProps = {
 
 function structuredFieldType(
   schema: FormSchemaProperty,
-): "list" | "object" | undefined {
+): "list" | "object" | false {
   const types = Array.isArray(schema.type)
     ? schema.type
     : schema.type
@@ -34,7 +35,7 @@ function structuredFieldType(
       : [];
   if (types.includes("object") || schema.properties) return "object";
   if (types.includes("array") || schema.items) return "list";
-  return undefined;
+  return false;
 }
 
 function formControl(field: Field): FormControl {
@@ -50,11 +51,11 @@ function actionFields(
   schema?: FormSchema,
   values: object = {},
 ): Field[] {
-  const initialValues = record(values) ?? {};
+  const initialValues = Object.fromEntries(Object.entries(values));
   const fields = action.fields.map((field) =>
-    field.value === undefined && Object.hasOwn(initialValues, field.name)
+    Object.hasOwn(initialValues, field.name)
       ? Object.assign(new Field(), field, {
-          value: initialValues[field.name],
+          value: field.value ?? initialValues[field.name],
         })
       : field,
   );
@@ -68,20 +69,14 @@ function actionFields(
         name,
         title: property.title ?? name,
         type,
-        value: Object.hasOwn(initialValues, name)
-          ? initialValues[name]
-          : undefined,
+        ...(Object.hasOwn(initialValues, name)
+          ? { value: initialValues[name] }
+          : {}),
       }),
     );
   }
 
   return fields;
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
 }
 
 type StructuredControl = {
@@ -99,35 +94,40 @@ function actionFieldInput(field: Field, control?: StructuredControl) {
       return <SirenJsonInput field={field} schema={control.schema} />;
     case OBJECT_CONTROL:
     case ARRAY_CONTROL:
-      return <SirenStructuredInput field={field} schema={control.schema} />;
+      return (
+        <SirenStructuredInput
+          field={field}
+          schema={control.schema}
+          initialValue={control.control === ARRAY_CONTROL ? [] : {}}
+        />
+      );
     default:
       throw new Error(`Unsupported Siren control: ${control.control}`);
   }
 }
 
 function structuredControls(action: Action): StructuredControl[] {
-  const value = action[STRUCTURED_FORM_EXTENSION];
-  if (value === undefined) return [];
+  const extension = action[STRUCTURED_FORM_EXTENSION];
+  if (!Object.hasOwn(action, STRUCTURED_FORM_EXTENSION)) return [];
 
-  const extension = record(value);
   if (
-    !extension ||
+    !isRecord(extension) ||
     extension.version !== "1" ||
     !Array.isArray(extension.controls)
   )
     throw new Error("Malformed Siren structured-form extension");
 
-  return extension.controls.map((value) => {
-    const control = record(value);
-    if (!control) throw new Error("Malformed Siren structured-form control");
-    const schema = record(control.schema);
+  return extension.controls.map((control) => {
+    if (!isRecord(control))
+      throw new Error("Malformed Siren structured-form control");
+    const schema = control.schema;
     if (
       typeof control.control !== "string" ||
       typeof control.name !== "string" ||
       control.location !== "body" ||
       typeof control.required !== "boolean" ||
       control.mediaType !== "application/json" ||
-      !schema
+      !isRecord(schema)
     )
       throw new Error("Malformed Siren structured-form control");
 
@@ -140,9 +140,7 @@ function structuredControls(action: Action): StructuredControl[] {
   });
 }
 
-function structuredFormSchema(
-  controls: StructuredControl[],
-): FormSchema | undefined {
+function structuredFormSchema(controls: StructuredControl[]): FormSchema {
   if (controls.length) {
     return {
       properties: Object.fromEntries(
@@ -154,7 +152,7 @@ function structuredFormSchema(
       type: "object",
     };
   }
-  return undefined;
+  return {};
 }
 
 type SirenActionFormLayoutProps = SirenActionFormProps & {
@@ -187,7 +185,7 @@ function SirenActionFormLayout({
           setSubmitting(false);
         }
       }}
-      {...(schema ? { schema } : {})}
+      schema={schema}
     >
       {(errors) => {
         const content = (

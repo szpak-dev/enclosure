@@ -4,8 +4,10 @@ import type { SirenClient } from "../client/SirenClient";
 
 type BrowserEntity = Entity<object>;
 
-export type ActionExecutionResult =
-  { kind: "entity"; entity: BrowserEntity } | { kind: "empty" };
+type ResourceState =
+  | { kind: "loading" }
+  | { kind: "ready"; entity: BrowserEntity }
+  | { kind: "failed"; error: Error };
 
 function error(reason: unknown, fallback: string): Error {
   return reason instanceof Error ? reason : new Error(fallback);
@@ -23,32 +25,33 @@ function sameTarget(left: Target, right: Target): boolean {
 }
 
 export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
-  const [root, setRoot] = useState<BrowserEntity | null>(null);
-  const [entity, setEntity] = useState<BrowserEntity | null>(null);
-  const [rootError, setRootError] = useState<Error | null>(null);
-  const [resourceError, setResourceError] = useState<Error | null>(null);
-  const [isRootLoading, setIsRootLoading] = useState(true);
-  const [isResourceLoading, setIsResourceLoading] = useState(false);
+  const [root, setRoot] = useState<ResourceState>({ kind: "loading" });
+  const [resource, setResource] = useState<ResourceState>({ kind: "loading" });
+  const requestId = useRef(0);
   const [target, setTarget] = useState<Target>(
     () => window.location.hash.slice(1) || rootTarget,
   );
-  const rootRequest = useRef<Promise<BrowserEntity> | null>(null);
+  const rootRequest = useRef<{ request?: Promise<BrowserEntity> }>({});
   const targetIsRoot = sameTarget(target, rootTarget);
 
   const loadRoot = useCallback(
     async (refresh = false) => {
-      if (refresh) rootRequest.current = null;
-      setRootError(null);
-      setIsRootLoading(true);
+      const request = refresh
+        ? client.get(rootTarget)
+        : (rootRequest.current.request ?? client.get(rootTarget));
+      rootRequest.current = { request };
+      setRoot({ kind: "loading" });
       try {
-        const request = rootRequest.current ?? client.get(rootTarget);
-        rootRequest.current = request;
-        setRoot(await request);
+        const entity = await request;
+        if (rootRequest.current.request === request)
+          setRoot({ kind: "ready", entity });
       } catch (reason) {
-        rootRequest.current = null;
-        setRootError(error(reason, "Unable to load the Siren entry point."));
-      } finally {
-        setIsRootLoading(false);
+        if (rootRequest.current.request !== request) return;
+        rootRequest.current = {};
+        setRoot({
+          kind: "failed",
+          error: error(reason, "Unable to load the Siren entry point."),
+        });
       }
     },
     [client, rootTarget],
@@ -61,14 +64,17 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
 
   const loadResource = useCallback(
     async (nextTarget: Target) => {
-      setResourceError(null);
-      setIsResourceLoading(true);
+      const id = ++requestId.current;
+      setResource({ kind: "loading" });
       try {
-        setEntity(await load(nextTarget));
+        const entity = await load(nextTarget);
+        if (id === requestId.current) setResource({ kind: "ready", entity });
       } catch (reason) {
-        setResourceError(error(reason, "Unable to load the Siren resource."));
-      } finally {
-        setIsResourceLoading(false);
+        if (id === requestId.current)
+          setResource({
+            kind: "failed",
+            error: error(reason, "Unable to load the Siren resource."),
+          });
       }
     },
     [load],
@@ -80,8 +86,8 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
 
   useEffect(() => {
     if (targetIsRoot) {
-      setResourceError(null);
-      setEntity(root);
+      requestId.current++;
+      setResource(root);
     }
   }, [root, targetIsRoot]);
 
@@ -111,11 +117,12 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
   };
 
   const submit = async (action: Action, values: Record<string, unknown>) => {
-    setResourceError(null);
     try {
+      const generation = requestId.current;
       const response = await client.execute(action, values);
-      if (response) {
-        setEntity(response);
+      if (generation !== requestId.current) return;
+      if (response.kind === "entity") {
+        setResource({ kind: "ready", entity: response.entity });
       } else if (targetIsRoot) {
         await loadRoot(true);
       } else {
@@ -130,26 +137,18 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
     }
   };
 
-  const execute = async (
-    action: Action,
-    values: Record<string, unknown>,
-  ): Promise<ActionExecutionResult> => {
-    const response = await client.execute(action, values);
-    return response ? { kind: "entity", entity: response } : { kind: "empty" };
-  };
-
+  const page = targetIsRoot && root.kind !== "ready" ? root : resource;
   return {
-    entity,
-    error: targetIsRoot ? rootError : resourceError,
-    execute,
+    page,
+    execute: (action: Action, values: Record<string, unknown>) =>
+      client.execute(action, values),
     follow,
-    isLoading: targetIsRoot ? isRootLoading : isResourceLoading,
     load,
     retry,
     retryRoot: () => void loadRoot(true),
     root,
-    rootError: targetIsRoot ? null : rootError,
-    submit,
     target,
+    targetIsRoot,
+    submit,
   };
 }

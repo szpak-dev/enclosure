@@ -28,6 +28,9 @@ export type SirenRequestOptions = {
   signal?: AbortSignal;
 };
 
+export type ActionExecutionResult<T extends object = object> =
+  { kind: "entity"; entity: Entity<T> } | { kind: "empty" };
+
 export class SirenClient {
   private readonly baseUrl: Href;
   private readonly headers: Headers;
@@ -58,7 +61,7 @@ export class SirenClient {
     action: Action,
     values: Record<string, unknown> = {},
     options: SirenRequestOptions = {},
-  ): Promise<Entity<T> | null> {
+  ): Promise<ActionExecutionResult<T>> {
     applyActionValues(action, values);
     const response = await submit(action, {
       baseUrl: this.baseUrl,
@@ -66,13 +69,16 @@ export class SirenClient {
     });
 
     if (response.status === 204) {
-      return null;
+      return { kind: "empty" };
     }
 
-    return this.entity<T>(
-      response,
-      action.fields.map((field) => field.name),
-    );
+    return {
+      kind: "entity",
+      entity: await this.entity<T>(
+        response,
+        action.fields.map((field) => field.name),
+      ),
+    };
   }
 
   private async entity<T extends object>(

@@ -1,3 +1,4 @@
+import { sirenFixtures as fixtures } from "../../stories/SirenFixtures";
 import { Action, Field } from "@siren-js/client";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
@@ -55,7 +56,7 @@ describe("SirenClient", () => {
           example_items: [],
           limit: 0,
         });
-        return new HttpResponse(null, { status: 204 });
+        return fixtures.response(204);
       }),
     );
     const action = Object.assign(new Action(), {
@@ -82,6 +83,6 @@ describe("SirenClient", () => {
       limit: 0,
     });
 
-    expect(result).toBeNull();
+    expect(result).toEqual({ kind: "empty" });
   });
 });

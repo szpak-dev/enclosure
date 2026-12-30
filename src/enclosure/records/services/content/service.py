@@ -1,10 +1,13 @@
 from dataclasses import dataclass
 from difflib import unified_diff
 
+from django.db import transaction
 from pydantic import JsonValue
 from wireup import injectable
 
-from ....shared.contracts.guidance import GuidanceChange, GuidanceOperation
+from ....shared.contracts.actor import Actor
+from ....shared.contracts.guidance import GuidanceChange, GuidanceImpact, GuidanceOperation
+from ....shared.contracts.review import GuidanceReview
 from ...errors import RecordsError
 from ...models import Category, CategorySchemaRevision, Record
 from ..categories.service import CategoryService
@@ -34,6 +37,7 @@ class RecordContentService:
     records: RecordService
     categories: CategoryService
     tags: TagService
+    review: GuidanceReview
 
     def record_summary(self, record: Record) -> RecordSummary:
         return RecordSummary(
@@ -66,6 +70,30 @@ class RecordContentService:
             next_offset=end,
         )
 
+    def schema_proposal(self, id: str, schema: dict[str, JsonValue]) -> tuple[Category, GuidanceChange, GuidanceImpact]:
+        self.review.lock()
+        category, members = self.categories.publication(id)
+        impact = self.review.impact(tuple(key for key, _, _, _ in members))
+        return category, self.schema_change(category, members, schema), impact
+
+    def publish_schema(
+        self,
+        id: str,
+        content_schema: dict[str, JsonValue],
+        actor: Actor,
+    ) -> CategorySchemaRevisionReceipt:
+        schema = self.categories.valid_schema(content_schema)
+        with transaction.atomic():
+            category, change, impact = self.schema_proposal(id, schema)
+            if not impact.has_authority():
+                return self.category_schema_receipt(self.categories.update_content_schema(category, schema))
+            review = self.review.preview(actor, change, impact)
+        with transaction.atomic():
+            category, current, audience = self.schema_proposal(id, schema)
+            self.review.authorize(actor, current, audience, review.receipt)
+            revision = self.categories.update_content_schema(category, schema)
+            return self.category_schema_receipt(revision)
+
     def schema_change(
         self, category: Category, members: tuple[tuple[str, str, int, int], ...], schema: dict[str, JsonValue]
     ) -> GuidanceChange:
@@ -87,7 +115,9 @@ class RecordContentService:
             ),
             differences=(
                 f"{category.title} · Publish a new schema after v{category.schema_version}",
-                "Existing records keep their assigned schema. Mandatory guidance will be stale until republished.",
+                "Existing records keep their assigned schema. Mandatory guidance will be stale. "
+                "Create replacement records under the new schema, preserving content, tags and resources. "
+                "Review, publish and bind the updated contract.",
                 *differences,
             ),
         )

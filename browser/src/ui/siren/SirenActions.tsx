@@ -10,7 +10,7 @@ export type SirenActionsProps = {
 };
 
 export function SirenActions({ actions, onSubmit, values }: SirenActionsProps) {
-  if (!actions.length) return null;
+  if (!actions.length) return <></>;
 
   return (
     <Stack>

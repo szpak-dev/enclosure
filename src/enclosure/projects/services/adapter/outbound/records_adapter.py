@@ -3,12 +3,14 @@ import json
 from dataclasses import dataclass
 
 from django.core.exceptions import ObjectDoesNotExist
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 from wireup import injectable
 
 from .....records.services.adapter.inbound.record_reader_adapter import RecordReaderAdapter
 from .....shared.contracts.guidance import GuidanceSource
+from ....errors import ProjectsError
 from ...adapters.model import GuidanceContent, GuidanceRanking, WorkspaceGuidance, WorkspaceGuidanceResolution
+from ...contracts.model import GuidanceSourceAction
 
 
 @injectable
@@ -19,9 +21,22 @@ class RecordsAdapter:
     def guidance_source(self, record_id: str, label: str) -> GuidanceSource:
         return self.records.guidance_source(record_id, label)
 
+    def removed_source(self, record_id: str) -> GuidanceSource:
+        try:
+            record = self.records.read(record_id).detail
+        except ObjectDoesNotExist as error:
+            raise ProjectsError("Restore the missing guidance record before review.") from error
+        label = (
+            f"{GuidanceSourceAction.REMOVE.value} {record.title} · Saved version {record.revision} · Invalid guidance"
+        )
+        return self.guidance_source(record_id, label)
+
     def check_records_existence(self, record_ids: tuple[str, ...]) -> None:
         for record_id in record_ids:
-            self.records.require(record_id)
+            try:
+                self.guidance(record_id)
+            except ValidationError as error:
+                raise ProjectsError("The record does not contain valid operating guidance.") from error
 
     def resolve_guidance(
         self,
@@ -35,7 +50,7 @@ class RecordsAdapter:
         for record_id in record_ids:
             try:
                 record = self.guidance(record_id)
-            except ObjectDoesNotExist:
+            except (ObjectDoesNotExist, ValidationError):
                 missing_ids.append(record_id)
                 continue
             guidance.append(record)

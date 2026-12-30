@@ -16,7 +16,7 @@ class GuidanceBudgetService:
         selected = []
         used = 0
         for candidate in candidates:
-            characters = len(candidate.guidance.model_dump_json())
+            characters = candidate.guidance.budget_characters()
             if used + characters > max_characters:
                 break
             selected.append(candidate)

@@ -1,4 +1,4 @@
-import { RecordSource, AmbiguousArrayEdit } from "../RecordSource";
+import { RecordSource, AmbiguousRecordEdit } from "../RecordSource";
 import { describe, expect, it } from "vitest";
 import { sirenFixtures as fixtures } from "../../../stories/SirenFixtures";
 import { recordContract as contract } from "../RecordContract";
@@ -81,6 +81,29 @@ describe("revision-pinned record documents", () => {
 });
 
 describe("preserving record content", () => {
+  it.each([
+    '{"remove":1,"keep":1.0,"flag":false,"empty":null}',
+    '{"keep":1.0,"remove":1,"flag":false,"empty":null}',
+    '{"keep":1.0,"flag":false,"empty":null,"remove":1}',
+  ])(
+    "removes one property without rewriting other JSON values in %s",
+    (text) => {
+      const source = new RecordSource(text);
+      const after = source.read().content;
+      delete after.remove;
+      const updated = new RecordSource(source.editedField(after, ["remove"]));
+      expect(updated.read().content).toEqual(after);
+      expect(updated.text(["keep"])).toBe("1.0");
+      expect(updated.text(["empty"])).toBe("null");
+    },
+  );
+
+  it("preserves the parent when removing its only property", () => {
+    const source = new RecordSource('{"nested":{"remove":1}}');
+    const changed = source.editedField({ nested: {} }, ["nested", "remove"]);
+    expect(JSON.parse(changed)).toEqual({ nested: {} });
+  });
+
   it("preserves numeric spelling when inserting, moving and removing array items", () => {
     const source = new RecordSource(
       '{"items":[{"key":"a","other":1.0},{"key":"b","other":2.00}]}',
@@ -100,14 +123,14 @@ describe("preserving record content", () => {
   it("refuses ambiguous row removals and injected defaults without changing source", () => {
     const source = new RecordSource('{"items":[{"n":1.0},{"n":1}]}');
     expect(() => source.editedField({ items: [{ n: 1 }] }, ["items"])).toThrow(
-      AmbiguousArrayEdit,
+      AmbiguousRecordEdit,
     );
     const another = new RecordSource('{"items":[{"n":1.0}]}');
     expect(() =>
       another.editedField({ items: [{ n: 1, extra: "default" }, {}] }, [
         "items",
       ]),
-    ).toThrow(AmbiguousArrayEdit);
+    ).toThrow(AmbiguousRecordEdit);
     expect(another.text(["items", 0, "n"])).toBe("1.0");
   });
   it("presents the exact digits of a number outside editor precision", () => {
@@ -123,11 +146,25 @@ describe("preserving record content", () => {
       );
     },
   );
+  it("preserves numeric spelling on a whole-object addition and declines ambiguous replacements", () => {
+    const source = new RecordSource('{"bag":{"n":1.0}}');
+    const changed = new RecordSource(
+      source.editedField({ bag: { n: 1, label: "New" } }, ["bag"]),
+    );
+    expect(changed.text(["bag", "n"])).toBe("1.0");
+    expect(changed.text(["bag", "label"])).toBe('"New"');
+    expect(() => source.editedField({ bag: { renamed: 1 } }, ["bag"])).toThrow(
+      AmbiguousRecordEdit,
+    );
+    expect(source.text(["bag", "n"])).toBe("1.0");
+  });
   it("keeps nested siblings absent from generated fields", () => {
     const source = {
       example: {
         name: "Example",
-        nested: [false, null, 0, "9007199254740993"],
+        nested: contract.parseContent(
+          '{"items":[false,null,0,"9007199254740993"]}',
+        ).items,
       },
       other: "Example",
     };

@@ -6,12 +6,12 @@ Object.defineProperty(window, "matchMedia", {
     ({
       matches: false,
       media: query,
-      onchange: null,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
+      onchange: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
       dispatchEvent: () => false,
-      addListener: () => undefined,
-      removeListener: () => undefined,
+      addListener: () => {},
+      removeListener: () => {},
     }) as MediaQueryList,
 });
 

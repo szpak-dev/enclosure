@@ -35,7 +35,7 @@ export class RecordsPreviewHandlers {
           this.data.scenario === PreviewState.DeleteSuccess
         ) {
           this.data.deleted = true;
-          return new HttpResponse(null, { status: 204 });
+          return fixtures.response(204);
         }
         if (request.method === "DELETE")
           return this.json(

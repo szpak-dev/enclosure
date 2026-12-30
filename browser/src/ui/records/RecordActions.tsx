@@ -81,8 +81,8 @@ export class RecordActions extends Component<ActionsProps> {
             Open review in a new tab
           </Anchor>
         )}
-        {this.props.collection === "tags" && (
-          <Text>{contract.string(data.name)}</Text>
+        {this.props.collection === "tags" && typeof data.name === "string" && (
+          <Text>{data.name}</Text>
         )}
         {schemaReceipt ? (
           <Alert

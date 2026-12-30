@@ -129,17 +129,21 @@ class OperatingContractsService:
             else:
                 action = GuidanceSourceAction.KEEP
             if ref.kind == OperatingContractReferenceKind.GUIDANCE:
-                if ref.id not in by_id:
+                item = by_id.get(ref.id)
+                if item:
+                    version = (
+                        f"Saved version {item.record_version}"
+                        if ref.revision == item.revision
+                        else "Earlier published content"
+                    )
+                    label = f"{action.value} {item.title} · {version}"
+                    source = self.records.guidance_source(ref.id, label)
+                elif action == GuidanceSourceAction.REMOVE:
+                    source = self.records.removed_source(ref.id)
+                else:
                     raise ProjectsError("Guidance is unavailable for review. Restore its record before proceeding.")
-                item = by_id[ref.id]
-                version = (
-                    f"Saved version {item.record_version}"
-                    if ref.revision == item.revision
-                    else "Earlier published content"
-                )
-                label = f"{action.value} {item.title} · {version}"
-                sources.append(self.records.guidance_source(item.id, label))
-                differences.append(label)
+                sources.append(source)
+                differences.append(source.label)
             else:
                 versions = (
                     self.repository.architecture_versions(ref.revision)

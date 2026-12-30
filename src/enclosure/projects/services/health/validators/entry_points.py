@@ -39,6 +39,18 @@ class EntryPointValidator(GuidanceValidator):
                     )
                 )
 
+        for record_id in graph.missing_record_ids:
+            if record_id not in graph.entry_point_ids:
+                findings.append(
+                    self.finding(
+                        GuidanceRule.MISSING_ENTRY_POINT,
+                        record_id,
+                        (record_id,),
+                        "A supplemental guidance record is unavailable or malformed. Restore it or remove its scope.",
+                        RemediationCategory.CONTRACT,
+                    )
+                )
+
         incoming = defaultdict(list)
         for relationship in graph.relationships:
             if relationship.source_record_id in nodes and relationship.target_record_id in nodes:

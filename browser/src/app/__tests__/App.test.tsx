@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -51,7 +52,7 @@ const rootEntity = {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
-  window.history.replaceState(null, "", "/");
+  window.history.replaceState({}, "", "/");
 });
 
 it("loads the configured root once for navigation and content", async () => {
@@ -77,7 +78,7 @@ it("loads the configured root once for navigation and content", async () => {
 });
 
 it("loads the root once alongside a deep-linked resource", async () => {
-  window.history.replaceState(null, "", "/#/example-resources");
+  window.history.replaceState({}, "", "/#/example-resources");
   sirenClient.get.mockImplementation(async (target: string) =>
     target === "/example-siren/"
       ? rootEntity
@@ -135,7 +136,7 @@ it("loads a related resource without changing the current browser entity", async
         >
           Load related
         </button>
-        {loaded ? <span>Related resource loaded</span> : null}
+        {loaded && <span>Related resource loaded</span>}
       </div>
     );
   }
@@ -178,7 +179,7 @@ it("shows a root failure and retries without reloading the page", async () => {
 });
 
 it("retries failed navigation without replacing a deep-linked resource", async () => {
-  window.history.replaceState(null, "", "/#/example-resources");
+  window.history.replaceState({}, "", "/#/example-resources");
   sirenClient.get.mockImplementation(async (target: string) => {
     if (target === "/example-siren/" && sirenClient.get.mock.calls.length === 1)
       throw new Error("Navigation unavailable");
@@ -211,8 +212,62 @@ it("retries failed navigation without replacing a deep-linked resource", async (
   expect(window.location.hash).toBe("#/example-resources");
 });
 
+it.each(["empty", "entity"])(
+  "ignores a late %s result after navigating away",
+  async (kind) => {
+    const root = {
+      ...rootEntity,
+      actions: [
+        {
+          fields: [],
+          href: "/example-resources",
+          method: "POST",
+          name: "create-example",
+          title: "Create example",
+        },
+      ],
+    };
+    const page = {
+      ...rootEntity,
+      class: ["example-resource"],
+      properties: { title: "Next page" },
+      title: "Next page",
+    };
+    sirenClient.get.mockImplementation(async (target: string) =>
+      target === "/example-siren/" ? root : page,
+    );
+    let finish: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    sirenClient.execute.mockImplementation(async () => {
+      await pending;
+      return { kind, entity: root };
+    });
+    render(<App rootTarget="/example-siren/" />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create example" }),
+    );
+    await waitFor(() => expect(sirenClient.execute).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: "Example resources" }));
+    fireEvent.click(
+      await screen.findByRole("link", { name: "Example resources" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Next page" }),
+    ).toBeVisible();
+    const calls = sirenClient.get.mock.calls.length;
+    await act(async () => {
+      finish();
+      await pending;
+    });
+    expect(screen.getByRole("heading", { name: "Next page" })).toBeVisible();
+    expect(sirenClient.get).toHaveBeenCalledTimes(calls);
+  },
+);
+
 it("keeps an action form mounted while showing structured submission errors", async () => {
-  let rejectSubmission: (reason: unknown) => void = () => undefined;
+  let rejectSubmission: (reason: unknown) => void = () => {};
   sirenClient.get.mockResolvedValue({
     ...rootEntity,
     actions: [
@@ -310,7 +365,10 @@ it("navigates from the root through a collection to an updated entity", async ()
       title: "Example one",
     };
   });
-  sirenClient.execute.mockResolvedValue(updatedEntity);
+  sirenClient.execute.mockResolvedValue({
+    kind: "entity",
+    entity: updatedEntity,
+  });
 
   render(<App rootTarget="/example-siren/" />);
 
@@ -337,7 +395,7 @@ it("navigates from the root through a collection to an updated entity", async ()
 });
 
 it("updates the diagram source, snapshot, and revision after a successful command", async () => {
-  window.history.replaceState(null, "", "/#/example-diagram");
+  window.history.replaceState({}, "", "/#/example-diagram");
   const commandAction = {
     fields: [
       {
@@ -445,7 +503,10 @@ it("updates the diagram source, snapshot, and revision after a successful comman
     if (targetHref === "/advertised-kind") return advertisedKind;
     throw new Error(`Unexpected target: ${targetHref}`);
   });
-  sirenClient.execute.mockResolvedValue(updatedDiagram);
+  sirenClient.execute.mockResolvedValue({
+    kind: "entity",
+    entity: updatedDiagram,
+  });
   const unregister = sirenRegistry.entities.register("diagram", DiagramEntity);
 
   try {
@@ -488,7 +549,10 @@ it("creates an entity from an advertised root action", async () => {
       },
     ],
   });
-  sirenClient.execute.mockResolvedValue(createdEntity);
+  sirenClient.execute.mockResolvedValue({
+    kind: "entity",
+    entity: createdEntity,
+  });
 
   render(<App rootTarget="/example-siren/" />);
 
@@ -507,7 +571,7 @@ it("creates an entity from an advertised root action", async () => {
 });
 
 it("renders a command representation from an advertised action", async () => {
-  window.history.replaceState(null, "", "/#/example-resources/one");
+  window.history.replaceState({}, "", "/#/example-resources/one");
   const detailEntity = {
     actions: [
       {
@@ -528,12 +592,15 @@ it("renders a command representation from an advertised action", async () => {
     target === "/example-siren/" ? rootEntity : detailEntity,
   );
   sirenClient.execute.mockResolvedValue({
-    actions: [],
-    class: ["command"],
-    entities: [],
-    links: [],
-    properties: { content: "Rendered content" },
-    title: "Rendered example",
+    kind: "entity",
+    entity: {
+      actions: [],
+      class: ["command"],
+      entities: [],
+      links: [],
+      properties: { content: "Rendered content" },
+      title: "Rendered example",
+    },
   });
 
   render(<App rootTarget="/example-siren/" />);
@@ -553,7 +620,7 @@ it("renders a command representation from an advertised action", async () => {
 });
 
 it("reloads the current resource after a content-free action", async () => {
-  window.history.replaceState(null, "", "/#/example-resources/one");
+  window.history.replaceState({}, "", "/#/example-resources/one");
   const detailEntity = {
     actions: [
       {
@@ -573,7 +640,7 @@ it("reloads the current resource after a content-free action", async () => {
   sirenClient.get.mockImplementation(async (target: string) =>
     target === "/example-siren/" ? rootEntity : detailEntity,
   );
-  sirenClient.execute.mockResolvedValue(null);
+  sirenClient.execute.mockResolvedValue({ kind: "empty" });
 
   render(<App rootTarget="/example-siren/" />);
 

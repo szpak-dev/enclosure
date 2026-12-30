@@ -9,10 +9,10 @@ export const acceptedDiagramAction = "get_accepted_diagram";
 export const acceptedCoverageAction = "get_accepted_coverage";
 
 export const AcceptedSources = createContext<{
-  publication: string | null;
-  diagram?: Action | undefined;
-  coverage?: Action | undefined;
-}>({ publication: null });
+  publication?: string;
+  diagram?: Action;
+  coverage?: Action;
+}>({});
 
 export function OriginLink({ reference }: { reference: Reference }) {
   const { publication, diagram, coverage } = useContext(AcceptedSources);
@@ -21,7 +21,7 @@ export function OriginLink({ reference }: { reference: Reference }) {
       ? reference.owner
       : reference;
   const action = ref.kind === "coverage" ? coverage : diagram;
-  if (!publication || !action) return null;
+  if (!publication || !action) return <></>;
   const url = new URL(action.href.toString(), window.location.href);
   url.searchParams.set("publication_id", publication);
   url.searchParams.set("unit_key", ref.unit_key);

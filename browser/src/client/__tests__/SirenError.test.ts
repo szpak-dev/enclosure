@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SirenResponseError, sirenResponseError } from "../SirenError";
 
 function response(
-  body: BodyInit | null,
+  body: BodyInit,
   status: number,
   contentType = "application/vnd.siren+json",
 ): Response {

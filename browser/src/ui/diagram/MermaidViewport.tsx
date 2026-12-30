@@ -9,12 +9,12 @@ import {
   useState,
   type KeyboardEvent,
   type PointerEvent,
-  type RefObject,
+  type Ref,
   type WheelEvent,
 } from "react";
 
 type MermaidViewportProps = {
-  host: RefObject<HTMLDivElement | null>;
+  host: Ref<HTMLDivElement>;
   ready: boolean;
   title: string;
 };
@@ -41,8 +41,7 @@ function boundedScale(scale: number): number {
 }
 
 export function MermaidViewport({ host, ready, title }: MermaidViewportProps) {
-  const viewport = useRef<HTMLDivElement>(null);
-  const drag = useRef<Drag | undefined>(undefined);
+  const drag = useRef<{ active?: Drag }>({});
   const [dragging, setDragging] = useState(false);
   const [transform, setTransform] = useState(initialTransform);
 
@@ -63,8 +62,7 @@ export function MermaidViewport({ host, ready, title }: MermaidViewportProps) {
   };
   const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
     event.preventDefault();
-    const bounds = viewport.current?.getBoundingClientRect();
-    if (!bounds) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
 
     const pointX = event.clientX - bounds.left - bounds.width / 2;
     const pointY = event.clientY - bounds.top - bounds.height / 2;
@@ -82,7 +80,7 @@ export function MermaidViewport({ host, ready, title }: MermaidViewportProps) {
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (!ready || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = {
+    drag.current.active = {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
@@ -90,10 +88,10 @@ export function MermaidViewport({ host, ready, title }: MermaidViewportProps) {
     setDragging(true);
   };
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pointerId !== event.pointerId) return;
-    const movementX = event.clientX - drag.current.x;
-    const movementY = event.clientY - drag.current.y;
-    drag.current = {
+    if (drag.current.active?.pointerId !== event.pointerId) return;
+    const movementX = event.clientX - drag.current.active.x;
+    const movementY = event.clientY - drag.current.active.y;
+    drag.current.active = {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
@@ -101,8 +99,8 @@ export function MermaidViewport({ host, ready, title }: MermaidViewportProps) {
     panBy(movementX, movementY);
   };
   const finishDrag = (event: PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pointerId !== event.pointerId) return;
-    drag.current = undefined;
+    if (drag.current.active?.pointerId !== event.pointerId) return;
+    delete drag.current.active;
     setDragging(false);
     event.currentTarget.releasePointerCapture(event.pointerId);
   };
@@ -125,7 +123,7 @@ export function MermaidViewport({ host, ready, title }: MermaidViewportProps) {
 
   return (
     <Box h="100%" pos="relative" w="100%">
-      {ready ? (
+      {ready && (
         <>
           <Paper
             p={4}
@@ -188,7 +186,7 @@ export function MermaidViewport({ host, ready, title }: MermaidViewportProps) {
             </Group>
           </Paper>
         </>
-      ) : null}
+      )}
       <Box
         aria-hidden={!ready}
         aria-label={`${title} Mermaid preview`}
@@ -200,7 +198,6 @@ export function MermaidViewport({ host, ready, title }: MermaidViewportProps) {
         onPointerMove={handlePointerMove}
         onPointerUp={finishDrag}
         onWheel={handleWheel}
-        ref={viewport}
         role="img"
         tabIndex={ready ? 0 : -1}
         style={{

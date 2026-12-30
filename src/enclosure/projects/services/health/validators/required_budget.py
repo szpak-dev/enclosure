@@ -16,7 +16,7 @@ class RequiredBudgetValidator(GuidanceValidator):
 
     def check(self, graph: GuidanceGraph) -> tuple[GuidanceFinding, ...]:
         required = tuple(node for node in graph.nodes if node.requirement == GuidanceRequirement.MANDATORY)
-        used = sum(len(node.guidance.model_dump_json()) for node in required)
+        used = sum(node.guidance.budget_characters() for node in required)
         if used <= self.max_characters:
             return ()
         guidance_ids = tuple(node.guidance.id for node in required)

@@ -31,12 +31,10 @@ function validateValue(
   schema: FormSchemaProperty,
   value: unknown,
   path: string,
-): string | undefined {
+): string {
   const types = schemaTypes(schema);
-  if (value === null) {
-    return types.includes("null") || schema.nullable
-      ? undefined
-      : `${path}: Required`;
+  if (typeof value === "object" && !value) {
+    return types.includes("null") || schema.nullable ? "" : `${path}: Required`;
   }
 
   const type = types.find((candidate) => candidate !== "null");
@@ -53,7 +51,7 @@ function validateValue(
         schema.properties?.[name] ??
         (typeof schema.additionalProperties === "object"
           ? schema.additionalProperties
-          : undefined);
+          : false);
       if (!childSchema) continue;
       const error = validateValue(childSchema, childValue, `${path}.${name}`);
       if (error) return error;
@@ -61,9 +59,9 @@ function validateValue(
   }
   if (type === "array") {
     if (!Array.isArray(value)) return `${path}: Enter a list`;
-    if (schema.minItems != null && value.length < schema.minItems)
+    if (typeof schema.minItems === "number" && value.length < schema.minItems)
       return `${path}: Add at least ${schema.minItems} items`;
-    if (schema.maxItems != null && value.length > schema.maxItems)
+    if (typeof schema.maxItems === "number" && value.length > schema.maxItems)
       return `${path}: Use at most ${schema.maxItems} items`;
     if (schema.items) {
       for (const [index, item] of value.entries()) {
@@ -85,27 +83,30 @@ function validateValue(
     return `${path}: Choose true or false`;
   if (schema.enum && !schema.enum.includes(value))
     return `${path}: Choose an allowed value`;
-  if (schema.minLength != null && String(value).length < schema.minLength)
+  if (
+    typeof schema.minLength === "number" &&
+    String(value).length < schema.minLength
+  )
     return `${path}: Use at least ${schema.minLength} characters`;
-  if (schema.maxLength != null && String(value).length > schema.maxLength)
+  if (
+    typeof schema.maxLength === "number" &&
+    String(value).length > schema.maxLength
+  )
     return `${path}: Use at most ${schema.maxLength} characters`;
   if (schema.pattern && !new RegExp(schema.pattern).test(String(value)))
     return `${path}: Use the required format`;
-  return undefined;
+  return "";
 }
 
 export function validateForm(
-  schema: FormSchema | undefined,
+  schema: FormSchema,
   values: FormValues,
 ): Record<string, string> {
-  if (!schema) return {};
-
   return Object.fromEntries(
     Object.entries(schema.properties ?? {}).flatMap(([name, property]) => {
       const value = values[name];
-      if (schema.required?.includes(name) && (value == null || value === ""))
-        return [[name, "Required"]];
-      if (value == null || value === "") return [];
+      if ((value ?? "") === "")
+        return schema.required?.includes(name) ? [[name, "Required"]] : [];
       const error = validateValue(property, value, name);
       return error ? [[name, error]] : [];
     }),

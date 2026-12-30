@@ -1,3 +1,4 @@
+import { ControlledInput } from "../../form/ControlledInput";
 import { Stack } from "@mantine/core";
 import type { IChangeEvent } from "@rjsf/core";
 import RjsfForm from "@rjsf/mantine";
@@ -11,30 +12,27 @@ import { useFormValue } from "../../form/FormValueRegistry";
 export type SirenStructuredInputProps = {
   field: Field;
   schema: FormSchemaProperty;
+  initialValue: object;
 };
 
 export function SirenStructuredInput({
   field,
   schema,
+  initialValue,
 }: SirenStructuredInputProps) {
-  const initialValue =
-    field.value ??
-    (schema.type === "object" || schema.properties
-      ? {}
-      : schema.type === "array" || schema.items
-        ? []
-        : undefined);
-  const [value, setValue] = useState<unknown>(initialValue);
+  const [value, setValue] = useState<unknown>(field.value ?? initialValue);
   const publishValue = useFormValue(field.name, value);
 
   const updateValue = (event: IChangeEvent) => {
-    setValue(event.formData);
-    publishValue(event.formData);
+    const next = event.formData ?? initialValue;
+    setValue(next);
+    publishValue(next);
   };
 
   return (
     <Stack gap="xs">
       <RjsfForm
+        templates={{ BaseInputTemplate: ControlledInput }}
         formData={value}
         idPrefix={field.name}
         onChange={updateValue}

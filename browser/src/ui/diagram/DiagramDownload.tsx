@@ -195,13 +195,13 @@ class DiagramDownloadControl extends Component<
               <IconDownload aria-hidden size={20} />
             </ActionIcon>
           </Popover.Target>
-          {this.state.status === "rendering" ? (
+          {this.state.status === "rendering" && (
             <VisuallyHidden role="status">
               Preparing {this.props.title} PNG…
             </VisuallyHidden>
-          ) : null}
+          )}
           <Popover.Dropdown>
-            {this.state.status === "error" ? (
+            {this.state.status === "error" && (
               <Alert color="red" role="alert" title="Unable to download PNG">
                 <Stack gap="xs">
                   <Text size="sm">{this.state.message}</Text>
@@ -210,7 +210,7 @@ class DiagramDownloadControl extends Component<
                   </Button>
                 </Stack>
               </Alert>
-            ) : null}
+            )}
           </Popover.Dropdown>
         </Popover>
       );
@@ -232,16 +232,16 @@ class DiagramDownloadControl extends Component<
         >
           Download PNG
         </Button>
-        {this.state.status === "rendering" ? (
+        {this.state.status === "rendering" && (
           <Text role="status" size="sm">
             Preparing PNG…
           </Text>
-        ) : null}
-        {this.state.status === "error" ? (
+        )}
+        {this.state.status === "error" && (
           <Alert color="red" role="alert" title="Unable to download PNG">
             {this.state.message} Try Download PNG again to retry.
           </Alert>
-        ) : null}
+        )}
       </Stack>
     );
   }
