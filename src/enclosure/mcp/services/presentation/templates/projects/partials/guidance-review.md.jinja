@@ -1,0 +1,20 @@
+# Review changes
+
+{{ presentation_summary }}
+
+[Inspect this review]({{ data.browser }})
+{% for source in data.change.sources %}
+- [{{ source.label }}]({{ source.href }})
+{% endfor %}
+{% if data.impact.incomplete_history %}
+Earlier routing history is incomplete. Additional projects may have used this guidance.
+{% endif %}
+{% for project in data.impact.projects %}
+- {{ project.title }}
+{% for effect in project.effects %}
+  - {{ effect }}
+{% endfor %}
+{% endfor %}
+{% for difference in data.change.differences if difference not in data.change.sources | map(attribute='label') %}
+{{ difference }}
+{% endfor %}

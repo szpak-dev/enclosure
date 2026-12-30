@@ -2,21 +2,21 @@ from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
 
 from django.core.handlers.wsgi import WSGIHandler
-from django.core.wsgi import get_wsgi_application
 from httpx import Client, WSGITransport
 from sirenity import SirenMcpExecution, SirenMcpOperation
 from wireup import injectable
 
-from .....security.services.actors import ActorExecutionContext, BearerIdentityProvider
-from .....shared.http.authentication import DjangoActorAuthenticator
+from .....shared.http.authentication import RequestIdentity
+from ...adapter.outbound.actor_credentials_adapter import ActorCredentialsAdapter
+from ..context import ActorExecutionContext
 
 
 @injectable
 @dataclass(frozen=True)
 class HttpSirenExecutor:
     actors: ActorExecutionContext
-    bearer: BearerIdentityProvider
-    _application: WSGIHandler = field(default_factory=get_wsgi_application, init=False, repr=False)
+    credentials: ActorCredentialsAdapter
+    _application: WSGIHandler = field(default_factory=WSGIHandler, init=False, repr=False)
 
     def execute(self, operation: SirenMcpOperation) -> SirenMcpExecution:
         headers = {
@@ -24,9 +24,10 @@ class HttpSirenExecutor:
             **{
                 name: str(value)
                 for name, value in operation.header_values.items()
-                if name.lower() not in {"authorization", "x-actor-id", "x-actor-type", "x-enclosure-actor-envelope"}
+                if name.lower()
+                not in {"authorization", "x-actor-id", "x-actor-type", RequestIdentity.INTERNAL_ACTOR_HEADER.lower()}
             },
-            DjangoActorAuthenticator.INTERNAL_ACTOR_HEADER: self.bearer.issue(self.actors.current()),
+            RequestIdentity.INTERNAL_ACTOR_HEADER: self.credentials.envelope(self.actors.current()),
         }
         if operation.cookie_values:
             cookie = SimpleCookie({name: str(value) for name, value in operation.cookie_values.items()})

@@ -1,22 +1,30 @@
+from dataclasses import dataclass
+from typing import ClassVar
+
 from wireup import injectable
 
+from ..adapter.outbound.mermaid_validation_adapter import MermaidValidationAdapter
 from ..model import Language, PackageManager, Tool, ToolCommand, ToolRole, VersionProvider, VersionProviderKind
 
 
 @injectable(as_type=Language, qualifier="mermaid")
+@dataclass(frozen=True)
 class Mermaid(Language):
-    id: str = "mermaid"
-    name: str = "Mermaid"
-    executable: str = "mmdc"
-    requires_extraction: bool = False
-    source_extensions: tuple[str, ...] = (".mermaid", ".mmd")
-    aliases: tuple[str, ...] = ()
+    validation: MermaidValidationAdapter
+
+    id: ClassVar[str] = "mermaid"
+    name: ClassVar[str] = "Mermaid"
+    executable: ClassVar[str] = "mmdc"
+    requires_extraction: ClassVar[bool] = False
+    source_extensions: ClassVar[tuple[str, ...]] = (".mermaid", ".mmd")
+    aliases: ClassVar[tuple[str, ...]] = ()
 
     def validate(self, path: str, content: str) -> None:
         super().validate(path, content)
+        self.validation.validate(content)
 
-    package_managers: tuple[PackageManager, ...] = ()
-    tools: tuple[Tool, ...] = (
+    package_managers: ClassVar[tuple[PackageManager, ...]] = ()
+    tools: ClassVar[tuple[Tool, ...]] = (
         Tool(
             id="mermaid-cli",
             name="Mermaid CLI",
@@ -30,8 +38,8 @@ class Mermaid(Language):
             commands={ToolCommand.RENDER: "mmdc -i {input} -o {output}"},
         ),
     )
-    stable_version: str = ""
-    version_provider: VersionProvider = VersionProvider(
+    stable_version: ClassVar[str] = ""
+    version_provider: ClassVar[VersionProvider] = VersionProvider(
         kind=VersionProviderKind.NPM,
         url="https://registry.npmjs.org/mermaid/latest",
         result_path=("version",),

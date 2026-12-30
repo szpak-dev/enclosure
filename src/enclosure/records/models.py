@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import models
 from pgvector.django import VectorField
 
-from ..core.models import ShortUUIDModel
+from ..shared.models import ShortUUIDModel
 
 
 class Category(ShortUUIDModel):
@@ -30,6 +30,7 @@ class Tag(ShortUUIDModel):
 
 
 class Record(ShortUUIDModel):
+    revision = models.PositiveBigIntegerField(default=1)
     title = models.CharField(max_length=255)
     content = models.JSONField()
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="records")
@@ -48,4 +49,17 @@ class Resource(ShortUUIDModel):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("record", "path"), name="records_resource_record_path_unique"),
+        ]
+
+
+class RecordVersion(models.Model):
+    record = models.ForeignKey(Record, on_delete=models.CASCADE, related_name="versions")
+    revision = models.PositiveBigIntegerField()
+    title = models.CharField(max_length=255)
+    saved_at = models.DateTimeField(auto_now_add=True)
+    document = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("record", "revision"), name="record_version_unique"),
         ]

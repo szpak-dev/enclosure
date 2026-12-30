@@ -5,9 +5,10 @@ from django.db import transaction
 from django.db.models import QuerySet
 from wireup import injectable
 
-from ...errors import ApprovalResolutionError
-from ...models import ApprovalConsumption, ApprovalRequest, ApprovalResolution
-from .model import ApprovalDecisionKind, ApprovalScope
+from ....shared.contracts.guidance import GuidanceProposal
+from ...errors import ApprovalReason, ApprovalResolutionError, SecurityApprovalRequiredError
+from ...models import ApprovalConsumption, ApprovalRequest, ApprovalResolution, GuidanceReview
+from .model import ApprovalDecisionKind, ApprovalScope, ApprovalState
 from .repository import ApprovalRepository
 
 
@@ -16,6 +17,21 @@ from .repository import ApprovalRepository
 class DjangoApprovalRepository(ApprovalRepository):
     def get(self, request_id: str) -> ApprovalRequest:
         return ApprovalRequest.objects.get(pk=request_id)
+
+    def open_review(self, scope: ApprovalScope, now: datetime) -> tuple[ApprovalRequest, ...]:
+        return tuple(
+            ApprovalRequest.objects.filter(
+                actor_id=scope.actor_id,
+                actor_kind=scope.actor_kind,
+                operation_id=scope.operation_id,
+                target=scope.target,
+                payload_digest=scope.payload_digest,
+                expires_at__gt=now,
+                guidance_review__consumed=False,
+            )
+            .exclude(resolution__decision=ApprovalDecisionKind.REJECTED)
+            .order_by("-requested_at")[:1]
+        )
 
     def pending(self, scope: ApprovalScope, now: datetime) -> tuple[ApprovalRequest, ...]:
         return tuple(
@@ -48,9 +64,11 @@ class DjangoApprovalRepository(ApprovalRepository):
             expires_at=expires_at,
         )
 
-    def state(self, request_id: str) -> str:
+    def state(self, request_id: str) -> ApprovalState | ApprovalDecisionKind:
+        if GuidanceReview.objects.filter(request_id=request_id, consumed=True).exists():
+            return ApprovalState.CONSUMED
         resolutions = tuple(ApprovalResolution.objects.filter(request_id=request_id).values_list("decision", flat=True))
-        return "pending" if not resolutions else resolutions[0]
+        return ApprovalState.PENDING if not resolutions else ApprovalDecisionKind(resolutions[0])
 
     @transaction.atomic
     def resolve(
@@ -69,6 +87,8 @@ class DjangoApprovalRepository(ApprovalRepository):
         )
         if not requests:
             raise ApprovalResolutionError("The approval request is expired or already resolved.")
+        if GuidanceReview.objects.filter(request_id=request_id, consumed=True).exists():
+            raise ApprovalResolutionError("This review was already consumed.")
         return ApprovalResolution.objects.create(
             request=requests[0],
             decision=decision.value,
@@ -81,6 +101,7 @@ class DjangoApprovalRepository(ApprovalRepository):
         resolutions: QuerySet[ApprovalResolution] = (
             ApprovalResolution.objects.select_for_update(of=("self",))
             .filter(
+                request__guidance_review__isnull=True,
                 request__actor_id=scope.actor_id,
                 request__actor_kind=scope.actor_kind,
                 request__operation_id=scope.operation_id,
@@ -100,4 +121,49 @@ class DjangoApprovalRepository(ApprovalRepository):
             execution_id=execution_id,
             consumed_at=now,
         )
+        return True
+
+    def attach_review(self, request_id: str, review: GuidanceProposal) -> None:
+        GuidanceReview.objects.create(request_id=request_id, preview=review.model_dump(mode="json"))
+
+    def has_review(self, request_id: str) -> bool:
+        return GuidanceReview.objects.filter(request_id=request_id).exists()
+
+    def read_review(self, request_id: str) -> GuidanceProposal:
+        return GuidanceProposal.model_validate(GuidanceReview.objects.get(request_id=request_id).preview)
+
+    @transaction.atomic
+    def consume_review(self, request_id: str, scope: ApprovalScope, execution_id: str, now: datetime) -> bool:
+        requests = (
+            ApprovalRequest.objects.select_for_update()
+            .select_related("guidance_review")
+            .filter(
+                pk=request_id,
+                actor_id=scope.actor_id,
+                actor_kind=scope.actor_kind,
+                operation_id=scope.operation_id,
+                target=scope.target,
+                payload_digest=scope.payload_digest,
+                expires_at__gt=now,
+                guidance_review__consumed=False,
+            )
+        )
+        request = requests.first()
+        if request is None:
+            return False
+        review = request.guidance_review
+        resolution = ApprovalResolution.objects.filter(request=request).first()
+        if resolution is not None and resolution.decision == ApprovalDecisionKind.REJECTED:
+            raise ApprovalResolutionError("This change was rejected.")
+        if GuidanceProposal.model_validate(review.preview).requires_approval:
+            if resolution is None:
+                raise SecurityApprovalRequiredError(
+                    execution_id,
+                    ApprovalReason.SHARED,
+                    request_id,
+                    request.expires_at,
+                )
+            ApprovalConsumption.objects.create(resolution=resolution, execution_id=execution_id, consumed_at=now)
+        review.consumed = True
+        review.save(update_fields=("consumed",))
         return True

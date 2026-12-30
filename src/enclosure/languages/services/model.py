@@ -1,6 +1,6 @@
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
 
 from .errors import LanguagesError
 
@@ -90,7 +90,7 @@ class Tool:
     commands: dict[ToolCommand, str]
 
 
-class Language(Protocol):
+class Language(ABC):
     id: str
     name: str
     executable: str
@@ -102,6 +102,7 @@ class Language(Protocol):
     stable_version: str
     version_provider: VersionProvider
 
+    @abstractmethod
     def validate(self, path: str, content: str) -> None:
         if any(part in {".", ".."} for part in path.split("/")):
             raise LanguagesError(f"Invalid source path: {path!r}")

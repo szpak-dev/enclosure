@@ -55,7 +55,7 @@ export class Signatures {
         )
       : name;
   }
-  format(assertion: Assertion, language: string | null) {
+  format(assertion: Assertion, language?: string) {
     const syntax = languages.get(language ?? "") ?? universalSyntax;
     const typeOf = (item: TypedName) =>
       item.type.kind === "asserted"

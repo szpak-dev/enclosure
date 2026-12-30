@@ -16,6 +16,12 @@ class PresentationStatus(StrEnum):
     INCOMPLETE = "incomplete"
 
 
+class PresentationFailure(StrEnum):
+    FAILED = "operation_failed"
+    INCOMPLETE = "presentation_incomplete"
+    BUDGET = "presentation_budget_exceeded"
+
+
 class PresentationImage(PresentationValue):
     data: str
     media_type: str
@@ -27,6 +33,8 @@ class PresentationEnvelope(PresentationValue):
     summary: str
     data: Mapping[str, JsonValue]
     follow_ups: tuple[ToolInvocation, ...]
+    overflow_instructions: tuple[str, ...] = Field(default=(), exclude=True)
+    receipt_fields: tuple[str, ...] = Field(default=(), exclude=True)
     images: tuple[PresentationImage, ...] = Field(default=(), exclude=True)
 
 

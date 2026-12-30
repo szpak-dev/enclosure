@@ -8,10 +8,11 @@ from django.db.models.deletion import ProtectedError
 from pgvector.django import CosineDistance
 from wireup import injectable
 
-from ....core.models import DjangoRepository
-from ...errors import RecordsError
-from ...models import Record, Resource
-from .model import Embedding, RecordCandidate, RecordResourceCandidate
+from ....shared.models import DjangoRepository
+from ...errors import RecordConflict, RecordsError
+from ...models import Record, RecordVersion, Resource
+from ..content.model import RecordCategory, RecordDocument, RecordRevision, RecordSnapshot, RecordTag
+from .model import Embedding, RecordCandidate, RecordResourceCandidate, RecordResourceInput
 
 
 @injectable
@@ -19,14 +20,54 @@ from .model import Embedding, RecordCandidate, RecordResourceCandidate
 class RecordRepository(DjangoRepository):
     model: type[Record] = field(default=Record, init=False)
 
+    def document(self, record: Record) -> RecordDocument:
+        return RecordDocument(
+            category=RecordCategory.model_validate(record.category, from_attributes=True),
+            schema_version=record.schema_version,
+            tags=tuple(
+                RecordTag.model_validate(tag, from_attributes=True)
+                for tag in sorted(record.tags.all(), key=lambda tag: tag.id)
+            ),
+            content=record.content,
+            resources=tuple(
+                RecordResourceInput.model_validate(item, from_attributes=True)
+                for item in sorted(record.resources.all(), key=lambda item: item.path)
+            ),
+        )
+
+    def capture(self, id: str) -> Record:
+        record = self.get(id)
+        RecordVersion.objects.create(
+            record=record,
+            revision=record.revision,
+            title=record.title,
+            document=self.document(record).model_dump(mode="json"),
+        )
+        return record
+
+    def snapshot(self, id: str, revision: int) -> RecordSnapshot:
+        try:
+            version = RecordVersion.objects.get(record_id=id, revision=revision)
+        except RecordVersion.DoesNotExist as error:
+            raise RecordsError("This saved record version is unavailable.") from error
+        document = RecordDocument.model_validate(version.document)
+        return RecordSnapshot(detail=document.detail(id, version.title, revision), resources=document.resources)
+
+    def history(self, id: str, offset: int, limit: int) -> tuple[RecordRevision, ...]:
+        versions = RecordVersion.objects.filter(record_id=id).defer("document").order_by("-revision")
+        return tuple(RecordRevision.model_validate(item) for item in versions[offset : offset + limit])
+
+    def lock_revision(self, id: str, expected_revision: int) -> Record:
+        record = self.model.objects.select_for_update().get(pk=id)
+        if record.revision != expected_revision:
+            raise RecordConflict("The record changed. Compare the latest version with your draft before saving.")
+        return record
+
     def get(self, id: str) -> Record:
         return self.details().get(pk=id)
 
     def get_resource(self, record_id: str, path: str) -> Resource:
         return Resource.objects.get(record_id=record_id, path=path)
-
-    def get_for_update(self, id: str) -> Record:
-        return self.details().select_for_update().get(pk=id)
 
     def find(
         self,
@@ -60,11 +101,10 @@ class RecordRepository(DjangoRepository):
         )
         record.tags.set(candidate.tag_ids)
         self._sync_resources(record, candidate.resources)
-        return self.get(record.id)
+        return self.capture(record.id)
 
-    @transaction.atomic
-    def replace(self, id: str, candidate: RecordCandidate) -> Record:
-        record = self.get_for_update(id)
+    def replace(self, record: Record, candidate: RecordCandidate) -> Record:
+        record.revision += 1
         record.title = candidate.title
         record.content = candidate.content
         record.category_id = candidate.category_id
@@ -73,13 +113,11 @@ class RecordRepository(DjangoRepository):
         record.save()
         record.tags.set(candidate.tag_ids)
         self._sync_resources(record, candidate.resources)
-        return self.get(record.id)
+        return self.capture(record.id)
 
-    @transaction.atomic
-    def delete(self, id: str) -> None:
+    def delete(self, record: Record) -> None:
         try:
-            with transaction.atomic():
-                self.get(id).delete()
+            record.delete()
         except ProtectedError as error:
             raise RecordsError("A record published in an operating contract cannot be deleted.") from error
 

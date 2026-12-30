@@ -225,7 +225,7 @@ export const DarkStructuredValidationFailure: Story = {
     const previous = window.localStorage.getItem("enclosure-color-scheme");
     window.localStorage.setItem("enclosure-color-scheme", "dark");
     return () => {
-      if (previous === null)
+      if (typeof previous !== "string")
         window.localStorage.removeItem("enclosure-color-scheme");
       else window.localStorage.setItem("enclosure-color-scheme", previous);
     };

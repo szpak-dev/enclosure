@@ -359,7 +359,7 @@ export const GuidanceResolved: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       await within(canvasElement).findByRole("button", {
-        name: "Delivery guidance",
+        name: /Delivery guidance/,
       }),
     ).toBeVisible();
   },
@@ -373,7 +373,7 @@ export const GuidanceLoading: Story = {
   render: (args) => <GuidanceScopeCollection {...args} />,
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByLabelText("Loading record record-1"),
+      within(canvasElement).getByLabelText("Loading guidance record"),
     ).toBeVisible();
   },
 };
@@ -405,12 +405,12 @@ export const GuidanceRelationships: Story = {
   render: (args) => <GuidanceRelationshipCollection {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("Containment")).toBeVisible();
+    await expect(await canvas.findByText("Containment · Source")).toBeVisible();
     await expect(
-      await canvas.findByRole("button", { name: "Delivery lifecycle" }),
+      await canvas.findByRole("button", { name: /Delivery lifecycle/ }),
     ).toBeVisible();
     await expect(
-      await canvas.findByRole("button", { name: "Verification policy" }),
+      await canvas.findByRole("button", { name: /Verification policy/ }),
     ).toBeVisible();
   },
 };

@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from http import HTTPStatus
 from pathlib import Path
 from shutil import rmtree
 from typing import Self
@@ -58,23 +59,30 @@ class Project:
         return self.api.post(self.publications_url(), self.publication_body(units))
 
     def accept(self, publication: dict[str, JsonValue]) -> None:
-        binding = self.api.get(f"/api/projects/{self.resolution['project']['id']}/operating-contract-binding")
-        self.api.post(
-            f"/api/projects/operating-contracts/{binding['contract']['id']}/revisions",
-            {
-                "record_ids": [
-                    item["id"] for item in binding["effective_revision"]["references"] if item["kind"] == "guidance"
-                ],
-                "references": [
-                    {
-                        "kind": "architecture",
-                        "id": publication["id"],
-                        "authority": publication["authority"],
-                        "revision": publication["revision"],
-                    }
-                ],
-            },
+        self.accept_references(
+            [
+                {
+                    "kind": "architecture",
+                    "id": publication["id"],
+                    "authority": publication["authority"],
+                    "revision": publication["revision"],
+                }
+            ]
         )
+
+    def accept_references(self, references: list[dict[str, JsonValue]]) -> None:
+        binding = self.api.get(f"/api/projects/{self.resolution['project']['id']}/operating-contract-binding")
+        contract = f"/api/projects/operating-contracts/{binding['contract']['id']}"
+        payload = {
+            "record_ids": [
+                item["id"] for item in binding["effective_revision"]["references"] if item["kind"] == "guidance"
+            ],
+            "references": references,
+        }
+        preview = self.api.post(contract + "/revision-preview", payload, HTTPStatus.OK)
+        receipt = preview["receipt"]
+        self.api.approve(receipt)
+        self.api.post(contract + "/revisions", {**payload, "receipt": receipt})
 
     def activate(self) -> dict[str, JsonValue]:
         publication = self.publish([self.unit])

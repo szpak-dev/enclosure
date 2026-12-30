@@ -23,12 +23,20 @@ from ...shared.contracts.explorer import (
     ProjectConformanceOutline,
     WorkspaceConformanceResult,
 )
+from ...shared.contracts.guidance import GuidancePreview
 from ...shared.contracts.health import HealthFindingPage, ProjectHealthReport
 from ...shared.contracts.manifest import ArchitectureContractManifest
 from ...shared.contracts.operating import OperatingContractBindingState
 from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureOmissionPage, ArchitectureReceiptPage
+from ...shared.http.authentication import RequestIdentity
 from ...shared.http.permissions import ReadSecurityPermission, SecurityPermission
-from ..services.facade import ProjectsService
+from ..services.facade import (
+    DetectedStack,
+    DiscoveredProject,
+    GuidanceRelationshipInput,
+    ProjectOperation,
+    ProjectsService,
+)
 from . import schemas
 
 
@@ -49,7 +57,8 @@ class ProjectsController(ControllerBase):
     ):
         publication = DjangoRequest.resolve(request, ProjectsService).publish_project_architecture_contract(
             project_id,
-            body,
+            body.inventory,
+            body.units,
         )
         return Status(201, publication)
 
@@ -108,7 +117,7 @@ class ProjectsController(ControllerBase):
     @route.get(
         "/operating-contracts/{contract_id}",
         response=schemas.OperatingContract,
-        operation_id="get_operating_contract",
+        operation_id=ProjectOperation.READ_CONTRACT.value,
         summary="Get an operating contract",
         description="Return an operating-contract envelope and its canonical authority.",
     )
@@ -118,6 +127,47 @@ class ProjectsController(ControllerBase):
         contract_id: Annotated[str, Path(description="Operating-contract identifier.")],
     ):
         return DjangoRequest.resolve(request, ProjectsService).get_operating_contract(contract_id)
+
+    @route.post(
+        "/operating-contracts/{contract_id}/revision-preview",
+        response=GuidancePreview,
+        operation_id="preview_operating_contract_revision",
+        summary="Preview contract publication",
+        description="Review the exact guidance references, projects, revisions and follow-latest propagation.",
+    )
+    def preview_publication(
+        self,
+        request: HttpRequest,
+        contract_id: Annotated[str, Path(description="Operating contract.")],
+        body: schemas.PublishOperatingContractRevision,
+    ) -> GuidancePreview:
+        return DjangoRequest.resolve(request, ProjectsService).preview_operating_contract_revision(
+            contract_id,
+            tuple(body.record_ids),
+            tuple(body.references),
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
+        )
+
+    @route.post(
+        "/{project_id}/operating-contract-binding-preview",
+        response=GuidancePreview,
+        operation_id="preview_operating_contract_binding",
+        summary="Preview a project binding",
+        description="Review both sides of a binding change before creating or replacing it.",
+    )
+    def preview_binding(
+        self,
+        request: HttpRequest,
+        project_id: Annotated[str, Path(description="Project identifier.")],
+        body: schemas.WriteOperatingContractBinding,
+    ) -> GuidancePreview:
+        return DjangoRequest.resolve(request, ProjectsService).preview_operating_contract_binding(
+            project_id,
+            body.contract_id,
+            body.version,
+            body.update_policy,
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
+        )
 
     @route.post(
         "/operating-contracts/{contract_id}/revisions",
@@ -130,11 +180,14 @@ class ProjectsController(ControllerBase):
         self,
         request,
         contract_id: Annotated[str, Path(description="Operating-contract identifier.")],
-        body: schemas.PublishOperatingContractRevision,
+        body: schemas.ReviewedPublication,
     ):
         revision = DjangoRequest.resolve(request, ProjectsService).publish_operating_contract_revision(
             contract_id,
-            body,
+            tuple(body.record_ids),
+            tuple(body.references),
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
+            body.receipt,
         )
         return Status(201, revision)
 
@@ -271,7 +324,9 @@ class ProjectsController(ControllerBase):
         return list(
             DjangoRequest.resolve(request, ProjectsService).replace_guidance_relationships(
                 project_id,
-                body,
+                tuple(
+                    GuidanceRelationshipInput.model_validate(item, from_attributes=True) for item in body.relationships
+                ),
             )
         )
 
@@ -295,7 +350,7 @@ class ProjectsController(ControllerBase):
         source_inputs={},
         item_follow_ups={
             "project": SirenItemFollowUp(
-                operation_id="get_project",
+                operation_id=ProjectOperation.READ.value,
                 parameters={"path.project_id": "id"},
                 rel="item",
                 scope=SirenScope.ENTITY,
@@ -340,7 +395,12 @@ class ProjectsController(ControllerBase):
     )
     def register(self, request, body: schemas.RegisterProject):
         resolution = DjangoRequest.resolve(request, ProjectsService).register_project(
-            body,
+            DiscoveredProject.model_validate(body.discovery, from_attributes=True),
+            body.architecture_root,
+            body.scaffolding_id,
+            tuple(body.record_ids),
+            body.boundaries_yaml,
+            body.shape_yaml,
         )
         return Status(201, resolution)
 
@@ -355,13 +415,15 @@ class ProjectsController(ControllerBase):
         self,
         request,
         project_id: Annotated[str, Path(description="Project identifier.")],
-        body: schemas.WriteOperatingContractBinding,
+        body: schemas.ReviewedBinding,
     ):
         binding = DjangoRequest.resolve(request, ProjectsService).bind_project_operating_contract(
             project_id,
             body.contract_id,
             body.version,
             body.update_policy,
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
+            body.receipt,
         )
         return Status(201, binding)
 
@@ -396,13 +458,15 @@ class ProjectsController(ControllerBase):
         self,
         request,
         project_id: Annotated[str, Path(description="Project identifier.")],
-        body: schemas.WriteOperatingContractBinding,
+        body: schemas.ReviewedBinding,
     ):
         return DjangoRequest.resolve(request, ProjectsService).replace_project_operating_contract_binding(
             project_id,
             body.contract_id,
             body.version,
             body.update_policy,
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
+            body.receipt,
         )
 
     @route.post(
@@ -630,7 +694,7 @@ class ProjectsController(ControllerBase):
     @route.get(
         "/{project_id}",
         response=schemas.Project,
-        operation_id="get_project",
+        operation_id=ProjectOperation.READ.value,
         summary="Get a project",
         description="Return a registered project.",
     )
@@ -778,7 +842,11 @@ class ProjectsController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, ProjectsService).update_project(
             project_id,
-            body,
+            body.title,
+            DetectedStack.model_validate(body.stack, from_attributes=True),
+            body.scaffolding_id,
+            body.boundaries_yaml,
+            body.shape_yaml,
         )
 
     @siren_follow_ups(

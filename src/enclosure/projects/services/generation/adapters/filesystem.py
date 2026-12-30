@@ -3,11 +3,10 @@ from pathlib import Path
 
 from wireup import injectable
 
-from enclosure.scaffoldings.services.renderings.model import RenderedFile
-from enclosure.shared.source_code.package import CodePackage
-from enclosure.shared.source_code.writer import CodePackageWriter
-
+from .....shared.source_code.package import CodePackage
+from .....shared.source_code.writer import CodePackageWriter
 from ....errors import ProjectsError
+from ..model import GeneratedFile
 
 
 @injectable
@@ -19,7 +18,7 @@ class FilesystemAdapter:
         self,
         project_root: str,
         destination: str,
-        files: tuple[RenderedFile, ...],
+        files: tuple[GeneratedFile, ...],
     ) -> tuple[str, ...]:
         root = Path(project_root).resolve()
         if not root.is_dir():

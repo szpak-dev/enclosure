@@ -1,11 +1,19 @@
+import {
+  PreviewPage,
+  PreviewState,
+  type PreviewProps,
+} from "./RecordsPreviewTypes";
 import type { Entity } from "@siren-js/client";
 import { type HttpHandler } from "msw";
 import { fn } from "storybook/test";
 import { sirenFixtures as fixtures } from "../../stories/SirenFixtures";
-import { type Available, type JsonObject } from "./RecordContract";
+import {
+  recordContract as contract,
+  type Available,
+  type JsonObject,
+} from "./RecordContract";
 
 import { RecordsPreviewHandlers } from "./RecordsPreviewHandlers";
-import type { PreviewProps, PreviewState } from "./RecordsPreviewTypes";
 
 export class RecordsPreviewData {
   readonly revision = "a".repeat(64);
@@ -34,7 +42,153 @@ export class RecordsPreviewData {
       "Review category schemas before publishing changes",
     ],
   };
+  readonly reviewPath = "/example/review";
+  readonly reviewTarget = "#" + this.reviewPath;
+  contentSource(): string {
+    if (this.scenario === PreviewState.Exact)
+      return '{"count":9007199254740993}';
+    return JSON.stringify(
+      this.saved.kind === "available"
+        ? contract.object(this.saved.value.properties).content
+        : this.content,
+    );
+  }
   readonly base = "/siren/records";
+  readonly historyPath = this.base + "/example/versions";
+  readonly versionPath = this.historyPath + "/1";
+  review(): Entity {
+    return fixtures.entity(
+      ["guidance-review"],
+      "Guidance review",
+      {
+        browser: this.reviewTarget,
+        receipt: "example-review",
+        scope_digest: this.revision,
+        requires_approval: true,
+        change: {
+          sources: [
+            { label: "Remove Example decision", href: "#example-before" },
+            { label: "Add Example decision", href: "#example-after" },
+          ],
+          previous_references: [],
+          references: ["quality", "release"].map((id) => ({
+            id,
+            authority: "example:policy",
+            revision: "3",
+            kind: "policy",
+          })),
+          proposed_bindings: [
+            { project_id: "second", contract: { id: "first" } },
+          ],
+          differences: [
+            "Add policy · example:policy · Revision 3 · Proposed reference 1",
+            "Add policy · example:policy · Revision 3 · Proposed reference 2",
+          ],
+        },
+        impact: {
+          projects: ["first", "second"].map((name) => ({
+            title: "Example project",
+            href: "#" + name,
+            workspaces: [name + "/service"],
+            effects: ["Follows latest"],
+          })),
+          bindings: [{ project_id: "second", contract: { id: "second" } }],
+          contracts: Object.fromEntries(
+            ["first", "second"].map((id) => [
+              id,
+              {
+                label: "Example contract",
+                href: "#contract-" + id,
+              },
+            ]),
+          ),
+          revisions: ["first", "second"].map((contract_id) => ({
+            contract_id,
+            version: 1,
+          })),
+        },
+      },
+      [fixtures.link(this.reviewPath, ["self"], "Review")],
+      [],
+      [
+        fixtures.action(
+          "approve_guidance_review",
+          "Approve",
+          this.reviewPath,
+          "POST",
+          [],
+        ),
+      ],
+    );
+  }
+  history(): Entity {
+    return fixtures.entity(
+      ["collection", "record-revision"],
+      "Saved versions",
+      {},
+      [fixtures.link(this.historyPath, ["self"], "History")],
+      [
+        fixtures.embeddedEntity(
+          ["record-revision"],
+          ["item"],
+          "Example earlier",
+          {
+            revision: 1,
+            title: "Example earlier",
+            saved_at: "2025-01-01T10:00:00Z",
+          },
+          [fixtures.link(this.versionPath, ["item"], "Inspect")],
+        ),
+      ],
+      [],
+    );
+  }
+  snapshot(): Entity {
+    const content = JSON.stringify({
+      detail: {
+        ...this.summary(),
+        title: "Example earlier",
+        content: { summary: "Earlier content" },
+      },
+      resources: [
+        {
+          path: "examples/notes.md",
+          language: "markdown",
+          content: "Earlier notes",
+        },
+      ],
+    });
+    return fixtures.entity(
+      ["command-result"],
+      "Example snapshot",
+      {
+        record_id: "example",
+        revision: this.revision,
+        content,
+        offset: 0,
+        total_characters: content.length,
+        has_more: false,
+      },
+      [fixtures.link(this.versionPath, ["self"], "Snapshot")],
+      [],
+      [
+        fixtures.action(
+          "preview_record_restore",
+          "Review",
+          this.versionPath + "/restore-preview",
+          "POST",
+          [],
+        ),
+        fixtures.action(
+          "restore_record",
+          "Restore",
+          this.versionPath + "/restore",
+          "POST",
+          [],
+        ),
+      ],
+    );
+  }
   readonly create = fixtures.action(
     "create_record",
     "Create a record",
@@ -132,7 +286,7 @@ export class RecordsPreviewData {
         title: "Example notes",
         schema_version: 2,
       },
-      schema_version: this.scenario === "historical" ? 1 : 2,
+      schema_version: this.scenario === PreviewState.Historical ? 1 : 2,
       tags: [
         { id: "example-reference", name: "example-reference" },
         { id: "example-reviewed", name: "example-reviewed" },
@@ -147,6 +301,7 @@ export class RecordsPreviewData {
       "Example decisions",
       {
         ...this.summary(),
+        revision: 1,
         content: this.content,
         content_revision: this.revision,
         content_total_characters: JSON.stringify(this.content).length,
@@ -156,6 +311,7 @@ export class RecordsPreviewData {
       },
       [
         fixtures.link(`${this.base}/example`, ["self"], "Record"),
+        fixtures.link(this.historyPath, ["collection"], "RecordJsonContent"),
         fixtures.link(
           `${this.base}/example/resource-manifests`,
           ["collection"],
@@ -165,6 +321,20 @@ export class RecordsPreviewData {
       [],
       [
         this.update,
+        fixtures.action(
+          "preview_record_update",
+          "Review changes",
+          this.base + "/example/update-preview",
+          "POST",
+          [],
+        ),
+        fixtures.action(
+          "preview_record_delete",
+          "Review deletion",
+          this.base + "/example/delete-preview",
+          "POST",
+          [],
+        ),
         fixtures.action(
           "delete_record",
           "Delete record",
@@ -204,9 +374,9 @@ export class RecordsPreviewData {
       search ? "RecordSummary" : "Records",
       { has_more: false, next_offset: 1, limit: 50 },
       [fixtures.link(this.base, ["self"], "Records")],
-      this.scenario === "empty" ||
+      this.scenario === PreviewState.Empty ||
         this.deleted ||
-        (search && this.scenario === "search-empty")
+        (search && this.scenario === PreviewState.SearchEmpty)
         ? []
         : [item],
       search ? [] : [this.create],
@@ -307,16 +477,19 @@ export class RecordsPreviewData {
       ["collection", category ? "category" : "tag"],
       category ? "Categories" : "Tags",
       { has_more: offset === 0, next_offset: offset + 1, limit: 1 },
-      offset === 0
-        ? [
-            fixtures.link(
-              `${this.base}/${kind}?offset=1&limit=1`,
-              ["next"],
-              "Next page",
-            ),
-          ]
-        : [],
-      this.scenario === "empty"
+      [
+        fixtures.link(this.base + "/" + kind, ["self"], kind),
+        ...(offset === 0
+          ? [
+              fixtures.link(
+                `${this.base}/${kind}?offset=1&limit=1`,
+                ["next"],
+                "Next page",
+              ),
+            ]
+          : []),
+      ],
+      this.scenario === PreviewState.Empty
         ? []
         : [
             fixtures.embeddedEntity(
@@ -359,7 +532,13 @@ export class RecordsPreviewData {
         has_more: false,
         next_offset: 1,
       },
-      [],
+      [
+        fixtures.link(
+          this.base + "/example/resource-manifests",
+          ["self"],
+          "Resources",
+        ),
+      ],
       [
         fixtures.embeddedEntity(
           ["resource-manifest"],
@@ -397,29 +576,42 @@ export class RecordsPreviewData {
         has_more: end < this.source.length,
         next_offset: end,
       },
-      end < this.source.length
-        ? [
-            fixtures.link(
-              `${this.base}/example/resources/content?path=examples%2Fnotes.md&expected_revision=${this.resourceRevision}&offset=${end}&limit=35`,
-              ["next"],
-              "Next page",
-            ),
-          ]
-        : [],
+      [
+        fixtures.link(
+          this.base + "/example/resources/content",
+          ["self"],
+          "Resource",
+        ),
+        ...(end < this.source.length
+          ? [
+              fixtures.link(
+                `${this.base}/example/resources/content?path=examples%2Fnotes.md&expected_revision=${this.resourceRevision}&offset=${end}&limit=35`,
+                ["next"],
+                "Next page",
+              ),
+            ]
+          : []),
+      ],
       [],
       [],
     );
   }
 
   initial(name: PreviewProps["initial"]): Entity {
-    if (name === "record" || name === "editor" || name === "new")
+    if (name === PreviewPage.Review) return this.review();
+    if (
+      name === PreviewPage.Record ||
+      name === PreviewPage.Editor ||
+      name === PreviewPage.New
+    )
       return this.record();
-    if (name === "categories") return this.classifications("categories", 0);
-    if (name === "category") return this.category();
-    if (name === "tags") return this.classifications("tags", 0);
-    if (name === "tag") return this.tag();
-    if (name === "resources") return this.manifests();
-    if (name === "source") return this.sourcePage(0);
+    if (name === PreviewPage.Categories)
+      return this.classifications("categories", 0);
+    if (name === PreviewPage.Category) return this.category();
+    if (name === PreviewPage.Tags) return this.classifications("tags", 0);
+    if (name === PreviewPage.Tag) return this.tag();
+    if (name === PreviewPage.Resources) return this.manifests();
+    if (name === PreviewPage.Source) return this.sourcePage(0);
     return this.collection(false);
   }
 

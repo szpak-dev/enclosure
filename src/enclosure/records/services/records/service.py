@@ -3,25 +3,45 @@ from dataclasses import dataclass
 from django.db.models import QuerySet
 from wireup import injectable
 
+from ....shared.contracts.guidance import GuidanceSource
+from ....shared.siren.service import SirenConfigurationService
 from ...models import Record, Resource
+from ...operations import RecordOperation
+from ..adapter.outbound.resource_validation_adapter import ResourceValidationAdapter
+from ..content.model import RecordDocument, RecordRevision, RecordSnapshot
 from .embeddings import RecordsEmbeddingsService
 from .model import RecordCandidate, RecordInput, RecordResourceCandidate
 from .repository import RecordRepository
-from .resource_validator import ResourceValidator
 
 
 @injectable
 @dataclass(frozen=True)
 class RecordService:
     repository: RecordRepository
-    resources: ResourceValidator
+    resources: ResourceValidationAdapter
     embeddings: RecordsEmbeddingsService
+    navigation: SirenConfigurationService
 
     def create(self, data: RecordInput, schema_version: int) -> Record:
         return self.repository.create(self._candidate(data, schema_version))
 
     def get(self, id: str) -> Record:
         return self.repository.get(id)
+
+    def document(self, record: Record) -> RecordDocument:
+        return self.repository.document(record)
+
+    def guidance_source(self, record_id: str, label: str) -> GuidanceSource:
+        return GuidanceSource(
+            label=label, href=self.navigation.browser_target(RecordOperation.READ, record_id=record_id)
+        )
+
+    def current_snapshot(self, record_id: str) -> RecordSnapshot:
+        record = self.get(record_id)
+        document = self.document(record)
+        return RecordSnapshot(
+            detail=document.detail(record.id, record.title, record.revision), resources=document.resources
+        )
 
     def get_resource(self, record_id: str, path: str) -> Resource:
         return self.repository.get_resource(record_id, path)
@@ -37,17 +57,28 @@ class RecordService:
     ) -> list[Record]:
         return self.repository.search(self.embeddings.embed_query(query), limit, record_ids)
 
-    def schema_version(self, id: str, category_id: str, current_schema_version: int) -> int:
-        record = self.repository.get_for_update(id)
-        if record.category_id == category_id:
-            return record.schema_version
+    def schema_version(self, current: RecordSnapshot, category_id: str, current_schema_version: int) -> int:
+        if current.detail.category.id == category_id:
+            return current.detail.schema_version
         return current_schema_version
 
-    def update(self, id: str, data: RecordInput, schema_version: int) -> Record:
-        return self.repository.replace(id, self._candidate(data, schema_version))
+    def lock_revision(self, id: str, expected_revision: int) -> Record:
+        return self.repository.lock_revision(id, expected_revision)
 
-    def delete(self, id: str) -> None:
-        self.repository.delete(id)
+    def update(self, record: Record, data: RecordInput, schema_version: int) -> Record:
+        return self.repository.replace(record, self._candidate(data, schema_version))
+
+    def delete(self, record: Record) -> None:
+        self.repository.delete(record)
+
+    def snapshot(self, id: str, revision: int) -> RecordSnapshot:
+        return self.repository.snapshot(id, revision)
+
+    def history(self, id: str, offset: int, limit: int) -> tuple[RecordRevision, ...]:
+        return self.repository.history(id, offset, limit)
+
+    def restore(self, record: Record, snapshot: RecordSnapshot) -> Record:
+        return self.update(record, snapshot.input, snapshot.detail.schema_version)
 
     def _candidate(self, data: RecordInput, schema_version: int) -> RecordCandidate:
         for resource in data.resources:

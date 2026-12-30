@@ -1,27 +1,30 @@
-export type PreviewState =
-  | "normal"
-  | "empty"
-  | "historical"
-  | "load-failure"
-  | "loading"
-  | "stale"
-  | "protected"
-  | "approval"
-  | "search-empty"
-  | "search-failure"
-  | "save-failure"
-  | "delete-success";
-export type PreviewProps = {
-  initial:
-    | "records"
-    | "record"
-    | "categories"
-    | "category"
-    | "tags"
-    | "tag"
-    | "resources"
-    | "source"
-    | "editor"
-    | "new";
-  scenario: PreviewState;
-};
+export enum PreviewState {
+  Exact = "exact",
+  Normal = "normal",
+  Empty = "empty",
+  Historical = "historical",
+  LoadFailure = "load-failure",
+  Loading = "loading",
+  Stale = "stale",
+  Conflict = "conflict",
+  Protected = "protected",
+  Approval = "approval",
+  SearchEmpty = "search-empty",
+  SearchFailure = "search-failure",
+  SaveFailure = "save-failure",
+  DeleteSuccess = "delete-success",
+}
+export enum PreviewPage {
+  Review = "review",
+  Records = "records",
+  Record = "record",
+  Categories = "categories",
+  Category = "category",
+  Tags = "tags",
+  Tag = "tag",
+  Resources = "resources",
+  Source = "source",
+  Editor = "editor",
+  New = "new",
+}
+export type PreviewProps = { initial: PreviewPage; scenario: PreviewState };

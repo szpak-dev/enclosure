@@ -22,11 +22,15 @@ it("preserves falsy and empty form values", async () => {
           { name: "enabled", valueType: "boolean" },
           { name: "limit", valueType: "number" },
           { name: "description" },
+          { name: "choice" },
+          { name: "omitted", valueType: "number" },
+          { name: "items", valueType: "array" },
         ]}
         onSubmit={onSubmit}
       >
         {() => (
           <>
+            <input name="choice" type="radio" value="first" />
             <input name="enabled" type="checkbox" />
             <input defaultValue="0" name="limit" type="number" />
             <input defaultValue="" name="description" type="text" />
@@ -43,9 +47,12 @@ it("preserves falsy and empty form values", async () => {
     expect(onSubmit).toHaveBeenCalledWith({
       description: "",
       enabled: false,
+      items: [],
       limit: 0,
     }),
   );
+  expect(onSubmit.mock.calls[0]?.[0]).not.toHaveProperty("choice");
+  expect(onSubmit.mock.calls[0]?.[0]).not.toHaveProperty("omitted");
 });
 
 it("shows submission violations beside their fields", async () => {

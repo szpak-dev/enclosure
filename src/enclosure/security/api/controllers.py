@@ -5,9 +5,9 @@ from modwire_hex.django import DjangoRequest
 from ninja import Path, Query
 from ninja_extra import ControllerBase, api_controller, route
 
-from ...shared.http.authentication import DjangoActorAuthenticator
+from ...shared.http.authentication import RequestIdentity
 from ...shared.http.permissions import ApprovalPermission, AuditPermission
-from ..services.facade import SecurityService
+from ..services.facade import ApprovalOperation, SecurityService
 from . import schemas
 
 
@@ -20,7 +20,7 @@ class ApprovalController(ControllerBase):
     @route.get(
         "/{approval_request_id}",
         response=schemas.ApprovalRequest,
-        operation_id="get_approval_request",
+        operation_id=ApprovalOperation.REQUEST.value,
         summary="Get an approval request",
         description="Return the exact actor, operation, target, payload digest, expiry, and current resolution state.",
     )
@@ -30,6 +30,46 @@ class ApprovalController(ControllerBase):
         approval_request_id: Annotated[str, Path(description="Approval request identifier.")],
     ):
         return DjangoRequest.resolve(request, SecurityService).get_approval(approval_request_id)
+
+    @route.get(
+        "/guidance-reviews/{approval_request_id}",
+        response=schemas.GuidanceDecision,
+        operation_id=ApprovalOperation.READ.value,
+        summary="Inspect the proposed guidance change",
+        description="Read the change, scopes, published references and affected projects before approval.",
+    )
+    def review(
+        self,
+        request: HttpRequest,
+        approval_request_id: Annotated[str, Path(description="Review receipt.")],
+    ) -> schemas.GuidanceDecision:
+        service = DjangoRequest.resolve(request, SecurityService)
+        actor = DjangoRequest.resolve(request, RequestIdentity).bound_actor(request)
+        review = service.read_review(approval_request_id, actor)
+        return schemas.GuidanceDecision(
+            **review.model_dump(),
+            scope_digest=service.get_approval(approval_request_id).payload_digest,
+        )
+
+    @route.post(
+        "/guidance-reviews/{approval_request_id}/approve",
+        response=schemas.ApprovalRequest,
+        operation_id="approve_guidance_review",
+        summary="Confirm a reviewed guidance scope",
+        description="Only a signed-in human may approve this exact change and its affected projects.",
+    )
+    def approve_review(
+        self,
+        request: HttpRequest,
+        approval_request_id: Annotated[str, Path(description="Review receipt.")],
+        body: schemas.ConfirmReview,
+    ) -> schemas.ApprovalRequest:
+        view = DjangoRequest.resolve(request, SecurityService).approve_review(
+            approval_request_id,
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
+            body.scope_digest,
+        )
+        return schemas.ApprovalRequest.model_validate(view)
 
     @route.post(
         "/{approval_request_id}/approvals",
@@ -45,7 +85,7 @@ class ApprovalController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, SecurityService).approve(
             approval_request_id,
-            DjangoRequest.resolve(request, DjangoActorAuthenticator).bound_actor(request),
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
         )
 
     @route.post(
@@ -62,7 +102,7 @@ class ApprovalController(ControllerBase):
     ):
         return DjangoRequest.resolve(request, SecurityService).reject(
             approval_request_id,
-            DjangoRequest.resolve(request, DjangoActorAuthenticator).bound_actor(request),
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
         )
 
 

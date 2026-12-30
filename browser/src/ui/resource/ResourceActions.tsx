@@ -13,7 +13,7 @@ import {
 import { useMediaQuery } from "@mantine/hooks";
 import type { Action, Entity } from "@siren-js/client";
 import { useState, type ReactNode } from "react";
-import type { ActionExecutionResult } from "../../app/useSirenBrowser";
+import type { ActionExecutionResult } from "../../client/SirenClient";
 import { SirenDrawerActionForm } from "../siren/SirenActionForm";
 import { useSirenActionExecution } from "../siren/SirenActionExecution";
 
@@ -103,16 +103,16 @@ export function ResourceActions({
     setResult({ kind: "idle" });
   };
 
-  if (!visible.length) return null;
+  if (!visible.length) return <></>;
 
   return (
     <>
       <Stack gap="md">
         <Group>
-          {primary ? (
+          {primary && (
             <Button onClick={() => choose(primary)}>{primary.title}</Button>
-          ) : null}
-          {secondary.length ? (
+          )}
+          {!!secondary.length && (
             <Menu
               position="bottom-end"
               shadow="md"
@@ -130,9 +130,9 @@ export function ResourceActions({
                 ))}
               </Menu.Dropdown>
             </Menu>
-          ) : null}
+          )}
         </Group>
-        {danger.length ? (
+        {!!danger.length && (
           <Box component="section">
             <Stack gap="xs">
               <Title order={2} size="h3">
@@ -154,7 +154,7 @@ export function ResourceActions({
               </Group>
             </Stack>
           </Box>
-        ) : null}
+        )}
       </Stack>
       <Modal
         closeButtonProps={{ "aria-label": "Close confirmation" }}
@@ -173,7 +173,7 @@ export function ResourceActions({
             <Button onClick={close} variant="default">
               Cancel
             </Button>
-            {selection.kind === "confirm" ? (
+            {selection.kind === "confirm" && (
               <Button
                 color="red.9"
                 onClick={() =>
@@ -182,11 +182,11 @@ export function ResourceActions({
               >
                 Continue
               </Button>
-            ) : null}
+            )}
           </Group>
         </Stack>
       </Modal>
-      {selection.kind === "drawer" ? (
+      {selection.kind === "drawer" && (
         <Drawer
           closeButtonProps={{ "aria-label": "Close action" }}
           onClose={close}
@@ -238,7 +238,7 @@ export function ResourceActions({
                 values={values}
               />
             )}
-            {result.kind === "empty" ? (
+            {result.kind === "empty" && (
               <Alert
                 color="teal.9"
                 role="status"
@@ -248,8 +248,8 @@ export function ResourceActions({
               >
                 The server completed the action without returning a document.
               </Alert>
-            ) : null}
-            {result.kind === "entity" ? (
+            )}
+            {result.kind === "entity" && (
               <Stack>
                 <Alert
                   color="teal.9"
@@ -266,8 +266,8 @@ export function ResourceActions({
                   values: result.values,
                 })}
               </Stack>
-            ) : null}
-            {result.kind === "conflict" ? (
+            )}
+            {result.kind === "conflict" && (
               <Stack>
                 <Alert
                   color="red.9"
@@ -284,10 +284,10 @@ export function ResourceActions({
                   values: {},
                 })}
               </Stack>
-            ) : null}
+            )}
           </Stack>
         </Drawer>
-      ) : null}
+      )}
     </>
   );
 }

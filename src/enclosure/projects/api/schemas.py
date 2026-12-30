@@ -3,9 +3,14 @@ from typing import Annotated, Literal
 from pydantic import Field, JsonValue
 
 from ...shared.contracts.architecture import ArchitectureContractUnitInput, ArchitectureInventory
+from ...shared.contracts.guidance import GuidanceRelationshipKind
 from ...shared.contracts.health import HealthFindingKind
 from ...shared.contracts.health_storage import HealthArtifactLimit
-from ...shared.contracts.operating import OperatingContractBindingState, OperatingContractReferenceKind
+from ...shared.contracts.operating import (
+    OperatingContractBindingState,
+    OperatingContractReference,
+    OperatingContractUpdatePolicy,
+)
 from ...shared.schemas import StrictSchema
 
 
@@ -137,9 +142,7 @@ class ReplaceGuidanceScopes(StrictSchema):
 class GuidanceRelationshipInput(StrictSchema):
     source_record_id: str = Field(description="Guidance record at the relationship source.")
     target_record_id: str = Field(description="Guidance record at the relationship target.")
-    kind: Literal["prerequisite", "containment", "refinement", "escalation"] = Field(
-        description="Typed guidance-graph relationship."
-    )
+    kind: GuidanceRelationshipKind = Field(description="Typed guidance-graph relationship.")
 
 
 class GuidanceRelationship(GuidanceRelationshipInput):
@@ -195,13 +198,6 @@ class OperatingContract(StrictSchema):
     provenance: str = Field(description="Origin of the contract definition.")
 
 
-class OperatingContractReference(StrictSchema):
-    kind: OperatingContractReferenceKind = Field(description="Referenced contract kind.")
-    id: str = Field(description="Identifier owned by the referenced domain.", min_length=1)
-    authority: str = Field(description="Canonical authority of the referenced contract.", min_length=1)
-    revision: str = Field(description="Immutable referenced revision.", min_length=1)
-
-
 class PublishOperatingContractRevision(StrictSchema):
     record_ids: list[str] = Field(description="Mandatory guidance records captured by this revision.", min_length=1)
     references: list[OperatingContractReference] = Field(
@@ -220,7 +216,7 @@ class OperatingContractRevision(StrictSchema):
 class WriteOperatingContractBinding(StrictSchema):
     contract_id: str = Field(description="Operating contract to bind.")
     version: int = Field(description="Published revision anchoring the binding.", ge=1)
-    update_policy: Literal["pinned", "follow-latest"] = Field(
+    update_policy: OperatingContractUpdatePolicy = Field(
         description="Whether the effective revision stays pinned or follows later publications."
     )
 
@@ -231,7 +227,7 @@ class ConfiguredOperatingContractBinding(StrictSchema):
     )
     project_id: Annotated[str, Field(description="Project identifier.")]
     contract: OperatingContract = Field(description="Canonical operating-contract envelope bound to the project.")
-    update_policy: Literal["pinned", "follow-latest"] = Field(
+    update_policy: OperatingContractUpdatePolicy = Field(
         description="Policy used to resolve the effective published revision."
     )
     bound_revision: int = Field(description="Revision selected when the binding was written.", ge=1)
@@ -478,3 +474,11 @@ class InsightContentPage(StrictSchema):
     has_more: bool = Field(description="Whether another insight-content page remains.")
     next_section_offset: int = Field(description="Section offset for the next read.", ge=0)
     next_item_offset: int = Field(description="Item offset for the next read.", ge=0)
+
+
+class ReviewedPublication(PublishOperatingContractRevision):
+    receipt: str = Field(min_length=1, description="Receipt for this exact publication preview.")
+
+
+class ReviewedBinding(WriteOperatingContractBinding):
+    receipt: str = Field(min_length=1, description="Receipt for this exact binding preview.")

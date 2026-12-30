@@ -45,15 +45,14 @@ type DiagramCommandFormProps = {
 
 type CommandSchemas = Record<string, FormSchemaProperty>;
 
-function commandContract(action: Action): CommandContract | undefined {
-  const structuredForm = action[STRUCTURED_FORM_EXTENSION] as
-    StructuredForm | undefined;
+function commandContract(action: Action): CommandContract | false {
+  const structuredForm = action[STRUCTURED_FORM_EXTENSION] as StructuredForm;
   const revision = action.fields.find((field) => field.type === "number");
   const operation = action.fields.find((field) => field.type === "text");
   const argumentsControl = structuredForm?.controls[0];
 
   if (!structuredForm || !revision || !operation || !argumentsControl)
-    return undefined;
+    return false;
 
   return {
     arguments: argumentsControl,
@@ -64,10 +63,10 @@ function commandContract(action: Action): CommandContract | undefined {
 }
 
 export function isDiagramCommandAction(action: Action): boolean {
-  return commandContract(action) !== undefined;
+  return !!commandContract(action);
 }
 
-function selfTarget(entity: Entity): Target | undefined {
+function selfTarget(entity: Entity) {
   return entity.links.find((link) => link.rel.includes("self"));
 }
 
@@ -83,8 +82,7 @@ async function loadKind(
   for (const target of collections) {
     const collection = await onLoad(target);
     const item = collection.entities.find(
-      (entity) =>
-        (entity.properties as Record<string, unknown> | undefined)?.id === kind,
+      (entity) => (entity.properties as Record<string, unknown>)?.id === kind,
     );
     const itemTarget = item && selfTarget(item as unknown as Entity);
     if (itemTarget) return onLoad(itemTarget);
@@ -144,44 +142,48 @@ export function DiagramCommandForm({
   revision,
   root,
 }: DiagramCommandFormProps) {
-  const [description, setDescription] = useState<Entity | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const [operation, setOperation] = useState<string | null>(null);
+  const [state, setState] = useState<
+    | { kind: "loading" }
+    | { kind: "ready"; description: Entity }
+    | { kind: "failed"; message: string }
+  >({ kind: "loading" });
+  const [operation, setOperation] = useState("");
   const [revisionConflict, setRevisionConflict] = useState(false);
   const contract = commandContract(action);
 
   useEffect(() => {
     let current = true;
-    setDescription(null);
-    setError(null);
+    setState({ kind: "loading" });
     void loadKind(root, kind, onLoad).then(
-      (entity) => current && setDescription(entity),
+      (description) => current && setState({ kind: "ready", description }),
       (reason) =>
         current &&
-        setError(
-          reason instanceof Error
-            ? reason
-            : new Error("Unable to load diagram commands."),
-        ),
+        setState({
+          kind: "failed",
+          message:
+            reason instanceof Error
+              ? reason.message
+              : "Unable to load diagram commands.",
+        }),
     );
     return () => {
       current = false;
     };
   }, [kind, onLoad, root]);
 
-  if (!contract) return null;
-  if (error)
+  if (!contract) return <></>;
+  if (state.kind === "failed")
     return (
       <Alert color="red" role="alert" title="Diagram commands unavailable">
-        {error.message}
+        {state.message}
       </Alert>
     );
-  if (!description)
+  if (state.kind === "loading")
     return (
       <Loader aria-label="Loading diagram commands" role="status" size="sm" />
     );
 
-  const commands = (description.properties as Record<string, unknown>)
+  const commands = (state.description.properties as Record<string, unknown>)
     .commands as CommandSchemas;
   const operations = Object.keys(commands);
   const selectedOperation =
@@ -232,13 +234,11 @@ export function DiagramCommandForm({
         }))}
         label={contract.operation.title ?? contract.operation.name}
         onChange={(value) => {
-          if (value !== null && typeof value !== "string")
-            throw new Error("Diagram command identifiers must be strings.");
-          setOperation(value);
+          if (typeof value === "string") setOperation(value);
         }}
         value={selectedOperation}
       />
-      {revisionConflict ? (
+      {revisionConflict && (
         <Alert color="yellow" role="alert" title="Diagram changed">
           <Stack gap="xs">
             Refresh the diagram and retry the command with the current revision.
@@ -254,7 +254,7 @@ export function DiagramCommandForm({
             </Button>
           </Stack>
         </Alert>
-      ) : null}
+      )}
       <SirenActionForm
         action={selectedAction}
         key={selectedOperation}

@@ -4,14 +4,14 @@ from dataclasses import dataclass
 from pydantic import JsonValue, ValidationError
 from wireup import injectable
 
-from enclosure.shared import TemplateService
-
+from ....shared import TemplateService
 from ..bootstrap import AgentBootstrapService
 from ..operations import SirenDocument, ToolCatalogue
 from .errors import PresentationTemplateNotFound
 from .model import (
     McpPresentation,
     PresentationEnvelope,
+    PresentationFailure,
     PresentationStatus,
     PresentationTemplate,
 )
@@ -80,7 +80,7 @@ class PresentationService:
         markdown = self.templates.render(
             template.package,
             template.markdown_path,
-            context,
+            {**context, "presentation_summary": envelope.summary},
         ).strip()
         if envelope.operation_id != document.operation_id:
             raise ValueError("The presentation envelope does not match the invoked operation.")
@@ -94,7 +94,10 @@ class PresentationService:
     ) -> McpPresentation:
         safe_data: dict[str, JsonValue] = dict(self.projection.project(document))
         safe_data["classes"] = list(document.classes)
-        safe_data["reason"] = "operation_failed" if status is PresentationStatus.ERROR else "presentation_incomplete"
+        if status is PresentationStatus.ERROR:
+            safe_data["reason"] = safe_data["reason_code"] if "reason_code" in safe_data else PresentationFailure.FAILED
+        else:
+            safe_data["reason"] = PresentationFailure.INCOMPLETE
         context = {
             "data": safe_data,
             "follow_ups": [

@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Stack } from "@mantine/core";
+import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
 import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, type ReactNode } from "react";
 import { SirenResponseError } from "../../client/SirenError";
@@ -6,8 +6,11 @@ import {
   ResourceActions,
   type ResourceActionErrorResolution,
 } from "../resource/ResourceActions";
-import { recordContract as contract } from "./RecordContract";
-import { RecordValue } from "./RecordPrimitives";
+import {
+  recordContract as contract,
+  RecordFailure,
+  RecordRelation,
+} from "./RecordContract";
 
 type ActionsProps = {
   actions: readonly Action[];
@@ -25,7 +28,17 @@ export class RecordActions extends Component<ActionsProps> {
     if (!(reason instanceof SirenResponseError) || !reason.entity)
       return { kind: "unhandled" };
     const data = contract.object(reason.entity.properties);
-    if (data.reason_code === "destructive_approval_required")
+    if (data.reason_code === RecordFailure.GuidanceReview)
+      return {
+        kind: "conflict",
+        conflict: {
+          title: "Schema publication needs human approval",
+          description:
+            "The schema is unchanged. Review the affected guidance, then submit the same schema again after approval.",
+          entity: reason.entity,
+        },
+      };
+    if (data.reason_code === RecordFailure.ApprovalRequired)
       return {
         kind: "conflict",
         conflict: {
@@ -63,6 +76,14 @@ export class RecordActions extends Component<ActionsProps> {
       Object.hasOwn(data, "category_id") && Object.hasOwn(data, "version");
     return (
       <Stack>
+        {typeof data.browser === "string" && (
+          <Anchor href={data.browser} target="_blank" rel="noopener">
+            Open review in a new tab
+          </Anchor>
+        )}
+        {this.props.collection === "tags" && typeof data.name === "string" && (
+          <Text>{data.name}</Text>
+        )}
         {schemaReceipt ? (
           <Alert
             color="teal.9"
@@ -75,7 +96,7 @@ export class RecordActions extends Component<ActionsProps> {
         ) : (
           <></>
         )}
-        <RecordValue value={contract.jsonObject(data)} />
+
         <Group>
           <Button onClick={this.props.onRefresh}>Refresh view</Button>
           {entity.links
@@ -86,11 +107,7 @@ export class RecordActions extends Component<ActionsProps> {
                 variant="light"
                 onClick={() =>
                   this.props.onFollow(
-                    schemaReceipt &&
-                      new URL(
-                        contract.href(link),
-                        window.location.origin,
-                      ).pathname.endsWith("/content-schema")
+                    schemaReceipt && link.title === RecordRelation.schema
                       ? contract.query(link, {
                           expected_revision: contract.string(data.revision),
                           schema_version: contract.number(data.version),

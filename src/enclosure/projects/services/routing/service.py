@@ -1,11 +1,12 @@
 from dataclasses import dataclass
 
+from django.db import transaction
 from wireup import injectable
 
 from ....shared.contracts.operating import OperatingContractReferenceKind
 from ... import models
 from ...errors import ProjectsError
-from ..adapters.records import RecordsAdapter
+from ..adapter.outbound.records_adapter import RecordsAdapter
 from ..contracts.model import OperatingContractReference
 from .applicability import GuidanceApplicabilityService
 from .budget import GuidanceBudgetService
@@ -44,9 +45,11 @@ class WorkspaceRoutingService:
             limit=limit,
         )
 
+    @transaction.atomic
     def replace_scopes(self, project_id: str, record_ids: tuple[str, ...]) -> tuple[GuidanceScope, ...]:
         if len(record_ids) != len(set(record_ids)):
             raise ProjectsError("A guidance scope cannot reference a record more than once.")
+        self.repository.lock_guidance()
         self.records.check_records_existence(record_ids)
         return tuple(self._scope(scope) for scope in self.repository.replace(project_id, record_ids))
 

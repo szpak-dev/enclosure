@@ -1,8 +1,13 @@
-from enclosure.core.errors import DomainError, GatewayTimeoutError, InternalExecutionError, ServiceUnavailableError
+class EnclosureError(Exception): ...
 
-__all__ = [
-    "DomainError",
-    "GatewayTimeoutError",
-    "InternalExecutionError",
-    "ServiceUnavailableError",
-]
+
+class DomainError(EnclosureError): ...
+
+
+class ServiceUnavailableError(DomainError): ...
+
+
+class GatewayTimeoutError(DomainError): ...
+
+
+class InternalExecutionError(EnclosureError): ...

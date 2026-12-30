@@ -2,7 +2,8 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from .adapters import FilesystemAdapter, LanguagesAdapter
+from ..adapter.outbound.languages_adapter import LanguagesAdapter
+from .adapters import FilesystemAdapter
 from .model import DetectedStack
 
 

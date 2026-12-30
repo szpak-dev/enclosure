@@ -9,8 +9,7 @@ from pathlib import Path
 
 from wireup import injectable
 
-from enclosure.shared.errors import ServiceUnavailableError
-
+from ....shared.errors import ServiceUnavailableError
 from ...errors import DiagramsError
 from ...models import Diagram
 from ..mermaiden import MermaidenService

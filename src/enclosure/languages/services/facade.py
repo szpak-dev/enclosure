@@ -3,9 +3,7 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from enclosure.shared import DiagramsService
-from enclosure.shared.source_code.extraction import SourceExtractionService
-
+from ...shared.source_code.extraction import SourceExtractionService
 from ..errors import LanguageDoesNotExist
 from .errors import LanguagesError
 from .model import Language, PackageManager
@@ -16,7 +14,6 @@ from .model import Language, PackageManager
 class LanguagesService:
     languages: Sequence[Language]
     extraction: SourceExtractionService
-    diagrams: DiagramsService
 
     def find_all(self) -> list[Language]:
         return sorted(self.languages, key=lambda language: language.id)
@@ -57,8 +54,6 @@ class LanguagesService:
             raise LanguagesError(f"Source path {path!r} not match {language!r}.")
 
         supported_language.validate(path, content)
-        if language == "mermaid":
-            self.diagrams.recognize(content)
 
         if supported_language.requires_extraction:
             self.extraction.validate(supported_language.id, path, content)

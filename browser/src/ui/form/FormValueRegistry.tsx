@@ -11,8 +11,9 @@ export type FormValueRegistry = {
   set: (name: string, value: unknown) => void;
 };
 
-const FormValueContext = createContext<FormValueRegistry | undefined>(
-  undefined,
+const outsideForm = Symbol("outside form");
+const FormValueContext = createContext<FormValueRegistry | typeof outsideForm>(
+  outsideForm,
 );
 
 export function FormValueProvider({
@@ -31,7 +32,8 @@ export function FormValueProvider({
 
 export function useFormValue(name: string, value: unknown) {
   const registry = useContext(FormValueContext);
-  if (!registry) throw new Error("Form value used outside Form.");
+  if (registry === outsideForm)
+    throw new Error("Form value used outside Form.");
 
   useEffect(() => {
     registry.set(name, value);

@@ -19,8 +19,8 @@ import {
 const meta = {
   component: App,
   beforeEach: () => {
-    window.history.replaceState(null, "", "/");
-    return () => window.history.replaceState(null, "", "/");
+    window.history.replaceState({}, "", "/");
+    return () => window.history.replaceState({}, "", "/");
   },
   parameters: {
     msw: {
@@ -64,7 +64,7 @@ export const LoadedAndNavigable: Story = {
 
 export const ScaffoldingWorkflow: Story = {
   beforeEach: () => {
-    window.history.replaceState(null, "", "/#/siren/scaffoldings");
+    window.history.replaceState({}, "", "/#/siren/scaffoldings");
   },
   parameters: {
     msw: {
@@ -175,7 +175,7 @@ export const RootFailureAndRecovery: Story = {
 
 export const ResourceLoading: Story = {
   beforeEach: () => {
-    window.history.replaceState(null, "", "/#/siren/projects");
+    window.history.replaceState({}, "", "/#/siren/projects");
   },
   parameters: {
     msw: {
@@ -200,7 +200,7 @@ export const ResourceLoading: Story = {
 
 export const ResourceFailureAndRecovery: Story = {
   beforeEach: () => {
-    window.history.replaceState(null, "", "/#/siren/projects");
+    window.history.replaceState({}, "", "/#/siren/projects");
   },
   parameters: {
     msw: {
@@ -244,7 +244,7 @@ export const ResourceFailureAndRecovery: Story = {
 
 export const ActiveDeepLink: Story = {
   beforeEach: () => {
-    window.history.replaceState(null, "", "/#/siren/projects");
+    window.history.replaceState({}, "", "/#/siren/projects");
   },
   parameters: {
     msw: {
@@ -303,7 +303,7 @@ export const NarrowNavigation: Story = {
 
 export const ActionValidationFailure: Story = {
   beforeEach: () => {
-    window.history.replaceState(null, "", "/#/siren/projects/project-1");
+    window.history.replaceState({}, "", "/#/siren/projects/project-1");
   },
   parameters: {
     msw: {
@@ -351,7 +351,7 @@ export const ActionValidationFailure: Story = {
 
 export const ActionConflict: Story = {
   beforeEach: () => {
-    window.history.replaceState(null, "", "/#/siren/projects/project-1");
+    window.history.replaceState({}, "", "/#/siren/projects/project-1");
   },
   parameters: {
     msw: {
@@ -389,7 +389,7 @@ export const ActionConflict: Story = {
 
 export const ActionSuccess: Story = {
   beforeEach: () => {
-    window.history.replaceState(null, "", "/#/siren/projects/project-1");
+    window.history.replaceState({}, "", "/#/siren/projects/project-1");
   },
   parameters: {
     msw: {

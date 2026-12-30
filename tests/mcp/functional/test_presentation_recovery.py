@@ -1,8 +1,13 @@
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
+from django.test import Client
 from mcp.types import CallToolResult
+
+from tests.guidance_reviews import approve_guidance
+from tests.projects.api.support import discover, python_project, registration
 
 from .test_runtime import ConfiguredApplication, PublicMcpClient
 
@@ -128,7 +133,8 @@ def test_oversized_mutation_stays_compact_and_recoverable() -> None:
     assert "content" not in data
     assert "resources" not in data
     assert created.structured_content["follow_ups"] == [
-        {"operation_id": "get_record", "arguments": {"record_id": data["id"]}}
+        {"operation_id": "find_record_versions", "arguments": {"record_id": data["id"]}},
+        {"operation_id": "get_record", "arguments": {"record_id": data["id"]}},
     ]
     assert_bounded(created)
 
@@ -140,6 +146,7 @@ def test_oversized_mutation_stays_compact_and_recoverable() -> None:
     assert {follow_up["operation_id"] for follow_up in verified.structured_content["follow_ups"]} == {
         "read_record_content",
         "read_record_resource_manifests",
+        "find_record_versions",
     }
     assert_bounded(verified)
 
@@ -176,22 +183,24 @@ def test_document_follow_up_uses_the_presentation_budget_and_reconstructs_exact_
             assert created.is_error is False, json.dumps(created.structured_content, indent=2)
             assert created.structured_content["status"] == "ok", json.dumps(created.structured_content, indent=2)
             record_id = created.structured_content["data"]["id"]
-            updated = await http_client.put(
-                f"/api/records/{record_id}",
-                json={
-                    "title": "Example document record",
-                    "content": {},
-                    "category_id": category.structured_content["data"]["id"],
-                    "tag_ids": [tag.structured_content["data"]["id"]],
-                    "resources": [
-                        {
-                            "path": "examples/document.py",
-                            "language": "python",
-                            "content": source,
-                        }
-                    ],
-                },
-            )
+            url = f"/api/records/{record_id}"
+            draft = {
+                "expected_revision": created.structured_content["data"]["revision"],
+                "title": "Example document record",
+                "content": {},
+                "category_id": category.structured_content["data"]["id"],
+                "tag_ids": [tag.structured_content["data"]["id"]],
+                "resources": [
+                    {
+                        "path": "examples/document.py",
+                        "language": "python",
+                        "content": source,
+                    }
+                ],
+            }
+            preview = await http_client.post(url + "/update-preview", json=draft)
+            assert preview.status_code == 200
+            updated = await http_client.put(url, json={**draft, "receipt": preview.json()["receipt"]})
             assert updated.status_code == 200
             record = await session.call_tool("get_record", {"record_id": record_id})
             manifest_follow_up = next(
@@ -239,3 +248,141 @@ def test_document_follow_up_uses_the_presentation_budget_and_reconstructs_exact_
     assert content_pages[-1].structured_content["data"]["has_more"] is False
     for page in pages:
         assert_bounded(page)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_oversized_review_has_a_bounded_browser_destination_without_a_retry_loop() -> None:
+    async def review() -> tuple[CallToolResult, CallToolResult]:
+        client = PublicMcpClient(ConfiguredApplication())
+        async with client.session() as (session, _):
+            await session.initialize()
+            tag = await session.call_tool("create_record_tag", {"name": "Example review tag"})
+            category = await session.call_tool(
+                "create_record_category", {"title": "Example review category", "content_schema": {"type": "object"}}
+            )
+            draft = {
+                "title": "Example review",
+                "category_id": category.structured_content["data"]["id"],
+                "tag_ids": [tag.structured_content["data"]["id"]],
+                "content": {},
+                "resources": [],
+            }
+            saved = await session.call_tool("create_record", draft)
+            data = saved.structured_content["data"]
+            preview = await session.call_tool(
+                "preview_record_update",
+                {
+                    **draft,
+                    "record_id": data["id"],
+                    "expected_revision": data["revision"],
+                    "content": {"example": "example " * 2048},
+                },
+            )
+            detail = await session.call_tool(
+                "get_guidance_review", {"approval_request_id": preview.structured_content["data"]["receipt"]}
+            )
+            return preview, detail
+
+    for result in asyncio.run(review()):
+        assert_bounded(result)
+        assert result.structured_content["status"] == "incomplete"
+        data = result.structured_content["data"]
+        assert data["reason"] == "preview_ready"
+        assert data["browser"] == "#/siren/security/approval-requests/guidance-reviews/" + data["receipt"]
+        assert not result.structured_content["follow_ups"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_guidance_markdown_overflow_requires_bounded_reads(tmp_path: Path) -> None:
+    (tmp_path / "uv.lock").write_text("", encoding="utf-8")
+    (tmp_path / "example_app.py").write_text(
+        (Path(__file__).parents[2] / "fixtures/source/example_application.py").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    rest, result = asyncio.run(
+        PublicMcpClient(ConfiguredApplication()).workspace_context(
+            tmp_path, {"summary": "Example guidance", "guidance": ["例" * 5700]}
+        )
+    )
+    assert rest.json()["readiness"] == "ready"
+    assert_bounded(result)
+    assert result.structured_content["status"] == "incomplete"
+    assert result.structured_content["data"]["reason"] == "presentation_budget_exceeded"
+    assert "bounded" in result.content[0].text
+    assert result.structured_content["follow_ups"] == [
+        {"operation_id": "get_record", "arguments": {"record_id": rest.json()["receipt"]["items"][0]["record_id"]}}
+    ]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_shared_proposal_requires_human_review_and_stale_saves_have_distinct_recovery(
+    client: Client, admin_client: Client, tmp_path: Path
+) -> None:
+    first = tmp_path / "example-first"
+    second = tmp_path / "example-second"
+    for root in (first, second):
+        root.mkdir()
+        python_project(root)
+    agent = PublicMcpClient(ConfiguredApplication())
+    context, overflow = asyncio.run(agent.workspace_context(first, {"guidance": ["例" * 5700]}))
+    assert overflow.structured_content["data"]["reason"] == "presentation_budget_exceeded"
+    record_id = context.json()["guidance"][0]["id"]
+    record = client.get(f"/api/records/{record_id}").json()
+    owner = client.get("/api/projects/" + context.json()["project_id"]).json()
+    registration_data = registration(
+        discover(client, second), {"scaffolding_id": owner["scaffolding_id"], "record_id": record_id}
+    )
+    registered = client.post("/api/projects", registration_data, content_type="application/json")
+    assert registered.status_code == 201
+    draft = {
+        "record_id": record_id,
+        "expected_revision": record["revision"],
+        "title": "Example revised",
+        "category_id": record["category"]["id"],
+        "tag_ids": [item["id"] for item in record["tags"]],
+        "resources": [],
+        "content": record["content"],
+    }
+
+    async def propose() -> dict:
+        async with PublicMcpClient(ConfiguredApplication()).session() as (session, http):
+            await session.initialize()
+            preview = await session.call_tool("preview_record_update", draft)
+            assert_bounded(preview)
+            data = preview.structured_content["data"]
+            assert data["reason"] == "shared_authority_approval_required"
+            assert data["browser"] in preview.content[0].text
+            review = await http.get(data["browser"].removeprefix("#"), headers={"Accept": "application/vnd.siren+json"})
+            assert review.status_code == 200
+            scope = review.json()["properties"]
+            assert len(scope["impact"]["projects"]) == 2
+            decision = await session.call_tool(
+                "approve_guidance_review",
+                {"approval_request_id": data["receipt"], "scope_digest": scope["scope_digest"]},
+            )
+            assert decision.is_error
+            payload = {**draft, "receipt": data["receipt"]}
+            denied = await session.call_tool("update_record", payload)
+            assert denied.is_error
+            assert denied.structured_content["data"]["reason"] == "shared_authority_approval_required"
+            return payload
+
+    payload = asyncio.run(propose())
+    assert client.get(f"/api/records/{record_id}").json() == record
+    approve_guidance(admin_client, payload["receipt"])
+
+    async def commit() -> None:
+        async with PublicMcpClient(ConfiguredApplication()).session() as (session, _):
+            await session.initialize()
+            saved = await session.call_tool("update_record", payload)
+            assert not saved.is_error
+            stale = await session.call_tool("update_record", payload)
+            assert stale.is_error
+            assert_bounded(stale)
+            assert stale.structured_content["data"]["reason"] == "record_revision_stale"
+            assert "Compare" in stale.content[0].text
+
+    asyncio.run(commit())
+    latest = client.get(f"/api/records/{record_id}").json()
+    assert latest["revision"] == record["revision"] + 1
+    assert latest["content"] == record["content"]

@@ -50,9 +50,13 @@ it("rejects invalid Mermaid source inside the public preview", async () => {
   await openPreview();
 
   expect(
-    await screen.findByRole("alert", undefined, {
-      timeout: mermaidRenderingTimeout,
-    }),
+    await screen.findByRole(
+      "alert",
+      {},
+      {
+        timeout: mermaidRenderingTimeout,
+      },
+    ),
   ).toHaveTextContent("Unable to render Mermaid preview");
 });
 

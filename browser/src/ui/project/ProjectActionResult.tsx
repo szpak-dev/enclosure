@@ -20,7 +20,7 @@ export type ProjectActionResultProps = {
 };
 
 function isStructured(value: unknown): value is object {
-  return typeof value === "object" && value !== null;
+  return typeof value === "object" && !!value;
 }
 
 function StructuredValue({ value }: { value: object }) {
@@ -33,7 +33,7 @@ function StructuredValue({ value }: { value: object }) {
             {isStructured(item) ? (
               <StructuredValue value={item} />
             ) : (
-              <Text>{item === null ? "Not reported" : String(item)}</Text>
+              <Text>{String(item ?? "Not reported")}</Text>
             )}
           </Paper>
         ))}
@@ -56,11 +56,7 @@ function StructuredValue({ value }: { value: object }) {
             ) : typeof nested === "string" && nested.length > 80 ? (
               <Code>{nested}</Code>
             ) : (
-              <Text>
-                {nested === null || nested === undefined
-                  ? "Not reported"
-                  : String(nested)}
-              </Text>
+              <Text>{String(nested ?? "Not reported")}</Text>
             )}
           </Stack>
         </Paper>
@@ -86,11 +82,11 @@ export function ProjectActionResult({
     <Stack gap="lg">
       <Group justify="space-between">
         <Title order={3}>{entity.title || "Action result"}</Title>
-        {status && status.kind === "present" ? (
+        {status && status.kind === "present" && (
           <Badge variant="light">{String(status.value)}</Badge>
-        ) : null}
+        )}
       </Group>
-      {actionName === "check_project_health" ? (
+      {actionName === "check_project_health" && (
         <Alert
           color={
             projectPresentation.text(entity.properties, "healthy") === "Yes"
@@ -103,8 +99,8 @@ export function ProjectActionResult({
           This result is revision-scoped. Open the advertised findings and
           attestation resources for complete evidence.
         </Alert>
-      ) : null}
-      {summary.length ? (
+      )}
+      {!!summary.length && (
         <Table variant="vertical" withRowBorders>
           <Table.Caption>Action result summary</Table.Caption>
           <Table.Tbody>
@@ -122,8 +118,8 @@ export function ProjectActionResult({
             ))}
           </Table.Tbody>
         </Table>
-      ) : null}
-      {details.length ? (
+      )}
+      {!!details.length && (
         <Accordion variant="separated">
           {details.map(([name, value]) => (
             <Accordion.Item key={name} value={name}>
@@ -136,8 +132,8 @@ export function ProjectActionResult({
             </Accordion.Item>
           ))}
         </Accordion>
-      ) : null}
-      {entity.links.length ? (
+      )}
+      {!!entity.links.length && (
         <Stack gap="xs">
           <Text fw={600}>Available evidence</Text>
           <Group>
@@ -155,7 +151,7 @@ export function ProjectActionResult({
               ))}
           </Group>
         </Stack>
-      ) : null}
+      )}
     </Stack>
   );
 }

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from wireup import injectable
 
 from ....shared.contracts.manifest import ArchitectureContractManifest
-from ....shared.contracts.operating import OperatingContractReferenceKind
+from ....shared.contracts.operating import OperatingContractReference, OperatingContractReferenceKind
 from ...errors import ProjectsError
 from ..architecture_contracts.service import ArchitectureContractsService
 from ..contracts.model import ConfiguredOperatingContractBinding
@@ -23,17 +23,23 @@ class ArchitectureManifestService:
     def compile_current(self, project_id: str) -> ArchitectureContractManifest:
         return self.compile(project_id, self.contracts.current(project_id).id)
 
-    def accepted(self, binding: ConfiguredOperatingContractBinding) -> ArchitectureContractManifest | None:
+    def accepted_references(
+        self, binding: ConfiguredOperatingContractBinding
+    ) -> tuple[OperatingContractReference, ...]:
         references = tuple(
             reference
             for reference in binding.effective_revision.references
             if reference.kind == OperatingContractReferenceKind.ARCHITECTURE
             and reference.authority == f"project:{binding.project_id}:architecture-contract"
         )
+        if len(references) > 1:
+            raise ProjectsError("Project health requires exactly one accepted architecture contract.")
+        return references
+
+    def accepted(self, binding: ConfiguredOperatingContractBinding) -> ArchitectureContractManifest | None:
+        references = self.accepted_references(binding)
         if not references:
             return None
-        if len(references) != 1:
-            raise ProjectsError("Project health requires exactly one accepted architecture contract.")
         reference = references[0]
         manifest = self.compile(binding.project_id, reference.id)
         if manifest.publication_revision != reference.revision:

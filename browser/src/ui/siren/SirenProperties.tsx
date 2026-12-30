@@ -19,8 +19,10 @@ export function SirenProperties({
   const entries = Object.entries(entity.properties).filter(
     (entry): entry is [string, SirenPropertyValue] =>
       !exclude.includes(entry[0]) &&
-      entry[1] !== null &&
-      entry[1] !== undefined,
+      (typeof entry[1] === "string" ||
+        typeof entry[1] === "number" ||
+        typeof entry[1] === "boolean" ||
+        (typeof entry[1] === "object" && !!entry[1])),
   );
   const yamlNames = new Set<string>(YAML_PROPERTIES.map(([name]) => name));
   const properties = entries.filter(([name]) => !yamlNames.has(name));

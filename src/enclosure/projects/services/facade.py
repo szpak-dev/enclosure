@@ -5,7 +5,12 @@ from django.db import transaction
 from pydantic import JsonValue
 from wireup import injectable
 
-from ...shared.contracts.architecture import ArchitectureContractPublication
+from ...shared.contracts.actor import Actor
+from ...shared.contracts.architecture import (
+    ArchitectureContractPublication,
+    ArchitectureContractUnitInput,
+    ArchitectureInventory,
+)
 from ...shared.contracts.evidence import ArchitectureEvidencePage
 from ...shared.contracts.explorer import (
     AcceptedCoverageView,
@@ -14,12 +19,14 @@ from ...shared.contracts.explorer import (
     ProjectConformanceOutline,
     WorkspaceConformanceResult,
 )
+from ...shared.contracts.guidance import GuidancePreview
 from ...shared.contracts.health import HealthFindingKind, HealthFindingPage, ProjectHealthReport
 from ...shared.contracts.manifest import ArchitectureContractManifest
+from ...shared.contracts.operating import OperatingContractReference
 from ...shared.contracts.reporting import ArchitectureFindingPage, ArchitectureOmissionPage, ArchitectureReceiptPage
-from ..api import schemas
 from ..errors import ProjectsError
-from .adapters.scaffoldings import ScaffoldingsAdapter
+from ..operations import ProjectOperation
+from .adapter.outbound.scaffoldings_adapter import ScaffoldingsAdapter
 from .architecture_conformance.application import ArchitectureConformanceApplicationService
 from .architecture_conformance.explorer import ConformanceExplorer
 from .context.model import WorkspaceContext
@@ -27,13 +34,13 @@ from .context.service import WorkspaceContextService
 from .contracts.model import (
     ConfiguredOperatingContractBinding,
     OperatingContract,
-    OperatingContractReference,
     OperatingContractRevision,
     OperatingContractUpdatePolicy,
     UnconfiguredOperatingContractBinding,
 )
 from .contracts.service import OperatingContractsService
-from .generation import GenerationResult, GenerationService
+from .generation.model import GenerationResult
+from .generation.service import GenerationService
 from .health.graph import GuidanceGraphService
 from .health.model import (
     GuidanceRelationship,
@@ -55,7 +62,8 @@ from .reports.model import ArchitectureSource, InsightContentPage, InsightPage, 
 from .reports.service import ReportsService
 from .routing.model import GuidanceScope, GuidanceScopePage
 from .routing.service import WorkspaceRoutingService
-from .stack import DiscoveredProject, StackDetector
+from .stack.model import DetectedStack, DiscoveredProject
+from .stack.service import StackDetector
 from .workspaces.model import (
     WorkspaceBinding,
     WorkspaceLocation,
@@ -64,6 +72,8 @@ from .workspaces.model import (
     WorkspaceStatus,
 )
 from .workspaces.service import WorkspaceService
+
+__all__ = ["DetectedStack", "DiscoveredProject", "GuidanceRelationshipInput", "ProjectOperation", "ProjectsService"]
 
 
 @injectable
@@ -144,12 +154,13 @@ class ProjectsService:
     def publish_project_architecture_contract(
         self,
         project_id: str,
-        input: schemas.PublishArchitectureContract,
+        inventory: ArchitectureInventory,
+        units: tuple[ArchitectureContractUnitInput, ...],
     ) -> ArchitectureContractPublication:
         return self.architecture_conformance.publish_project_architecture_contract(
             project_id,
-            input.inventory,
-            input.units,
+            inventory,
+            units,
         )
 
     def get_project_architecture_contract(
@@ -239,20 +250,10 @@ class ProjectsService:
     def replace_guidance_relationships(
         self,
         project_id: str,
-        input: schemas.ReplaceGuidanceRelationships,
+        relationships: tuple[GuidanceRelationshipInput, ...],
     ) -> tuple[GuidanceRelationship, ...]:
         self.registry.get(project_id)
-        return self.graph.replace_relationships(
-            project_id,
-            tuple(
-                GuidanceRelationshipInput(
-                    source_record_id=relationship.source_record_id,
-                    target_record_id=relationship.target_record_id,
-                    kind=relationship.kind,
-                )
-                for relationship in input.relationships
-            ),
-        )
+        return self.graph.replace_relationships(project_id, relationships)
 
     def create_operating_contract(self, title: str, authority: str, provenance: str) -> OperatingContract:
         return self.contracts.create(title, authority, provenance)
@@ -260,24 +261,56 @@ class ProjectsService:
     def get_operating_contract(self, contract_id: str) -> OperatingContract:
         return self.contracts.get(contract_id)
 
+    @transaction.atomic
+    def preview_operating_contract_revision(
+        self,
+        contract_id: str,
+        record_ids: tuple[str, ...],
+        references: tuple[OperatingContractReference, ...],
+        actor: Actor,
+    ) -> GuidancePreview:
+        impact = self.contracts.impact.publication(contract_id, record_ids)
+        change = self.contracts.publication_change(
+            contract_id,
+            record_ids,
+            references,
+        )
+        return self.contracts.approvals.preview(actor, change, impact)
+
     def publish_operating_contract_revision(
         self,
         contract_id: str,
-        input: schemas.PublishOperatingContractRevision,
+        record_ids: tuple[str, ...],
+        references: tuple[OperatingContractReference, ...],
+        actor: Actor,
+        receipt: str,
     ) -> OperatingContractRevision:
         return self.contracts.publish(
             contract_id,
-            tuple(input.record_ids),
-            tuple(
-                OperatingContractReference(
-                    kind=reference.kind,
-                    id=reference.id,
-                    authority=reference.authority,
-                    revision=reference.revision,
-                )
-                for reference in input.references
-            ),
+            record_ids,
+            references,
+            actor,
+            receipt,
         )
+
+    @transaction.atomic
+    def preview_operating_contract_binding(
+        self,
+        project_id: str,
+        contract_id: str,
+        version: int,
+        update_policy: OperatingContractUpdatePolicy,
+        actor: Actor,
+    ) -> GuidancePreview:
+        self.registry.get(project_id)
+        impact = self.contracts.impact.binding(project_id, contract_id)
+        change = self.contracts.binding_change(
+            project_id,
+            contract_id,
+            version,
+            update_policy,
+        )
+        return self.contracts.approvals.preview(actor, change, impact)
 
     def get_operating_contract_revision(self, contract_id: str, version: int) -> OperatingContractRevision:
         return self.contracts.get_revision(contract_id, version)
@@ -287,14 +320,18 @@ class ProjectsService:
         project_id: str,
         contract_id: str,
         version: int,
-        update_policy: str,
+        update_policy: OperatingContractUpdatePolicy,
+        actor: Actor,
+        receipt: str,
     ) -> ConfiguredOperatingContractBinding:
         self.registry.get(project_id)
         return self.contracts.bind(
             project_id,
             contract_id,
             version,
-            OperatingContractUpdatePolicy(update_policy),
+            update_policy,
+            actor,
+            receipt,
         )
 
     def replace_project_operating_contract_binding(
@@ -302,14 +339,18 @@ class ProjectsService:
         project_id: str,
         contract_id: str,
         version: int,
-        update_policy: str,
+        update_policy: OperatingContractUpdatePolicy,
+        actor: Actor,
+        receipt: str,
     ) -> ConfiguredOperatingContractBinding:
         self.registry.get(project_id)
         return self.contracts.replace_binding(
             project_id,
             contract_id,
             version,
-            OperatingContractUpdatePolicy(update_policy),
+            update_policy,
+            actor,
+            receipt,
         )
 
     def get_project_operating_contract_binding(
@@ -343,21 +384,26 @@ class ProjectsService:
     @transaction.atomic
     def register_project(
         self,
-        input: schemas.RegisterProject,
+        discovery: DiscoveredProject,
+        architecture_root: str,
+        scaffolding_id: str,
+        record_ids: tuple[str, ...],
+        boundaries_yaml: str,
+        shape_yaml: str,
     ) -> WorkspaceResolution:
-        self._validate_project(input.boundaries_yaml, input.shape_yaml, input.scaffolding_id)
-        contract_references = self.contracts.prepare_bootstrap(tuple(input.record_ids))
-        workspace_location = self.workspaces.inspection.normalize(input.discovery.root, input.architecture_root)
+        self._validate_project(boundaries_yaml, shape_yaml, scaffolding_id)
+        contract_references = self.contracts.prepare_bootstrap(record_ids)
+        workspace_location = self.workspaces.inspection.normalize(discovery.root, architecture_root)
         project = self.registry.register(
             ProjectCandidate(
-                title=self._project_title(input.discovery.root),
-                language_id=input.discovery.stack.language,
-                language_version=input.discovery.stack.language_version,
-                package_manager_id=input.discovery.stack.package_manager,
-                scaffolding_id=input.scaffolding_id,
+                title=self._project_title(discovery.root),
+                language_id=discovery.stack.language,
+                language_version=discovery.stack.language_version,
+                package_manager_id=discovery.stack.package_manager,
+                scaffolding_id=scaffolding_id,
             ),
-            input.boundaries_yaml,
-            input.shape_yaml,
+            boundaries_yaml,
+            shape_yaml,
         )
         workspace = self.workspaces.bind(
             project.id,
@@ -369,21 +415,25 @@ class ProjectsService:
     def update_project(
         self,
         project_id: str,
-        input: schemas.UpdateProject,
+        title: str,
+        stack: DetectedStack,
+        scaffolding_id: str,
+        boundaries_yaml: str,
+        shape_yaml: str,
     ) -> Project:
-        normalized_title = self._validate_title(input.title)
-        self._validate_project(input.boundaries_yaml, input.shape_yaml, input.scaffolding_id)
+        normalized_title = self._validate_title(title)
+        self._validate_project(boundaries_yaml, shape_yaml, scaffolding_id)
         return self.registry.update(
             project_id,
             ProjectCandidate(
                 title=normalized_title,
-                language_id=input.stack.language,
-                language_version=input.stack.language_version,
-                package_manager_id=input.stack.package_manager,
-                scaffolding_id=input.scaffolding_id,
+                language_id=stack.language,
+                language_version=stack.language_version,
+                package_manager_id=stack.package_manager,
+                scaffolding_id=scaffolding_id,
             ),
-            input.boundaries_yaml,
-            input.shape_yaml,
+            boundaries_yaml,
+            shape_yaml,
         )
 
     def accepted_diagram(

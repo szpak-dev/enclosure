@@ -17,19 +17,19 @@ const GENERIC_TITLES = new Set([
   "response",
 ]);
 
-function text(value: unknown): string | undefined {
-  if (typeof value !== "string" && typeof value !== "number") return undefined;
+function text(value: unknown): string {
+  if (typeof value !== "string" && typeof value !== "number") return "";
   const result = String(value).trim();
-  return result || undefined;
+  return result;
 }
 
-function title(value: unknown): string | undefined {
+function title(value: unknown): string {
   const result = text(value);
   return result &&
     !GENERIC_TITLES.has(result.toLowerCase()) &&
     !/summary$/i.test(result)
     ? result
-    : undefined;
+    : "";
 }
 
 function humanize(value: string): string {
@@ -56,28 +56,28 @@ function pluralize(value: string): string {
   return `${value}s`;
 }
 
-function resourceClass(classes: string[]): string | undefined {
+function resourceClass(classes: string[]): string {
   const className = [...classes]
     .reverse()
     .find((candidate) => !GENERIC_CLASSES.has(candidate.toLowerCase()));
-  return className ? humanize(className) : undefined;
+  return className ? humanize(className) : "";
 }
 
-function linkPath(link: { href: string }): string | undefined {
+function linkPath(link: { href: string }): string {
   try {
     const path = new URL(link.href.toString(), window.location.origin).pathname;
     const segment = path.split("/").filter(Boolean).at(-1);
-    return segment ? humanize(segment) : undefined;
+    return segment ? humanize(segment) : "";
   } catch {
-    return undefined;
+    return "";
   }
 }
 
-function selfLink(value: object): Link | undefined {
+function selfLink(value: object): Link | false {
   const links = (value as { links?: unknown }).links;
   return Array.isArray(links)
-    ? (links as Link[]).find((link) => link.rel.includes("self"))
-    : undefined;
+    ? (links as Link[]).find((link) => link.rel.includes("self")) || false
+    : false;
 }
 
 function properties(item: object): Record<string, unknown> {
@@ -86,17 +86,13 @@ function properties(item: object): Record<string, unknown> {
     : {};
 }
 
-function identifyingProperty(item: object): string | undefined {
+function identifyingProperty(item: object): string {
   const entries = Object.entries(properties(item));
   const display = entries.find(
     ([name, value]) => /^(title|name|label)$/i.test(name) && text(value),
   );
   if (display) return text(display[1]);
-  const identifier = entries.find(
-    ([name, value]) =>
-      /(^id$|(^|[_-])(id|key|code|slug)$)/i.test(name) && text(value),
-  );
-  return identifier ? text(identifier[1]) : undefined;
+  return "";
 }
 
 export function collectionLabel(entity: Entity): string {
@@ -111,15 +107,14 @@ export function collectionLabel(entity: Entity): string {
 
 export function entityLabel(entity: Entity): string {
   return (
-    title(entity.title) ??
-    identifyingProperty(entity) ??
-    resourceClass(entity.class) ??
-    (selfLink(entity) && linkPath(selfLink(entity)!)) ??
+    identifyingProperty(entity) ||
+    title(entity.title) ||
+    resourceClass(entity.class) ||
     "Resource"
   );
 }
 
-export function itemTitle(item: SubEntity): string | undefined {
+export function itemTitle(item: SubEntity): string {
   return title(item.title);
 }
 
@@ -128,22 +123,11 @@ export function collectionItemLabel(
   index: number,
   ambiguousTitle: boolean,
 ): string {
-  const itemProperties = properties(item);
-  if (itemProperties.title && itemProperties.id)
-    return `${itemProperties.title} (${itemProperties.id})`;
+  const identity = identifyingProperty(item);
+  if (identity) return identity;
   const projected = itemTitle(item);
   if (projected && !ambiguousTitle) return projected;
-  const identity = identifyingProperty(item);
-  if (identity)
-    return projected && projected !== identity
-      ? `${projected} — ${identity}`
-      : identity;
-  const directHref = (item as { href?: unknown }).href;
-  const link: { href: string } | undefined =
-    typeof directHref === "string" ? { href: directHref } : selfLink(item);
-  const path = link && linkPath(link);
-  if (path) return projected ? `${projected} — ${path}` : path;
-  const className = resourceClass(item.class) ?? "Resource";
+  const className = resourceClass(item.class) || "Resource";
   return `${className} ${index + 1}`;
 }
 
@@ -166,8 +150,7 @@ export function collectionItemPresentation(
   ambiguousTitle: boolean,
 ): CollectionItemPresentation {
   const itemProperties = properties(item);
-  const label = collectionItemLabel(item, index, ambiguousTitle);
-  const primary = text(itemProperties.title) ?? itemTitle(item) ?? label;
+  const primary = collectionItemLabel(item, index, ambiguousTitle);
   const updatedAt = text(itemProperties.updated_at);
   if (updatedAt)
     return {
@@ -175,19 +158,10 @@ export function collectionItemPresentation(
       title: primary,
       updatedAt,
     };
-  const identity = text(itemProperties.id);
-  if (identity && identity !== primary)
-    return {
-      kind: "title-and-description",
-      title: primary,
-      description: `ID ${identity}`,
-    };
-  if (label !== primary)
-    return {
-      kind: "title-and-description",
-      title: primary,
-      description: label,
-    };
+  const description =
+    text(itemProperties.description) || text(itemProperties.summary);
+  if (description && description !== primary)
+    return { kind: "title-and-description", title: primary, description };
   return { kind: "title", title: primary };
 }
 
@@ -198,11 +172,11 @@ export function linkLabel(link: Link): string {
       ? pluralize(humanize(projected))
       : projected;
   return (
-    linkPath(link) ??
+    linkPath(link) ||
     link.rel
       .filter((relation) => relation !== "self")
       .map(humanize)
-      .find(Boolean) ??
+      .find(Boolean) ||
     "Resource"
   );
 }

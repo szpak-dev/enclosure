@@ -24,7 +24,7 @@ export function FileExplorer({
   filter,
   checked,
 }: {
-  picked: string | undefined;
+  picked: string;
   setPicked: (path: string) => void;
   index: ReturnType<typeof indexOutline>;
   evidence: ReturnType<typeof evidenceIndex>;
@@ -32,7 +32,7 @@ export function FileExplorer({
   checked: boolean;
 }) {
   const { signatures } = index;
-  const [focused, setFocused] = useState<string>();
+  const [focused, setFocused] = useState("");
   const files = useMemo(
     () => filterEvidence(index.files, filter),
     [index, filter],
@@ -42,7 +42,7 @@ export function FileExplorer({
   while (firstNode?.children?.length) firstNode = firstNode.children[0];
   const first = firstNode?.value;
   const path = picked && files.has(picked) ? picked : first;
-  const file = path ? files.get(path) : undefined;
+  const file = path && files.get(path);
   const tree = useTree({
     initialExpandedState:
       filter !== Outcome.All
@@ -80,10 +80,12 @@ export function FileExplorer({
             onFocusCapture={(event) => {
               const node = event.target as HTMLElement;
               setFocused(
-                node.matches(":focus-visible") ? node.dataset.value : undefined,
+                node.matches(":focus-visible")
+                  ? (node.dataset.value ?? "")
+                  : "",
               );
             }}
-            onBlurCapture={() => setFocused(undefined)}
+            onBlurCapture={() => setFocused("")}
             data={data}
             tree={tree}
             withLines
@@ -115,9 +117,7 @@ export function FileExplorer({
                     ? IconFolderOpen
                     : IconFolder
                   : IconFile;
-              const facts = checked
-                ? evidence.markers.get(node.value)
-                : undefined;
+              const facts = checked && evidence.markers.get(node.value);
               const row = (
                 <Group {...elementProps} gap={6} wrap="nowrap">
                   <Icon size={14} aria-hidden="true" />

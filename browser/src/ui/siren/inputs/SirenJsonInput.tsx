@@ -12,8 +12,13 @@ export type SirenJsonInputProps = {
 };
 
 export function SirenJsonInput({ field, schema }: SirenJsonInputProps) {
-  const [value, setValue] = useState<JsonData>(() =>
-    getDefaultFormState(jsonSchemaValidator, schema as RJSFSchema, field.value),
+  const [value, setValue] = useState<JsonData>(
+    () =>
+      getDefaultFormState(
+        jsonSchemaValidator,
+        schema as RJSFSchema,
+        field.value,
+      ) ?? (schema.type === "array" ? [] : {}),
   );
   const publishValue = useFormValue(field.name, value);
 

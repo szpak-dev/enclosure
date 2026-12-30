@@ -1,6 +1,8 @@
 import pytest
 from django.test import Client
 
+from ..guidance_reviews import previewed
+
 NAME_SCHEMA = {
     "type": "object",
     "properties": {"name": {"type": "string"}},
@@ -108,12 +110,16 @@ def test_update_record_validates_against_its_stored_schema_version() -> None:
 
     valid = client.put(
         f"/api/records/{created['id']}",
-        data=write_record(category["id"], tag["id"], {"name": "updated"}),
+        data=previewed(
+            client,
+            f"/api/records/{created['id']}/update-preview",
+            {**write_record(category["id"], tag["id"], {"name": "updated"}), "expected_revision": created["revision"]},
+        ),
         content_type="application/json",
     )
-    invalid = client.put(
-        f"/api/records/{created['id']}",
-        data=write_record(category["id"], tag["id"], {"count": 1}),
+    invalid = client.post(
+        f"/api/records/{created['id']}/update-preview",
+        data={**write_record(category["id"], tag["id"], {"count": 1}), "expected_revision": valid.json()["revision"]},
         content_type="application/json",
     )
 
@@ -179,7 +185,14 @@ def test_change_record_category_assigns_destination_schema_version() -> None:
 
     response = client.put(
         f"/api/records/{source_record['id']}",
-        data=write_record(destination["id"], tag["id"], {"count": 1}),
+        data=previewed(
+            client,
+            f"/api/records/{source_record['id']}/update-preview",
+            {
+                **write_record(destination["id"], tag["id"], {"count": 1}),
+                "expected_revision": source_record["revision"],
+            },
+        ),
         content_type="application/json",
     )
 

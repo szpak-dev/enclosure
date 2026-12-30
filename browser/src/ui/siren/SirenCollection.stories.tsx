@@ -326,7 +326,11 @@ export const AmbiguousTitles: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("ID project-1")).toBeVisible();
-    await expect(canvas.getByText("ID project-2")).toBeVisible();
+    const links = canvas.getAllByRole("link", { name: "Enclosure" });
+    await expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "#/siren/projects/project-1",
+      "#/siren/projects/project-2",
+    ]);
+    await expect(canvas.queryByText(/project-[12]/)).not.toBeInTheDocument();
   },
 };

@@ -1,4 +1,5 @@
-import type { Entity, Target } from "@siren-js/client";
+import type { Action, Entity, Target } from "@siren-js/client";
+import { RecordSource } from "./RecordSource";
 import Ajv2020 from "ajv/dist/2020";
 import type { RJSFSchema } from "@rjsf/utils";
 import {
@@ -18,7 +19,9 @@ export type PreparedRecord = {
   categories: RecordChoice[];
   tags: RecordChoice[];
   languages: RecordChoice[];
-  original: Available<RecordDetail>;
+  original:
+    | { kind: "unavailable" }
+    | { kind: "available"; value: RecordDetail; preview: Action };
 };
 
 export class RecordLoader {
@@ -82,20 +85,45 @@ export class RecordLoader {
       };
     const entity = await this.load(source.value);
     const detail = contract.detail(entity);
-    const resources = await this.resources(entity, detail);
+    const preview = contract.required(
+      contract.action(entity, "preview_record_update"),
+      "This record does not offer a guarded update.",
+    );
+    const [resources, sourceText] = await Promise.all([
+      this.resources(entity, detail),
+      this.content(entity, detail),
+    ]);
+    const content = new RecordSource(sourceText);
+    content.read();
     return {
       categories,
       tags,
       languages,
-      original: { kind: "available", value: detail },
+      original: { kind: "available", value: detail, preview },
       draft: {
         title: detail.title,
         categoryId: detail.category.id,
         tagIds: detail.tags.map((tag) => tag.id),
-        content: JSON.stringify(detail.content, null, 2),
+        content: content.formatted(),
         resources,
       },
     };
+  }
+
+  async content(entity: Entity, detail: RecordDetail): Promise<string> {
+    const read = contract.required(
+      contract.action(entity, "read_record_content"),
+      "The original source cannot be loaded.",
+    );
+    return this.text(
+      contract.query(read, {
+        expected_revision: detail.contentRevision,
+        offset: 0,
+        limit: 10000,
+      }),
+      detail.contentRevision,
+      { record_id: detail.id },
+    );
   }
 
   async schema(
@@ -126,7 +154,7 @@ export class RecordLoader {
       category_id: choice.value,
       schema_version: version,
     });
-    const value: unknown = JSON.parse(source);
+    const value: unknown = contract.parseContent(source);
     if (!this.isSchema(value))
       throw new Error("The category returned an invalid JSON Schema.");
     return { kind: "available", schema: value, version };
@@ -135,7 +163,7 @@ export class RecordLoader {
   private isSchema(value: unknown): value is RJSFSchema {
     return (
       typeof value === "object" &&
-      value !== null &&
+      !!value &&
       !Array.isArray(value) &&
       this.validator.validateSchema(value) === true
     );
@@ -145,16 +173,10 @@ export class RecordLoader {
     entity: Entity,
     detail: RecordDetail,
   ): Promise<ResourceInput[]> {
-    const link = entity.links.find(
-      (candidate) =>
-        candidate.rel.includes("collection") &&
-        new URL(
-          candidate.href.toString(),
-          window.location.origin,
-        ).pathname.endsWith("/resource-manifests"),
+    const link = contract.required(
+      contract.collection(entity, "resources"),
+      "The record does not advertise its resource manifests.",
     );
-    if (!link)
-      throw new Error("The record does not advertise its resource manifests.");
     let target: Target = contract.query(link, {
       expected_revision: detail.resourcesRevision,
       offset: 0,
@@ -215,12 +237,13 @@ export class RecordLoader {
     target: Target,
     revision: string,
     identity: Record<string, string | number>,
+    firstPage?: Entity,
   ): Promise<string> {
     const seen = new Set<string>();
     let content = "";
+    this.visit(seen, target);
+    let page = firstPage ?? (await this.load(target));
     while (true) {
-      this.visit(seen, target);
-      const page = await this.load(target);
       const data = contract.object(page.properties);
       if (
         contract.string(data.revision) !== revision ||
@@ -250,6 +273,8 @@ export class RecordLoader {
           "The source document returned an invalid continuation.",
         );
       target = next.value;
+      this.visit(seen, target);
+      page = await this.load(target);
     }
   }
 

@@ -60,7 +60,7 @@ export class EvidenceCounts {
       severity.find((mode) => this.counts.has(mode)) ??
       (this.unchecked === 0 && this.counts.has(Outcome.Matched)
         ? Outcome.Matched
-        : undefined)
+        : false)
     );
   }
 

@@ -7,9 +7,11 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from wireup import injectable
 
+from .....shared.contracts.assertions import ArchitectureAssertionReference
+from .....shared.contracts.comparison import AssertionStatus
 from .....shared.contracts.health_storage import HealthArtifactBudgetKey, HealthArtifactCollection
 from .... import models
 from ....errors import HealthArtifactConflict, HealthArtifactTooLarge, HealthArtifactUnavailable, ProjectsError
@@ -34,6 +36,14 @@ class HealthArtifactRepository:
                 item.model_dump_json() for item in report.comparison.scope.omitted_assertions
             ),
         }
+        verified = tuple(
+            dict.fromkeys(
+                receipt.assertion_reference
+                for receipt in report.comparison.receipts
+                if receipt.status == AssertionStatus.VERIFIED
+            )
+        )
+        references = TypeAdapter(tuple[ArchitectureAssertionReference, ...]).dump_json(verified)
         inputs = HealthArtifactInputs(
             evaluation=artifact.evaluation, source_revision=artifact.source_revision
         ).model_dump_json()
@@ -53,6 +63,7 @@ class HealthArtifactRepository:
         byte_size = (
             len(inputs.encode())
             + len(header.encode())
+            + len(references)
             + sum(len(item.encode()) for items in collections.values() for item in items)
         )
         budget = settings.PROJECT_HEALTH_CACHE_MAX_BYTES
@@ -103,6 +114,7 @@ class HealthArtifactRepository:
                 revision=report.revision,
                 inputs=inputs,
                 report=header,
+                verified_references=references.decode(),
                 content_digest=content_digest,
                 byte_size=byte_size,
                 published_at=now,

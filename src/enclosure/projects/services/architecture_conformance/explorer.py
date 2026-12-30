@@ -3,18 +3,14 @@ from dataclasses import dataclass
 from wireup import injectable
 
 from ....shared.contracts.architecture import ArchitectureContractUnitContract
-from ....shared.contracts.assertions import ArchitectureAssertionKind
-from ....shared.contracts.evidence import ObservationScopeKind
 from ....shared.contracts.explorer import (
     AcceptedCoverageView,
     AcceptedDiagramView,
-    ExplorerAssertion,
-    ExplorerTypeName,
     ProjectConformanceOutline,
 )
 from ....shared.contracts.operating import OperatingContractBindingState
 from ...errors import ProjectsError
-from ..adapters.diagrams import DiagramStructureAdapter
+from ..adapter.outbound.diagram_structure_adapter import DiagramStructureAdapter
 from ..architecture_contracts.service import ArchitectureContractsService
 from ..architecture_manifests.service import ArchitectureManifestService
 from ..contracts.service import OperatingContractsService
@@ -61,38 +57,8 @@ class ConformanceExplorer:
 
     def outline(self, project_id: str) -> ProjectConformanceOutline:
         binding = self.contracts.get_binding(project_id)
-        manifest = (
-            self.manifests.accepted(binding) if binding.state == OperatingContractBindingState.CONFIGURED else None
-        )
-        if manifest is None:
-            return ProjectConformanceOutline(publication_id=None, manifest_digest=None, assertions=(), types=())
-        assertions = []
-        for unit in manifest.units:
-            coordinates = unit.coordinates()
-            languages = {scope.key: scope.language for scope in unit.correspondence.scopes}
-            for document in unit.assertions:
-                assertion = document.root
-                coordinate = (
-                    assertion.coordinate(assertion.file_scope(manifest.inventory))
-                    if assertion.kind == ArchitectureAssertionKind.FILE
-                    else coordinates[assertion.reference()]
-                )
-                scope = coordinate.scope.root
-                assertions.append(
-                    ExplorerAssertion(
-                        assertion=document,
-                        coordinate=coordinate,
-                        language=languages[scope.scope_key]
-                        if scope.kind == ObservationScopeKind.LANGUAGEOBSERVATIONSCOPE
-                        else None,
-                    )
-                )
-        return ProjectConformanceOutline(
-            publication_id=manifest.publication_id,
-            manifest_digest=manifest.digest,
-            assertions=tuple(assertions),
-            types=tuple(
-                ExplorerTypeName(identity=item.identity, name=item.name)
-                for item in manifest.units[0].authoring.model.types
-            ),
-        )
+        if binding.state == OperatingContractBindingState.CONFIGURED:
+            references = self.manifests.accepted_references(binding)
+            if references:
+                return self.publications.outline(project_id, references[0])
+        return ProjectConformanceOutline(publication_id=None, manifest_digest=None, assertions=(), types=())

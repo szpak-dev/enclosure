@@ -251,7 +251,10 @@ class TestGuidanceHappyPaths:
             {
                 "code": "optional-budget-exhausted",
                 "guidance_ids": [second.json()["id"]],
-                "message": "Supplemental guidance was omitted because the workspace-context budget was exhausted.",
+                "message": (
+                    "Supplemental guidance exceeds the context budget. Use get_record and bounded reads, "
+                    "or change project-local routing. Do not shorten shared records."
+                ),
             }
         ]
         assert response.json()["receipt"]["stop_condition"] == "resolve-context-gaps"

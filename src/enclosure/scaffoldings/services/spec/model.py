@@ -3,9 +3,8 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError, model_validator
 
-from enclosure.shared.source_code.errors import SourceCodeError
-from enclosure.shared.source_code.package import CodePackage, SourceCodePackage
-
+from ....shared.source_code.errors import SourceCodeError
+from ....shared.source_code.package import CodePackage, SourceCodePackage
 from ...errors import ScaffoldingError
 
 

@@ -11,7 +11,7 @@ export function SirenRelatedResources({
   onFollow,
   resources,
 }: SirenRelatedResourcesProps) {
-  if (!resources.length) return null;
+  if (!resources.length) return <></>;
   return (
     <Paper component="section" p="md" shadow="xs">
       <Stack gap="xs">

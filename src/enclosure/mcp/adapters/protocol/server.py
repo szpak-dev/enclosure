@@ -23,13 +23,11 @@ from modwire_hex.django import DjangoRequest
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from structlog.contextvars import bind_contextvars, reset_contextvars
 
-from enclosure.autowiring import application
-from enclosure.mcp.services import McpService
-from enclosure.mcp.services.diagnostics import McpDiagnosticRequest, McpDiagnostics
-from enclosure.mcp.services.operations import ToolCatalogue, ToolInvocation
-from enclosure.projects.services.health.execution.adapters.registry import HealthWorkerRegistry
-from enclosure.security.services.actors import ActorExecutionContext
-
+from ...services import McpService
+from ...services.adapter.outbound.health_lifecycle_adapter import HealthLifecycleAdapter
+from ...services.diagnostics import McpDiagnosticRequest, McpDiagnostics
+from ...services.operations import ToolCatalogue, ToolInvocation
+from ...services.operations.context import ActorExecutionContext
 from .authentication import McpActorAuthenticator, McpTokenVerifierAdapter
 
 
@@ -143,15 +141,10 @@ class McpProtocolServer:
         server: Server[McpProtocolRuntime],
     ) -> AsyncIterator[McpProtocolRuntime]:
         started_ns = perf_counter_ns()
-        container = application.create_container()
-        try:
-            with DjangoRequest.enter_scope() as process_scope:
-                worker_registry = process_scope.get(HealthWorkerRegistry)
+        with DjangoRequest.enter_scope() as container:
+            workers = container.get(HealthLifecycleAdapter)
             process_id = os.getpid()
-            await asyncio.to_thread(
-                worker_registry.start,
-                f"{self.release}:{process_id}:startup",
-            )
+            await workers.start(f"{self.release}:{process_id}:startup")
             try:
                 service = container.get(McpService)
                 server.instructions = service.instructions()
@@ -172,9 +165,7 @@ class McpProtocolServer:
                     actors=container.get(ActorExecutionContext),
                 )
             finally:
-                await asyncio.to_thread(worker_registry.close)
-        finally:
-            container.close()
+                await workers.close()
 
     async def _list_tools(
         self,

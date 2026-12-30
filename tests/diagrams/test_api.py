@@ -425,3 +425,19 @@ def test_diagram_collection_pagination_is_bounded() -> None:
     for path in paths:
         assert client.get(path, {"offset": -1, "limit": 10}).status_code == 422
         assert client.get(path, {"offset": 0, "limit": 101}).status_code == 422
+
+
+def test_gets_mermaid_configuration_schema_from_public_command_catalog() -> None:
+    response = Client().get("/api/diagrams/kinds/flowchart/commands/configure")
+
+    assert response.status_code == 200
+    schema = response.json()["arguments_schema"]
+    assert schema["type"] == "object"
+    assert schema["properties"]["wrap"]["type"] == "boolean"
+
+
+def test_mermaid_configuration_schema_rejects_unknown_diagram() -> None:
+    response = Client().get("/api/diagrams/kinds/missing/commands/configure")
+
+    assert response.status_code == 422
+    assert "missing" in response.json()["detail"]

@@ -2,7 +2,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
-from ...models import GuidanceRelationshipKind
+from ....shared.contracts.guidance import GuidanceRelationshipKind
 from ..adapters.model import WorkspaceGuidance
 
 

@@ -76,12 +76,12 @@ type Story = StoryObj<typeof meta>;
 export const Relationships: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("Containment")).toBeVisible();
+    await expect(await canvas.findByText("Containment · Source")).toBeVisible();
     const source = await canvas.findByRole("button", {
-      name: "Delivery lifecycle",
+      name: /Delivery lifecycle/,
     });
-    await expect(canvas.getByText("record-1")).toBeVisible();
-    await expect(canvas.getByText("record-2")).toBeVisible();
+    await expect(canvas.queryByText("record-1")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("record-2")).not.toBeInTheDocument();
     await userEvent.click(source);
     await expect(args.onFollow).toHaveBeenCalledWith(
       expect.objectContaining({ href: "/siren/records/record-1" }),

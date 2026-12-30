@@ -1,6 +1,6 @@
 from django.db import models
 
-from ..core.models import ShortUUIDModel
+from ..shared.models import ShortUUIDModel
 
 
 class ApprovalRequest(ShortUUIDModel):
@@ -57,3 +57,9 @@ class AuditEvent(ShortUUIDModel):
             ("invoke_destructive", "Can invoke destructive operations"),
             ("approve_operation", "Can approve destructive operations"),
         )
+
+
+class GuidanceReview(models.Model):
+    request = models.OneToOneField(ApprovalRequest, on_delete=models.CASCADE, related_name="guidance_review")
+    preview = models.JSONField()
+    consumed = models.BooleanField(default=False)

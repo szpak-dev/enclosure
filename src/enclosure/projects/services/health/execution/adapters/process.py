@@ -8,8 +8,7 @@ from django.conf import settings
 from structlog.stdlib import BoundLogger, get_logger
 from wireup import injectable
 
-from enclosure.shared.execution import CancellationSignal
-
+from ......shared.execution import CancellationSignal
 from .....errors import ProjectHealthCapacityUnavailable
 from ..gateway import HealthWorkerGateway
 from ..model import (

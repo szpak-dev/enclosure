@@ -214,7 +214,7 @@ export const InvalidSource: Story = {
       canvas.getByRole("button", { name: "Preview diagram" }),
     );
     await expect(
-      await document.findByRole("alert", undefined, { timeout: 10_000 }),
+      await document.findByRole("alert", {}, { timeout: 10_000 }),
     ).toHaveTextContent("Unable to render Mermaid preview");
     await expect(document.queryByRole("img")).not.toBeInTheDocument();
   },

@@ -1,21 +1,22 @@
 import type { Target } from "@siren-js/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SirenEntityProps } from "../../siren/SirenEntity";
-import type { CheckResult } from "./contracts";
+import { readCheck } from "./contracts";
 
 export function useWorkspaceCheck(
   project: string,
-  target: Target | undefined,
-  digest: string | null,
   load: SirenEntityProps["onLoad"],
+  target?: Target,
+  digest?: string,
 ) {
   const client = useQueryClient();
-  const binding = typeof target === "string" ? target : target?.href.toString();
+  const binding =
+    typeof target === "string" ? target : (target?.href.toString() ?? "");
   const key = ["workspace-conformance", project, binding];
   const workspace = useQuery({
     queryKey: [...key, "actions"],
     enabled: !!binding,
-    queryFn: () => load(binding!),
+    queryFn: () => load(binding),
     retry: false,
   });
   function operation(name: string) {
@@ -34,8 +35,8 @@ export function useWorkspaceCheck(
     refetchOnWindowFocus: false,
     queryFn: async () => {
       const response = await load(operation("get_latest_workspace_check"));
-      return (response.properties as { completed: CheckResult | null })
-        .completed;
+      const { completed } = response.properties as { completed?: object };
+      return completed ? { completed: readCheck(completed) } : {};
     },
   });
   const check = useQuery({
@@ -44,15 +45,19 @@ export function useWorkspaceCheck(
     retry: false,
     queryFn: async () => {
       const response = await load(operation("check_workspace_conformance"));
-      const result = response.properties as CheckResult;
+      const result = readCheck(response.properties);
       await client.cancelQueries({ queryKey: latestKey, exact: true });
-      client.setQueryData(latestKey, result);
+      client.setQueryData(latestKey, { completed: result });
       return result;
     },
   });
-  const completed = latest.data ?? undefined;
+  const completed = latest.data?.completed;
   const freshness = useQuery({
-    queryKey: [...key, "freshness", completed?.revision, completed?.checked_at],
+    queryKey: [
+      ...key,
+      "freshness",
+      ...(completed ? [completed.revision, completed.checked_at] : []),
+    ],
     enabled:
       !!completed &&
       (!check.isFetchedAfterMount ||
@@ -61,11 +66,12 @@ export function useWorkspaceCheck(
     retry: false,
     refetchOnWindowFocus: false,
     queryFn: async () => {
+      if (!completed) throw new Error("No saved workspace check.");
       const url = new URL(
         operation("read_architecture_health_findings").toString(),
         window.location.origin,
       );
-      url.searchParams.set("expected_revision", completed!.revision);
+      url.searchParams.set("expected_revision", completed.revision);
       url.searchParams.set("offset", "0");
       url.searchParams.set("limit", "1");
       await load(url.toString());

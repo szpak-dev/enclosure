@@ -21,7 +21,7 @@ function submittedErrors(reason: unknown): Record<string, string> {
     return { _form: message };
   const value = reason.fieldErrors;
   const fieldErrors =
-    typeof value === "object" && value !== null
+    typeof value === "object" && value
       ? Object.fromEntries(
           Object.entries(value).filter(
             (entry): entry is [string, string] => typeof entry[1] === "string",
@@ -54,7 +54,7 @@ export function Form({ children, controls, onSubmit, schema }: FormProps) {
             controls,
             registeredValues.current,
           );
-          const errors = validateForm(schema, values);
+          const errors = validateForm(schema ?? {}, values);
           form.setValues(values);
           form.setErrors(errors);
           if (Object.keys(errors).length) return;

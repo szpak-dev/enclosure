@@ -4,6 +4,8 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from django.test import Client
 
+from ...guidance_reviews import previewed
+
 SIREN_MEDIA_TYPE = "application/vnd.siren+json"
 
 
@@ -136,6 +138,7 @@ def test_siren_generates_project_source(
 
 @pytest.mark.django_db
 def test_siren_exposes_operating_contract_lifecycle(
+    admin_client: Client,
     client: Client,
     registered_project: tuple[str, str, Path, str],
 ) -> None:
@@ -164,7 +167,11 @@ def test_siren_exposes_operating_contract_lifecycle(
 
     published = client.post(
         f"/siren/projects/operating-contracts/{contract['id']}/revisions",
-        data={"record_ids": [record_id], "references": []},
+        data=previewed(
+            client,
+            urlsplit(created_actions["preview_operating_contract_revision"]["href"]).path,
+            {"record_ids": [record_id], "references": []},
+        ),
         content_type="application/json",
     )
     assert published.status_code == 201
@@ -191,9 +198,10 @@ def test_siren_exposes_operating_contract_lifecycle(
         "version": 1,
         "update_policy": "pinned",
     }
+    preview_url = urlsplit(project_actions["preview_operating_contract_binding"]["href"]).path
     bound = client.post(
         urlsplit(project_actions["bind_project_operating_contract"]["href"]).path,
-        data=binding,
+        data=previewed(client, preview_url, binding),
         content_type="application/json",
     )
     assert bound.status_code == 201
@@ -202,7 +210,7 @@ def test_siren_exposes_operating_contract_lifecycle(
 
     replaced = client.put(
         urlsplit(project_actions["replace_project_operating_contract_binding"]["href"]).path,
-        data={**binding, "update_policy": "follow-latest"},
+        data=previewed(client, preview_url, {**binding, "update_policy": "follow-latest"}, admin_client),
         content_type="application/json",
     )
     assert replaced.status_code == 200
@@ -262,7 +270,11 @@ def test_siren_rejects_unknown_nested_contract_revision_input_without_consuming_
     assert rejected.json()["properties"]["detail"][0]["type"] == "extra_forbidden"
 
     del payload["references"][0]["unexpected"]
-    recovered = client.post(url, data=payload, content_type="application/json")
+    recovered = client.post(
+        url,
+        data=previewed(client, url.removesuffix("revisions") + "revision-preview", payload),
+        content_type="application/json",
+    )
 
     assert recovered.status_code == 201
     assert recovered.json()["properties"]["version"] == 1

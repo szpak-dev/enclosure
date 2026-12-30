@@ -3,13 +3,13 @@ import type { Action, Entity, Target } from "@siren-js/client";
 import { SirenEntity } from "./SirenEntity";
 
 export type SirenPageProps = {
-  entity: Entity | null;
+  entity?: Entity;
   isLoading: boolean;
   onFollow: (target: Target) => void;
   onLoad: (target: Target) => Promise<Entity>;
   onRefresh: () => void;
   onSubmit: (action: Action, values: Record<string, unknown>) => void;
-  root: Entity | null;
+  root?: Entity;
 };
 
 export function SirenPage({

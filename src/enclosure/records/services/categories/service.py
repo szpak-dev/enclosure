@@ -4,8 +4,7 @@ from django.db.models import QuerySet
 from pydantic import JsonValue
 from wireup import injectable
 
-from enclosure.shared import DomainError, JsonSchemaService
-
+from ....shared import DomainError, JsonSchemaService
 from ...errors import RecordsError
 from ...models import Category, CategorySchemaRevision
 from .repository import CategoryRepository
@@ -20,7 +19,7 @@ class CategoryService:
     def create(self, title: str, content_schema: dict[str, JsonValue]) -> Category:
         return self.repository.save(
             title=title,
-            content_schema=self._valid_schema(content_schema),
+            content_schema=self.valid_schema(content_schema),
         )
 
     def get(self, id: str) -> Category:
@@ -38,12 +37,16 @@ class CategoryService:
     def update(self, id: str, title: str) -> Category:
         return self.repository.update(id, title)
 
+    def publication(self, id: str) -> tuple[Category, tuple[tuple[str, str, int, int], ...]]:
+        category = self.repository.get_for_update(id)
+        return category, self.repository.members(category)
+
     def update_content_schema(
         self,
-        id: str,
+        category: Category,
         content_schema: dict[str, JsonValue],
     ) -> CategorySchemaRevision:
-        return self.repository.update_content_schema(id, self._valid_schema(content_schema))
+        return self.repository.update_content_schema(category, content_schema)
 
     def delete(self, id: str) -> None:
         self.repository.delete(id)
@@ -60,7 +63,7 @@ class CategoryService:
         except DomainError as error:
             raise RecordsError(str(error)) from error
 
-    def _valid_schema(self, content_schema: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    def valid_schema(self, content_schema: dict[str, JsonValue]) -> dict[str, JsonValue]:
         try:
             schema = self.schemas.load(content_schema)
         except DomainError as error:

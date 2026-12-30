@@ -1,26 +1,17 @@
-import {
-  Accordion,
-  Alert,
-  Button,
-  Code,
-  Group,
-  List,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Alert, Code, List, Text } from "@mantine/core";
 import type { ReactNode } from "react";
-import { Identity, ResourcePage } from "../resource/ResourcePrimitives";
+import { ResourcePage } from "../resource/ResourcePrimitives";
 import type { SirenEntityProps } from "../siren/SirenEntity";
+import { RecordSource } from "./RecordSource";
 import { SirenContinuation } from "../siren/SirenContinuation";
 import { recordContract as contract } from "./RecordContract";
-import { RecordBoundary, RecordContent } from "./RecordPrimitives";
+import { RecordBoundary, RecordContent, RecordLink } from "./RecordPrimitives";
 
 function RecordDocumentView(props: SirenEntityProps): ReactNode {
   const data = contract.object(props.entity.properties);
   const content = contract.string(data.content);
   const offset = contract.number(data.offset);
   const total = contract.number(data.total_characters);
-  const revision = contract.string(data.revision);
   const source = Object.hasOwn(data, "path");
   const schema = Object.hasOwn(data, "category_id");
   const title = source
@@ -33,6 +24,7 @@ function RecordDocumentView(props: SirenEntityProps): ReactNode {
     offset === 0 &&
     Array.from(content).length === total &&
     data.has_more === false;
+  const document = complete && new RecordSource(content);
   return (
     <ResourcePage
       title={title}
@@ -54,8 +46,11 @@ function RecordDocumentView(props: SirenEntityProps): ReactNode {
       ) : (
         <></>
       )}
-      {complete ? (
-        <RecordContent value={contract.parseContent(content)} />
+      {document ? (
+        <RecordContent
+          value={document.display()}
+          source={document.formatted()}
+        />
       ) : (
         <>
           <Alert title={source ? "Source text" : "Source page"}>
@@ -67,14 +62,6 @@ function RecordDocumentView(props: SirenEntityProps): ReactNode {
         </>
       )}
       <SirenContinuation entity={props.entity} onFollow={props.onFollow} />
-      <Accordion>
-        <Accordion.Item value="revision">
-          <Accordion.Control>Revision</Accordion.Control>
-          <Accordion.Panel>
-            <Identity label="Document revision" value={revision} />
-          </Accordion.Panel>
-        </Accordion.Item>
-      </Accordion>
     </ResourcePage>
   );
 }
@@ -96,7 +83,7 @@ function ResourceManifestView(props: SirenEntityProps): ReactNode {
       {props.entity.entities.length ? (
         <List
           listStyleType="none"
-          spacing="md"
+          spacing="xs"
           styles={{
             itemWrapper: { width: "100%" },
             itemLabel: { width: "100%" },
@@ -107,48 +94,24 @@ function ResourceManifestView(props: SirenEntityProps): ReactNode {
             const target = contract.target(item);
             return (
               <List.Item key={manifest.path}>
-                <Group justify="space-between" wrap="nowrap" w="100%">
-                  <Stack gap={4} miw={0}>
-                    <Text fw={600} style={{ overflowWrap: "anywhere" }}>
-                      {manifest.path}
-                    </Text>
-                    <Text c="dimmed" size="sm">
-                      {manifest.language} · {manifest.mediaType} ·{" "}
-                      {manifest.size} bytes
-                    </Text>
-                    <Accordion>
-                      <Accordion.Item value="revision">
-                        <Accordion.Control>Revision</Accordion.Control>
-                        <Accordion.Panel>
-                          <Identity
-                            label="Resource revision"
-                            value={manifest.revision}
-                          />
-                        </Accordion.Panel>
-                      </Accordion.Item>
-                    </Accordion>
-                  </Stack>
-                  {target.kind === "available" ? (
-                    <Button
-                      variant="light"
-                      aria-label={`Open ${manifest.path}`}
-                      onClick={() =>
-                        props.onFollow(
-                          contract.query(target.value, {
+                <RecordLink
+                  label={manifest.path}
+                  description={manifest.language}
+                  target={
+                    target.kind === "available"
+                      ? {
+                          kind: "available",
+                          value: contract.query(target.value, {
                             expected_revision: manifest.revision,
                             path: manifest.path,
                             offset: 0,
                             limit: 10000,
                           }),
-                        )
-                      }
-                    >
-                      Open
-                    </Button>
-                  ) : (
-                    <Text>Content unavailable</Text>
-                  )}
-                </Group>
+                        }
+                      : target
+                  }
+                  onFollow={props.onFollow}
+                />
               </List.Item>
             );
           })}

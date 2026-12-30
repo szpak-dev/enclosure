@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from wireup import injectable
 
-from enclosure.shared import FilesPackage, FilesystemService
+from .....shared import FilesPackage, FilesystemService
 
 
 @injectable

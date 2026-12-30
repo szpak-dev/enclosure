@@ -1,22 +1,29 @@
-import hashlib
-import json
-import mimetypes
 from dataclasses import dataclass
+from difflib import unified_diff
 
+from django.db import transaction
+from pydantic import JsonValue
 from wireup import injectable
 
+from ....shared.contracts.actor import Actor
+from ....shared.contracts.guidance import GuidanceChange, GuidanceImpact, GuidanceOperation
+from ....shared.contracts.review import GuidanceReview
 from ...errors import RecordsError
 from ...models import Category, CategorySchemaRevision, Record
 from ..categories.service import CategoryService
+from ..records.model import RecordInput
 from ..records.service import RecordService
+from ..tags.service import TagService
 from .model import (
     CategorySchemaRevisionReceipt,
     RecordCategory,
     RecordCategoryContentSchema,
     RecordCategoryDetail,
     RecordDetail,
+    RecordEncoding,
     RecordJsonContent,
     RecordResourceContent,
+    RecordSnapshot,
     RecordSummary,
     RecordTag,
     ResourceManifest,
@@ -29,6 +36,8 @@ from .model import (
 class RecordContentService:
     records: RecordService
     categories: CategoryService
+    tags: TagService
+    review: GuidanceReview
 
     def record_summary(self, record: Record) -> RecordSummary:
         return RecordSummary(
@@ -44,25 +53,114 @@ class RecordContentService:
         )
 
     def record_detail(self, record: Record) -> RecordDetail:
-        content = self._canonical_json(record.content)
-        resources = self._resource_manifests(record)
-        resources_document = self._canonical_json([item.model_dump(mode="json") for item in resources])
-        return RecordDetail(
-            id=record.id,
-            title=record.title,
-            category=RecordCategory(
-                id=record.category.id,
-                title=record.category.title,
-                schema_version=record.category.schema_version,
+        return self.records.document(record).detail(record.id, record.title, record.revision)
+
+    def read_snapshot(self, snapshot: RecordSnapshot, offset: int, limit: int) -> RecordJsonContent:
+        document = self._canonical_json(snapshot.model_dump(mode="json"))
+        size = self._effective_limit(len(document), offset, limit)
+        end = self._next_offset(document, offset, size)
+        return RecordJsonContent(
+            record_id=snapshot.detail.id,
+            revision=self._revision(document),
+            offset=offset,
+            limit=size,
+            total_characters=len(document),
+            content=document[offset:end],
+            has_more=end < len(document),
+            next_offset=end,
+        )
+
+    def schema_proposal(self, id: str, schema: dict[str, JsonValue]) -> tuple[Category, GuidanceChange, GuidanceImpact]:
+        self.review.lock()
+        category, members = self.categories.publication(id)
+        impact = self.review.impact(tuple(key for key, _, _, _ in members))
+        return category, self.schema_change(category, members, schema), impact
+
+    def publish_schema(
+        self,
+        id: str,
+        content_schema: dict[str, JsonValue],
+        actor: Actor,
+    ) -> CategorySchemaRevisionReceipt:
+        schema = self.categories.valid_schema(content_schema)
+        with transaction.atomic():
+            category, change, impact = self.schema_proposal(id, schema)
+            if not impact.has_authority():
+                return self.category_schema_receipt(self.categories.update_content_schema(category, schema))
+            review = self.review.preview(actor, change, impact)
+        with transaction.atomic():
+            category, current, audience = self.schema_proposal(id, schema)
+            self.review.authorize(actor, current, audience, review.receipt)
+            revision = self.categories.update_content_schema(category, schema)
+            return self.category_schema_receipt(revision)
+
+    def schema_change(
+        self, category: Category, members: tuple[tuple[str, str, int, int], ...], schema: dict[str, JsonValue]
+    ) -> GuidanceChange:
+        base = [category.id, category.title, category.schema_version, category.content_schema]
+        differences = unified_diff(
+            RecordEncoding().lines(category.content_schema),
+            RecordEncoding().lines(schema),
+            fromfile="Current schema",
+            tofile="Proposed schema",
+            lineterm="",
+        )
+        return GuidanceChange(
+            operation=GuidanceOperation.SCHEMA,
+            target=category.id,
+            payload_digest=self._revision(self._canonical_json([base, members, schema])),
+            sources=tuple(
+                self.records.guidance_source(key, f"{title} · Saved version {revision} · Schema v{version}")
+                for key, title, revision, version in members
             ),
-            schema_version=record.schema_version,
-            tags=tuple(RecordTag(id=tag.id, name=tag.name) for tag in record.tags.all()),
-            content=record.content,
-            content_revision=self._revision(content),
-            content_total_characters=len(content),
-            resources=resources,
-            resources_revision=self._revision(resources_document),
-            resource_count=len(resources),
+            differences=(
+                f"{category.title} · Publish a new schema after v{category.schema_version}",
+                "Existing records keep their assigned schema. Mandatory guidance will be stale. "
+                "Create replacement records under the new schema, preserving content, tags and resources. "
+                "Review, publish and bind the updated contract.",
+                *differences,
+            ),
+        )
+
+    def changes(self, current: RecordSnapshot, proposed: RecordInput, schema_version: int) -> GuidanceChange:
+        previous = current.input.model_dump(mode="json")
+        desired = proposed.model_dump(mode="json")
+        previous["schema_version"] = current.detail.schema_version
+        desired["schema_version"] = schema_version
+        self.tags.require_all(proposed.tag_ids)
+        self.categories.validate_content(proposed.category_id, schema_version, proposed.content)
+        payload_digest = self._revision(self._canonical_json([current.detail.revision, desired]))
+        previous.pop("category_id")
+        desired.pop("category_id")
+        previous.pop("tag_ids")
+        desired.pop("tag_ids")
+        if current.detail.category.id != proposed.category_id:
+            previous["removed_category"] = current.detail.category.title
+            desired["added_category"] = self.categories.get(proposed.category_id).title
+        saved = {tag.id: tag.name for tag in current.detail.tags}
+        selected = set(proposed.tag_ids)
+        removed, added = saved.keys() - selected, selected - saved.keys()
+        if removed:
+            previous["removed_tags"] = sorted(saved[key] for key in removed)
+        if added:
+            desired["added_tags"] = sorted(self.tags.get(key).name for key in added)
+        diff = unified_diff(
+            RecordEncoding().lines(previous),
+            RecordEncoding().lines(desired),
+            fromfile="Saved version",
+            tofile="Proposed version",
+            lineterm="",
+        )
+        return GuidanceChange(
+            operation=GuidanceOperation.UPDATE,
+            target=current.detail.id,
+            sources=(
+                self.records.guidance_source(
+                    current.detail.id, f"{current.detail.title} · Saved version {current.detail.revision}"
+                ),
+            ),
+            payload_digest=payload_digest,
+            differences=tuple(diff),
         )
 
     def read_record_content(
@@ -197,25 +295,16 @@ class RecordContentService:
         return self._canonical_json(revision.content_schema)
 
     def media_type(self, path: str) -> str:
-        return mimetypes.guess_type(path, strict=False)[0] or "text/plain"
+        return RecordEncoding().media_type(path)
 
     def _revision(self, content: str) -> str:
-        return hashlib.sha256(content.encode("utf-8")).hexdigest()
+        return RecordEncoding().revision(content)
 
     def _canonical_json(self, value: object) -> str:
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        return RecordEncoding().canonical(value)
 
     def _resource_manifests(self, record: Record) -> tuple[ResourceManifest, ...]:
-        return tuple(
-            ResourceManifest(
-                path=resource.path,
-                language=resource.language,
-                media_type=self.media_type(resource.path),
-                size_bytes=len(resource.content.encode("utf-8")),
-                revision=self._revision(resource.content),
-            )
-            for resource in sorted(record.resources.all(), key=lambda item: item.path)
-        )
+        return self.records.document(record).manifests()
 
     def _effective_limit(self, total: int, offset: int, limit: int) -> int:
         return max(1, total - offset) if limit == 0 else limit

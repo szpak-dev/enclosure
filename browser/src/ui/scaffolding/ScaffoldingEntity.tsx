@@ -85,7 +85,7 @@ function typedActions(
     );
 }
 
-function collectionTarget(root: Entity): Target | undefined {
+function collectionTarget(root: Entity) {
   return root.links.find(
     (link) =>
       link.rel.includes("collection") &&
@@ -273,21 +273,21 @@ export function ScaffoldingEntity({
         scope="safe"
         values={updateValues.kind === "ready" ? updateValues.values : {}}
       />
-      {updateValues.kind === "loading" ? (
+      {updateValues.kind === "loading" && (
         <Skeleton
           aria-label="Loading complete template specification"
           height={36}
           role="status"
           width={320}
         />
-      ) : null}
-      {updateValues.kind === "unavailable" ? (
+      )}
+      {updateValues.kind === "unavailable" && (
         <Alert color="red.9" title="Update unavailable" variant="outline">
           {updateValues.message} Rendering and revision-pinned inspection remain
           available, but the update form is withheld to protect template
           content.
         </Alert>
-      ) : null}
+      )}
       <Section title="Rendering variables">
         {specState.spec.variables.length ? (
           <Table.ScrollContainer

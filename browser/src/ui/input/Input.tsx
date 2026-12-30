@@ -22,7 +22,7 @@ function radioChoices(field: Field): RadioChoice[] {
   return field.value.filter(
     (choice): choice is RadioChoice =>
       typeof choice === "object" &&
-      choice !== null &&
+      !!choice &&
       "value" in choice &&
       ["string", "number", "boolean"].includes(typeof choice.value),
   );
@@ -49,7 +49,7 @@ export function Input({ field }: InputProps) {
     return (
       <Radio.Group
         aria-label={label}
-        defaultValue={selected == null ? null : String(selected.value)}
+        {...(selected ? { defaultValue: String(selected.value) } : {})}
         name={field.name}
       >
         <Stack gap="xs">
@@ -77,7 +77,7 @@ export function Input({ field }: InputProps) {
   if (field.type === "hidden") {
     return (
       <input
-        defaultValue={field.value == null ? "" : String(field.value)}
+        defaultValue={String(field.value ?? "")}
         name={field.name}
         type="hidden"
       />
@@ -88,7 +88,7 @@ export function Input({ field }: InputProps) {
     return (
       <Textarea
         aria-label={label}
-        defaultValue={field.value == null ? "" : String(field.value)}
+        defaultValue={String(field.value ?? "")}
         name={field.name}
         rows={8}
       />
@@ -98,7 +98,7 @@ export function Input({ field }: InputProps) {
   return (
     <TextInput
       aria-label={label}
-      defaultValue={field.value == null ? "" : String(field.value)}
+      defaultValue={String(field.value ?? "")}
       name={field.name}
       type={field.type}
     />

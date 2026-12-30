@@ -3,8 +3,7 @@ from dataclasses import dataclass
 from pydantic import JsonValue
 from wireup import injectable
 
-from enclosure.shared.source_code.package import CodePackage, SourceCodePackage
-
+from ....shared.source_code.package import CodePackage, SourceCodePackage
 from ...errors import ScaffoldingError
 from .model import PreparedScaffolding, ScaffoldingSpec
 

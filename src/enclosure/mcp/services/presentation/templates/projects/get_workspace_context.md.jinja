@@ -50,6 +50,8 @@
 {% if workspace.receipt.omissions %}
 
 ## Omissions
+
+Read omitted records in smaller pages. Adjust project-local routing or fork and rebind. A budget limit never authorizes editing shared guidance.
 {% for omission in workspace.receipt.omissions %}
 - `{{ omission.code }}`: {{ omission.message }} Records: {% for guidance_id in omission.guidance_ids %}`{{ guidance_id }}`{% if not loop.last %}, {% endif %}{% endfor %}
 {% endfor %}

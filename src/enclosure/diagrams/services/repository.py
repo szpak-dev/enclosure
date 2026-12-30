@@ -8,7 +8,7 @@ from pydantic import JsonValue
 from shortuuid import ShortUUID
 from wireup import injectable
 
-from ...core.models import DjangoRepository
+from ...shared.models import DjangoRepository
 from ..errors import DiagramRevisionConflict
 from ..models import Diagram, DiagramOrderField, DiagramOrdering, DiagramSet, SortDirection
 

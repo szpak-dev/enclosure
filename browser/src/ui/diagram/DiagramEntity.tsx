@@ -81,7 +81,7 @@ export function DiagramEntity({
             <SirenProperties entity={entity} exclude={["snapshot", "source"]} />
           </Tabs.Panel>
         </Tabs>
-        {commandAction ? (
+        {commandAction && (
           <DiagramCommandForm
             action={commandAction}
             kind={properties.kind}
@@ -91,7 +91,7 @@ export function DiagramEntity({
             revision={properties.revision}
             root={root}
           />
-        ) : null}
+        )}
         <SirenActions
           actions={remainingActions}
           onSubmit={onSubmit}

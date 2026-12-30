@@ -5,9 +5,9 @@ from django.db.models.deletion import ProtectedError
 from pydantic import JsonValue
 from wireup import injectable
 
-from ....core.models import DjangoRepository
+from ....shared.models import DjangoRepository
 from ...errors import RecordsError
-from ...models import Category, CategorySchemaRevision
+from ...models import Category, CategorySchemaRevision, RecordVersion
 
 
 @injectable
@@ -38,7 +38,7 @@ class CategoryRepository(DjangoRepository):
         category.title = title
         try:
             with transaction.atomic():
-                category.save()
+                category.save(update_fields=("title",))
         except IntegrityError as error:
             raise RecordsError("A category with this title already exists.") from error
         return category
@@ -46,14 +46,21 @@ class CategoryRepository(DjangoRepository):
     def get_for_update(self, id: str) -> Category:
         return self.model.objects.select_for_update().get(pk=id)
 
+    def members(self, category: Category) -> tuple[tuple[str, str, int, int], ...]:
+        return tuple(category.records.order_by("id").values_list("id", "title", "revision", "schema_version"))
+
     @transaction.atomic
     def update_content_schema(
         self,
-        id: str,
+        category: Category,
         content_schema: dict[str, JsonValue],
     ) -> CategorySchemaRevision:
-        category = self.get_for_update(id)
-        if category.records.exists():
+        if (
+            category.records.exists()
+            or RecordVersion.objects.filter(
+                document__category__id=category.id, document__schema_version=category.schema_version
+            ).exists()
+        ):
             category.schema_version += 1
             revision = CategorySchemaRevision.objects.create(
                 category=category,
@@ -61,7 +68,7 @@ class CategoryRepository(DjangoRepository):
                 content_schema=content_schema,
             )
         else:
-            revision = self.get_revision(id, category.schema_version)
+            revision = self.get_revision(category.id, category.schema_version)
             revision.content_schema = content_schema
             revision.save(update_fields=("content_schema",))
 

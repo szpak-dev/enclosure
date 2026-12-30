@@ -7,8 +7,7 @@ import structlog
 from django.db import connections
 from modwire.application import CacheOutcome
 
-from enclosure.diagnostics.services.reporter import CacheDiagnosticsReporter
-
+from ......shared.contracts.cache import CacheDiagnosticsReporter
 from .....errors import ProjectsError
 from ..evaluation import HealthWorkerEvaluationService
 from ..model import (

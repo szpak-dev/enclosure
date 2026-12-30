@@ -14,7 +14,7 @@ import {
   Title,
 } from "@mantine/core";
 import type { Entity, Target } from "@siren-js/client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, createRef, useState } from "react";
 import {
   Identity,
   ResourcePage,
@@ -36,29 +36,31 @@ type TemplateContentProps = {
 };
 
 function TemplateContent({ entity, onLoad }: TemplateContentProps) {
-  const initialContent = scaffoldingPresentation.string(
+  const initialContent = scaffoldingPresentation.value(
     entity.properties,
     "content",
   );
   const [page, setPage] = useState(entity);
-  const [content, setContent] = useState(() => initialContent ?? "");
+  const [content, setContent] = useState(() =>
+    typeof initialContent === "string" ? initialContent : "",
+  );
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState(() =>
-    initialContent === undefined
+    typeof initialContent !== "string"
       ? "The template response contains malformed content."
       : "",
   );
   const next = page.links.find((link) => link.rel.includes("next"));
 
   useEffect(() => {
-    const nextContent = scaffoldingPresentation.string(
+    const nextContent = scaffoldingPresentation.value(
       entity.properties,
       "content",
     );
     setPage(entity);
-    setContent(nextContent ?? "");
+    setContent(typeof nextContent === "string" ? nextContent : "");
     setFailure(
-      nextContent === undefined
+      typeof nextContent !== "string"
         ? "The template response contains malformed content."
         : "",
     );
@@ -95,11 +97,11 @@ function TemplateContent({ entity, onLoad }: TemplateContentProps) {
         >
           <Code block>{content}</Code>
         </ScrollArea.Autosize>
-        {failure ? (
+        {failure && (
           <Alert color="red" role="alert" title="Unable to continue template">
             {failure}
           </Alert>
-        ) : null}
+        )}
         {next ? (
           <Button
             loading={loading}
@@ -108,11 +110,11 @@ function TemplateContent({ entity, onLoad }: TemplateContentProps) {
               setLoading(true);
               void onLoad(next).then(
                 (nextPage) => {
-                  const nextContent = scaffoldingPresentation.string(
+                  const nextContent = scaffoldingPresentation.value(
                     nextPage.properties,
                     "content",
                   );
-                  if (nextContent === undefined) {
+                  if (typeof nextContent !== "string") {
                     setFailure(
                       "The template continuation returned malformed content.",
                     );
@@ -155,7 +157,7 @@ export function TemplateManifestCollection({
   const [selection, setSelection] = useState<TemplateSelection>({
     kind: "none",
   });
-  const source = useRef<HTMLDivElement>(null);
+  const source = useMemo(() => createRef<HTMLDivElement>(), []);
   useEffect(() => {
     if (selection.kind !== "none") source.current?.focus();
   }, [selection.kind]);
@@ -250,23 +252,23 @@ export function TemplateManifestCollection({
       </Section>
       <Box aria-label="Template source" ref={source} tabIndex={-1}>
         <Section title="Template source">
-          {selection.kind === "none" ? (
+          {selection.kind === "none" && (
             <Text c="dimmed">Choose a template to inspect its source.</Text>
-          ) : null}
-          {selection.kind === "loading" ? (
+          )}
+          {selection.kind === "loading" && (
             <Group role="status">
               <Loader size="sm" />
               <Text>Loading revision-pinned template…</Text>
             </Group>
-          ) : null}
-          {selection.kind === "failed" ? (
+          )}
+          {selection.kind === "failed" && (
             <Alert color="red" role="alert" title="Template unavailable">
               {selection.message}
             </Alert>
-          ) : null}
-          {selection.kind === "ready" ? (
+          )}
+          {selection.kind === "ready" && (
             <TemplateContent entity={selection.entity} onLoad={onLoad} />
-          ) : null}
+          )}
         </Section>
       </Box>
     </ResourcePage>

@@ -4,13 +4,11 @@ from dataclasses import dataclass
 from pydantic import JsonValue
 from wireup import injectable
 
-from enclosure.scaffoldings.services.renderings.model import RenderedFile
-
-from ..adapters.scaffoldings import ScaffoldingsAdapter
+from ..adapter.outbound.scaffoldings_adapter import ScaffoldingsAdapter
 from ..registry.model import Project
 from ..workspaces.model import WorkspaceBinding
 from .adapters import AgentInstructionsAdapter, FilesystemAdapter
-from .model import GenerationResult
+from .model import GeneratedFile, GenerationResult
 
 
 @injectable
@@ -25,7 +23,7 @@ class GenerationService:
             workspace.root,
             "",
             (
-                RenderedFile(
+                GeneratedFile(
                     path="AGENTS.md",
                     content=self.agent_instructions.read(),
                     overwrite=True,

@@ -1,3 +1,5 @@
+import { PreviewState } from "./RecordsPreviewTypes";
+import { RecordFailure } from "./RecordContract";
 import type { Entity } from "@siren-js/client";
 import { delay, http, HttpResponse, type HttpHandler } from "msw";
 import { sirenFixtures as fixtures } from "../../stories/SirenFixtures";
@@ -16,28 +18,36 @@ export class RecordsPreviewHandlers {
 
   handlers(): HttpHandler[] {
     return [
+      http.post(this.data.reviewPath, async ({ request }) => {
+        this.data.writes(contract.object(await request.json()));
+        return this.json(this.data.review());
+      }),
       http.all(/\/siren\/(records|languages)/, async ({ request }) => {
         const url = new URL(request.url);
         const path = url.pathname;
+        if (path === this.data.historyPath)
+          return this.json(this.data.history());
+        if (path === this.data.versionPath)
+          return this.json(this.data.snapshot());
         const offset = Number(url.searchParams.get("offset"));
         if (
           request.method === "DELETE" &&
-          this.data.scenario === "delete-success"
+          this.data.scenario === PreviewState.DeleteSuccess
         ) {
           this.data.deleted = true;
-          return new HttpResponse(null, { status: 204 });
+          return fixtures.response(204);
         }
         if (request.method === "DELETE")
           return this.json(
             fixtures.entity(
               ["error"],
               "Deletion unavailable",
-              this.data.scenario === "approval"
+              this.data.scenario === PreviewState.Approval
                 ? {
-                    reason_code: "destructive_approval_required",
+                    reason_code: RecordFailure.ApprovalRequired,
                     detail:
                       "Approve this exact deletion through an authorized security client.",
-                    approval_request_id: "example-request",
+                    browser: this.data.reviewTarget,
                   }
                 : {
                     detail:
@@ -50,7 +60,10 @@ export class RecordsPreviewHandlers {
             409,
           );
         if (path.endsWith("search-results")) {
-          if (this.data.scenario === "search-failure" && !this.data.recovered)
+          if (
+            this.data.scenario === PreviewState.SearchFailure &&
+            !this.data.recovered
+          )
             return this.json(
               fixtures.entity(
                 ["error"],
@@ -67,9 +80,58 @@ export class RecordsPreviewHandlers {
         if (request.method === "POST" || request.method === "PUT") {
           const raw: unknown = await request.json();
           const body = contract.object(raw);
+          if (path.endsWith("-preview")) {
+            if (this.data.scenario === PreviewState.Conflict)
+              return this.json(
+                fixtures.entity(
+                  ["error"],
+                  "Conflict",
+                  {
+                    reason_code: RecordFailure.Stale,
+                    detail: "Example concurrent change.",
+                  },
+                  [],
+                  [],
+                  [],
+                ),
+                409,
+              );
+            return this.json(
+              fixtures.entity(
+                ["command-result"],
+                "Example review",
+                {
+                  browser: this.data.reviewTarget,
+                  receipt: "example-receipt",
+                  requires_approval: false,
+                  change: {
+                    sources: [],
+                    proposed_bindings: [],
+                    previous_references: [],
+                    references: [],
+                    operation: path.endsWith("delete-preview")
+                      ? "record.delete"
+                      : "record.update",
+                    differences: ["Example proposed change"],
+                  },
+                  impact: {
+                    projects: [],
+                    bindings: [],
+                    contracts: {},
+                    scopes: [],
+                    relationships: [],
+                    revisions: [],
+                  },
+                },
+                [],
+                [],
+                [],
+              ),
+            );
+          }
           this.data.writes(body);
           if (
-            this.data.scenario === "save-failure" &&
+            this.data.scenario === PreviewState.SaveFailure &&
             this.data.failurePending
           ) {
             this.data.failurePending = false;
@@ -88,6 +150,26 @@ export class RecordsPreviewHandlers {
               503,
             );
           }
+          if (path.endsWith("/restore")) return this.json(this.data.record());
+          if (
+            path.endsWith("content-schema") &&
+            this.data.scenario === PreviewState.Approval
+          )
+            return this.json(
+              fixtures.entity(
+                ["error"],
+                "Approval required",
+                {
+                  reason_code: RecordFailure.GuidanceReview,
+                  detail: "Human review required.",
+                  browser: this.data.reviewTarget,
+                },
+                [],
+                [],
+                [],
+              ),
+              409,
+            );
           if (path.endsWith("content-schema"))
             return this.json(
               fixtures.entity(
@@ -130,10 +212,12 @@ export class RecordsPreviewHandlers {
           return this.json(entity);
         }
         if (path.includes("resource-manifests")) {
-          if (this.data.scenario === "loading") await delay("infinite");
+          if (this.data.scenario === PreviewState.Loading)
+            await delay("infinite");
           if (
-            (this.data.scenario === "load-failure" && !this.data.recovered) ||
-            this.data.scenario === "stale"
+            (this.data.scenario === PreviewState.LoadFailure &&
+              !this.data.recovered) ||
+            this.data.scenario === PreviewState.Stale
           ) {
             return this.json(
               fixtures.entity(
@@ -141,7 +225,7 @@ export class RecordsPreviewHandlers {
                 "Resources unavailable",
                 {
                   detail:
-                    this.data.scenario === "stale"
+                    this.data.scenario === PreviewState.Stale
                       ? "Resource content changed. Reload the record before editing."
                       : "Source resources could not be loaded.",
                 },
@@ -149,7 +233,7 @@ export class RecordsPreviewHandlers {
                 [],
                 [],
               ),
-              this.data.scenario === "stale" ? 422 : 503,
+              this.data.scenario === PreviewState.Stale ? 422 : 503,
             );
           }
           return this.json(this.data.manifests());
@@ -182,7 +266,7 @@ export class RecordsPreviewHandlers {
           );
         }
         if (path.endsWith("/content")) {
-          const source = JSON.stringify(this.data.content);
+          const source = this.data.contentSource();
           return this.json(
             fixtures.entity(
               ["command-result"],

@@ -1,3 +1,8 @@
+import type {
+  JSONSchema7Type as JsonValue,
+  JSONSchema7Object as JsonObject,
+} from "json-schema";
+import { RecordSource } from "./RecordSource";
 import {
   Action,
   EmbeddedLink,
@@ -7,9 +12,23 @@ import {
   type Target,
 } from "@siren-js/client";
 
-export type JsonValue =
-  string | number | boolean | null | JsonValue[] | JsonObject;
-export type JsonObject = { [name: string]: JsonValue };
+export enum RecordRelation {
+  records = "Record",
+  categories = "Category",
+  tags = "Tag",
+  languages = "Language",
+  history = "RecordJsonContent",
+  resources = "ResourceManifest",
+  schema = "RecordCategoryContentSchema",
+}
+
+export enum RecordFailure {
+  Stale = "record_revision_stale",
+  ApprovalRequired = "destructive_approval_required",
+  GuidanceReview = "shared_authority_approval_required",
+}
+
+export type { JsonValue, JsonObject };
 export type Available<T> =
   { kind: "available"; value: T } | { kind: "unavailable" };
 export type RecordTag = { id: string; name: string };
@@ -30,7 +49,7 @@ export type ResourceManifest = {
   revision: string;
 };
 export type RecordDetail = RecordSummary & {
-  content: JsonObject;
+  revision: number;
   contentRevision: string;
   resourcesRevision: string;
   resourceCount: number;
@@ -47,7 +66,7 @@ export type RecordChoice = { value: string; label: string; target: Target };
 
 export class RecordContract {
   object(value: unknown): Record<string, unknown> {
-    if (typeof value !== "object" || value === null || Array.isArray(value))
+    if (typeof value !== "object" || !value || Array.isArray(value))
       throw new Error("The server returned an incomplete Records document.");
     return Object.fromEntries(Object.entries(value));
   }
@@ -72,7 +91,7 @@ export class RecordContract {
 
   json(value: unknown): JsonValue {
     if (
-      value === null ||
+      (typeof value === "object" && !value) ||
       typeof value === "string" ||
       typeof value === "boolean"
     )
@@ -98,8 +117,7 @@ export class RecordContract {
   }
 
   parseContent(source: string): JsonObject {
-    const value: unknown = JSON.parse(source);
-    return this.jsonObject(value);
+    return new RecordSource(source).read().content;
   }
 
   category(value: unknown): RecordCategory {
@@ -142,7 +160,7 @@ export class RecordContract {
     const data = this.object(entity.properties);
     return {
       ...this.summary(data),
-      content: this.jsonObject(data.content),
+      revision: this.number(data.revision),
       contentRevision: this.string(data.content_revision),
       resourcesRevision: this.string(data.resources_revision),
       resourceCount: this.number(data.resource_count),
@@ -180,18 +198,12 @@ export class RecordContract {
 
   collection(
     root: Entity,
-    name: "records" | "categories" | "tags" | "languages",
+    name: keyof typeof RecordRelation,
   ): Available<Target> {
-    const suffix =
-      name === "records" || name === "languages"
-        ? `/${name}`
-        : `/records/${name}`;
     const link = root.links.find(
       (candidate) =>
         candidate.rel.includes("collection") &&
-        new URL(candidate.href.toString(), window.location.origin).pathname
-          .replace(/\/$/, "")
-          .endsWith(suffix),
+        candidate.title === RecordRelation[name],
     );
     return link ? { kind: "available", value: link } : { kind: "unavailable" };
   }

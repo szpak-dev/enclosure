@@ -24,7 +24,11 @@ function Browser({ rootTarget }: AppProps): ReactElement {
   ] = useDisclosure();
   const state = useSirenBrowser(client, rootTarget);
   const groups = useMemo(
-    () => navigationGroups(rootTarget, state.root?.links ?? []),
+    () =>
+      navigationGroups(
+        rootTarget,
+        state.root.kind === "ready" ? state.root.entity.links : [],
+      ),
     [rootTarget, state.root],
   );
   const follow = (target: Target) => {
@@ -50,20 +54,20 @@ function Browser({ rootTarget }: AppProps): ReactElement {
       <Navigation groups={groups} onFollow={follow} target={state.target} />
       <AppShell.Main>
         <Stack>
-          {state.rootError ? (
+          {!state.targetIsRoot && state.root.kind === "failed" && (
             <Alert color="red" role="alert" title="Navigation unavailable">
               <Stack gap="xs">
-                {state.rootError.message}
+                {state.root.error.message}
                 <Button onClick={state.retryRoot} size="xs" variant="light">
                   Retry navigation
                 </Button>
               </Stack>
             </Alert>
-          ) : null}
-          {state.error ? (
+          )}
+          {state.page.kind === "failed" ? (
             <Alert color="red" role="alert" title="Unable to load resource">
               <Stack gap="xs">
-                {state.error.message}
+                {state.page.error.message}
                 <Button onClick={state.retry} size="xs" variant="light">
                   Retry
                 </Button>
@@ -72,13 +76,17 @@ function Browser({ rootTarget }: AppProps): ReactElement {
           ) : (
             <SirenActionExecutionProvider execute={state.execute}>
               <SirenPage
-                entity={state.entity}
-                isLoading={state.isLoading}
+                {...(state.page.kind === "ready"
+                  ? { entity: state.page.entity }
+                  : {})}
+                isLoading={state.page.kind === "loading"}
                 onFollow={follow}
                 onLoad={state.load}
                 onRefresh={state.retry}
                 onSubmit={state.submit}
-                root={state.root}
+                {...(state.root.kind === "ready"
+                  ? { root: state.root.entity }
+                  : {})}
               />
             </SirenActionExecutionProvider>
           )}

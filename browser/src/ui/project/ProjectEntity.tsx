@@ -25,6 +25,12 @@ export function ProjectEntity({
   const links = entity.links.filter((link) => !link.rel.includes("self"));
   const runtime: Link[] = [];
   const governance: Link[] = [];
+  const diagramAction = entity.actions.find(
+    (action) => action.name === acceptedDiagramAction,
+  );
+  const coverageAction = entity.actions.find(
+    (action) => action.name === acceptedCoverageAction,
+  );
   const outlineLink = entity.actions.find(
     (action) => action.name === "get_project_conformance_outline",
   );
@@ -127,20 +133,20 @@ export function ProjectEntity({
             : entity.properties
         }
       />
-      {updateValues.kind === "loading" ? (
+      {updateValues.kind === "loading" && (
         <Skeleton
           aria-label="Loading project configuration"
           height={36}
           role="status"
           width={280}
         />
-      ) : null}
-      {updateValues.kind === "unavailable" ? (
+      )}
+      {updateValues.kind === "unavailable" && (
         <Alert title="Update unavailable" variant="default">
           The advertised architecture configuration could not be loaded, so the
           update form is withheld to protect the existing configuration.
         </Alert>
-      ) : null}
+      )}
       <Section title="Project metadata">
         <Paper p="md" radius="md" withBorder>
           <PropertyTable
@@ -186,13 +192,9 @@ export function ProjectEntity({
           <Tabs.Panel value="conformance" pt="md">
             <ProjectConformance
               outlineLink={outlineLink}
-              diagramAction={entity.actions.find(
-                (action) => action.name === acceptedDiagramAction,
-              )}
-              coverageAction={entity.actions.find(
-                (action) => action.name === acceptedCoverageAction,
-              )}
-              workspaceLink={runtime[0]}
+              {...(diagramAction ? { diagramAction } : {})}
+              {...(coverageAction ? { coverageAction } : {})}
+              {...(runtime[0] ? { workspaceLink: runtime[0] } : {})}
               onLoad={onLoad}
             />
           </Tabs.Panel>

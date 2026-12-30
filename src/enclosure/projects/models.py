@@ -1,15 +1,10 @@
 from django.db import models
 
-from ..core.models import ShortUUIDModel
 from ..shared.contracts.architecture import ArchitecturePublicationContent, ArchitecturePublicationVersion
+from ..shared.contracts.guidance import GuidanceRelationshipKind
 from ..shared.contracts.health_storage import HealthArtifactBudgetKey, HealthArtifactCollection
-
-
-class GuidanceRelationshipKind(models.TextChoices):
-    PREREQUISITE = "prerequisite", "Prerequisite"
-    CONTAINMENT = "containment", "Containment"
-    REFINEMENT = "refinement", "Refinement"
-    ESCALATION = "escalation", "Escalation"
+from ..shared.contracts.operating import OperatingContractUpdatePolicy
+from ..shared.models import ShortUUIDModel
 
 
 class Project(ShortUUIDModel):
@@ -130,10 +125,6 @@ class OperatingContractReference(ShortUUIDModel):
 
 
 class OperatingContractBinding(ShortUUIDModel):
-    class UpdatePolicy(models.TextChoices):
-        PINNED = "pinned", "Pinned"
-        FOLLOW_LATEST = "follow-latest", "Follow latest"
-
     project = models.OneToOneField(
         Project,
         on_delete=models.CASCADE,
@@ -144,7 +135,26 @@ class OperatingContractBinding(ShortUUIDModel):
         on_delete=models.PROTECT,
         related_name="bindings",
     )
-    update_policy = models.CharField(max_length=32, choices=UpdatePolicy)
+    update_policy = models.CharField(
+        max_length=32,
+        choices=[
+            (policy.value, policy.name.replace("_", " ").capitalize()) for policy in OperatingContractUpdatePolicy
+        ],
+    )
+
+
+class GuidanceAuthority(ShortUUIDModel):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE)
+    record = models.ForeignKey("records.Record", on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("project", "record"), name="projects_guidance_authority_unique"),
+        ]
+
+
+class UnverifiedGuidance(models.Model):
+    record = models.OneToOneField("records.Record", primary_key=True, on_delete=models.CASCADE)
 
 
 class GuidanceScope(ShortUUIDModel):
@@ -191,7 +201,7 @@ class GuidanceRelationship(ShortUUIDModel):
     )
     kind = models.CharField(
         max_length=32,
-        choices=GuidanceRelationshipKind,
+        choices=[(kind.value, kind.name.capitalize()) for kind in GuidanceRelationshipKind],
     )
 
     class Meta:
@@ -201,7 +211,7 @@ class GuidanceRelationship(ShortUUIDModel):
                 name="projects_guidance_relationship_unique",
             ),
             models.CheckConstraint(
-                condition=models.Q(kind__in=GuidanceRelationshipKind.values),
+                condition=models.Q(kind__in=[kind.value for kind in GuidanceRelationshipKind]),
                 name="projects_guidance_relationship_kind_valid",
             ),
         ]
@@ -219,6 +229,7 @@ class ArchitectureContractPublication(ShortUUIDModel):
 
     schema_version = models.PositiveIntegerField(default=1)
     structural_content = models.JSONField(null=True)
+    conformance_outline = models.TextField(db_default="", editable=False)
 
     class Meta:
         constraints = [
@@ -341,6 +352,7 @@ class HealthArtifact(models.Model):
     revision = models.CharField(max_length=64)
     inputs = models.TextField()
     report = models.TextField()
+    verified_references = models.TextField(db_default="", editable=False)
     content_digest = models.CharField(max_length=64)
     byte_size = models.PositiveBigIntegerField()
     published_at = models.DateTimeField(db_index=True)

@@ -15,7 +15,6 @@ const root = sirenFixtures.entity(
 const meta = {
   component: SirenPage,
   args: {
-    entity: null,
     isLoading: false,
     onFollow: fn(),
     onLoad: fn(async () => root),

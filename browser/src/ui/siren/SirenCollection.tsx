@@ -35,11 +35,11 @@ export function SirenCollection({
     <Paper component="section" aria-label={label} p="md" shadow="xs">
       <Stack>
         <Title order={1}>{label}</Title>
-        {isOrderedDiagramCollection(entity) ? (
+        {isOrderedDiagramCollection(entity) && (
           <Group align="end">
             <DiagramOrderingControls collection={entity} onFollow={onFollow} />
           </Group>
-        ) : null}
+        )}
         {entity.entities.length ? (
           <List
             listStyleType="none"

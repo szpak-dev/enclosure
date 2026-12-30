@@ -73,8 +73,8 @@ export class ScaffoldingTemplateHydrator {
         throw new Error(
           `Template ${path} changed identity during bounded hydration.`,
         );
-      const chunk = scaffoldingPresentation.string(page.properties, "content");
-      if (chunk === undefined)
+      const chunk = scaffoldingPresentation.value(page.properties, "content");
+      if (typeof chunk !== "string")
         throw new Error(`Template ${path} returned malformed content.`);
       content += chunk;
       const next = page.links.find((link) => link.rel.includes("next"));

@@ -4,10 +4,10 @@ from typing import ClassVar
 import structlog
 from wireup import injectable
 
-from .....diagnostics.services import CacheDiagnosticsContext
 from .....shared.contracts.manifest import ArchitectureContractManifest
 from .....shared.execution import RequestCancellationContext
 from ....errors import ProjectHealthCanceled, ProjectHealthExecutionFailed, ProjectHealthTimedOut, ProjectsError
+from ...adapter.outbound.cache_observation_adapter import CacheObservationAdapter
 from ...reports.model import ArchitectureHealthResult, ArchitectureSource
 from .gateway import HealthWorkerGateway
 from .model import HealthExecutionRequest, HealthRunOutcome
@@ -20,7 +20,7 @@ class HealthExecutionService:
 
     worker: HealthWorkerGateway
     cancellation: RequestCancellationContext
-    cache: CacheDiagnosticsContext
+    cache: CacheObservationAdapter
 
     def execute(
         self,

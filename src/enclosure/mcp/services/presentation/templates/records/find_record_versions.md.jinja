@@ -1,0 +1,5 @@
+# Saved versions
+{% for version in data["items"] %}
+- {{ version.title }} · version {{ version.revision }} · {{ version.saved_at }}
+{% endfor %}
+Use read_record_snapshot to inspect a version before restoring it.

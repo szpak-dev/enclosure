@@ -1,29 +1,46 @@
-import {
-  Accordion,
-  Alert,
-  Badge,
-  Button,
-  Group,
-  List,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Alert, Button, Group, List, Text } from "@mantine/core";
 import type { Entity } from "@siren-js/client";
 import { Component, type ReactNode } from "react";
-import {
-  Identity,
-  ResourcePage,
-  Section,
-} from "../resource/ResourcePrimitives";
+import { ResourcePage, Section } from "../resource/ResourcePrimitives";
 import type { SirenEntityProps } from "../siren/SirenEntity";
-import { recordContract as contract, type Available } from "./RecordContract";
 import {
-  RecordBadges,
-  RecordBoundary,
-  RecordContent,
-} from "./RecordPrimitives";
-import { RecordActions } from "./RecordActions";
+  recordContract as contract,
+  type Available,
+  type RecordDetail as Detail,
+} from "./RecordContract";
+import { RecordLink, RecordBoundary, RecordContent } from "./RecordPrimitives";
+import { RecordSource } from "./RecordSource";
+import { RecordLoader } from "./RecordLoader";
+import { RecordHistory } from "./RecordHistory";
 import { RecordEditor } from "./RecordEditor";
+
+class SavedContent extends Component<
+  Pick<SirenEntityProps, "entity" | "onLoad"> & { record: Detail },
+  { source: RecordSource } | { error: string } | { loading: true }
+> {
+  state: { source: RecordSource } | { error: string } | { loading: true } = {
+    loading: true,
+  };
+  componentDidMount(): void {
+    const { entity, onLoad, record } = this.props;
+    void new RecordLoader(onLoad)
+      .content(entity, record)
+      .then((text) => this.setState({ source: new RecordSource(text) }))
+      .catch((reason) => this.setState({ error: contract.message(reason) }));
+  }
+  render(): ReactNode {
+    if ("source" in this.state)
+      return (
+        <RecordContent
+          value={this.state.source.display()}
+          source={this.state.source.formatted()}
+        />
+      );
+    if ("error" in this.state)
+      return <Alert color="red">{this.state.error}</Alert>;
+    return <Text>Loading content…</Text>;
+  }
+}
 
 type DetailState = { editing: boolean; saved: Available<Entity> };
 
@@ -43,19 +60,8 @@ export class RecordDetailView extends Component<SirenEntityProps, DetailState> {
     const edit = contract.action(entity, "update_record");
     const target = contract.target(entity);
     const resourceAction = contract.action(entity, "read_record_resource");
-    const contentAction = contract.action(entity, "read_record_content");
-    const manifestLink = entity.links.find(
-      (link) =>
-        link.rel.includes("collection") &&
-        new URL(contract.href(link), window.location.origin).pathname.endsWith(
-          "/resource-manifests",
-        ),
-    );
     return (
-      <ResourcePage
-        title={record.title}
-        description="Record content and attached source resources."
-      >
+      <ResourcePage title={record.title} description={record.category.title}>
         <Group justify="flex-end">
           {edit.kind === "available" && target.kind === "available" ? (
             <Button onClick={() => this.setState({ editing: true })}>
@@ -78,33 +84,24 @@ export class RecordDetailView extends Component<SirenEntityProps, DetailState> {
         ) : (
           <></>
         )}
-        <RecordBadges record={record} />
+        {record.tags.length > 0 && (
+          <Text size="sm">
+            {record.tags.map((tag) => tag.name).join(" · ")}
+          </Text>
+        )}
         <Section title="Content">
-          <RecordContent value={record.content} />
-          {contentAction.kind === "available" ? (
-            <Button
-              variant="subtle"
-              onClick={() =>
-                this.props.onFollow(
-                  contract.query(contentAction.value, {
-                    expected_revision: record.contentRevision,
-                    offset: 0,
-                    limit: 10000,
-                  }),
-                )
-              }
-            >
-              Read source pages
-            </Button>
-          ) : (
-            <></>
-          )}
+          <SavedContent
+            key={record.id + record.contentRevision}
+            record={record}
+            entity={entity}
+            onLoad={this.props.onLoad}
+          />
         </Section>
         <Section title={`Resources (${record.resourceCount})`}>
           {record.resources.length ? (
             <List
               listStyleType="none"
-              spacing="sm"
+              spacing="xs"
               styles={{
                 itemWrapper: { width: "100%" },
                 itemLabel: { width: "100%" },
@@ -112,93 +109,36 @@ export class RecordDetailView extends Component<SirenEntityProps, DetailState> {
             >
               {record.resources.map((resource) => (
                 <List.Item key={resource.path}>
-                  <Group justify="space-between" wrap="nowrap" w="100%">
-                    <Stack gap={4} miw={0}>
-                      <Text fw={600} style={{ overflowWrap: "anywhere" }}>
-                        {resource.path}
-                      </Text>
-                      <Group gap="xs">
-                        <Badge variant="light">{resource.language}</Badge>
-                        <Text c="dimmed" size="sm">
-                          {resource.size} bytes · {resource.mediaType}
-                        </Text>
-                      </Group>
-                    </Stack>
-                    {resourceAction.kind === "available" ? (
-                      <Button
-                        variant="light"
-                        onClick={() =>
-                          this.props.onFollow(
-                            contract.query(resourceAction.value, {
+                  <RecordLink
+                    label={resource.path}
+                    description={resource.language}
+                    target={
+                      resourceAction.kind === "available"
+                        ? {
+                            kind: "available",
+                            value: contract.query(resourceAction.value, {
                               path: resource.path,
                               expected_revision: resource.revision,
                               offset: 0,
                               limit: 10000,
                             }),
-                          )
-                        }
-                        aria-label={`Open ${resource.path}`}
-                      >
-                        Open
-                      </Button>
-                    ) : (
-                      <Text size="sm">Content unavailable</Text>
-                    )}
-                  </Group>
+                          }
+                        : resourceAction
+                    }
+                    onFollow={this.props.onFollow}
+                  />
                 </List.Item>
               ))}
             </List>
           ) : (
             <Text c="dimmed">No resources attached.</Text>
           )}
-          {manifestLink ? (
-            <Button
-              variant="default"
-              onClick={() =>
-                this.props.onFollow(
-                  contract.query(manifestLink, {
-                    expected_revision: record.resourcesRevision,
-                    offset: 0,
-                    limit: 50,
-                  }),
-                )
-              }
-            >
-              Browse resource manifests
-            </Button>
-          ) : (
-            <></>
-          )}
         </Section>
-        <Accordion>
-          <Accordion.Item value="technical">
-            <Accordion.Control>Technical details</Accordion.Control>
-            <Accordion.Panel>
-              <Stack>
-                <Identity label="Record ID" value={record.id} />
-                <Identity
-                  label="Content revision"
-                  value={record.contentRevision}
-                />
-                <Identity
-                  label="Resource-set revision"
-                  value={record.resourcesRevision}
-                />
-              </Stack>
-            </Accordion.Panel>
-          </Accordion.Item>
-        </Accordion>
-        <RecordActions
-          actions={entity.actions.filter(
-            (action) => action.name === "delete_record",
-          )}
-          values={entity.properties}
-          primary=""
-          root={this.props.root}
-          onFollow={this.props.onFollow}
-          onRefresh={this.props.onRefresh}
-          danger
-          collection="records"
+        <RecordHistory
+          {...this.props}
+          key={record.id + ":" + record.revision}
+          entity={entity}
+          revision={record.revision}
         />
         {this.state.editing &&
         edit.kind === "available" &&
@@ -209,12 +149,13 @@ export class RecordDetailView extends Component<SirenEntityProps, DetailState> {
             root={this.props.root}
             onLoad={this.props.onLoad}
             onClose={() => this.setState({ editing: false })}
-            onSaved={(saved) =>
+            onSaved={(saved) => {
               this.setState({
                 editing: false,
                 saved: { kind: "available", value: saved },
-              })
-            }
+              });
+              this.props.onRefresh();
+            }}
           />
         ) : (
           <></>

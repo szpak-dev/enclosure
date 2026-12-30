@@ -1,11 +1,56 @@
+import json
+import math
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
 from typing import Annotated, Self
 
-from pydantic import Field, JsonValue, model_validator
+from django.http import HttpRequest
+from pydantic import Field, JsonValue, ValidationInfo, model_validator
 
 from ...shared.schemas import StrictSchema
 
 
-class CreateCategory(StrictSchema):
+class RecordJsonBody(StrictSchema):
+    @model_validator(mode="after")
+    def validate_source(self, info: ValidationInfo) -> Self:
+        if info.context is not None:
+            request: HttpRequest = info.context["request"]
+            json.loads(
+                request.body,
+                object_pairs_hook=self.unique_fields,
+                parse_int=self.exact_integer,
+                parse_float=self.exact_number,
+                parse_constant=self.exact_number,
+            )
+        return self
+
+    def unique_fields(self, fields: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
+        result = dict(fields)
+        if len(result) != len(fields):
+            raise ValueError("Duplicate JSON key.")
+        return result
+
+    def exact_integer(self, token: str) -> int:
+        if token == "-0":
+            raise ValueError("Negative zero cannot be stored exactly.")
+        return int(token)
+
+    def exact_number(self, token: str) -> float:
+        value = float(token)
+        try:
+            if (
+                math.isfinite(value)
+                and Decimal(token) == Decimal(str(value))
+                and not (value == 0 and token.startswith("-"))
+            ):
+                return value
+        except ArithmeticError as error:
+            raise ValueError("Invalid JSON number.") from error
+        raise ValueError("A JSON number cannot be stored exactly.")
+
+
+class CreateCategory(RecordJsonBody):
     title: str = Field(description="Unique category title.")
     content_schema: dict[str, JsonValue] = Field(
         description="JSON Schema Draft 2020-12 used to validate record content."
@@ -16,7 +61,7 @@ class UpdateCategory(StrictSchema):
     title: str = Field(description="Unique category title.")
 
 
-class UpdateCategoryContentSchema(StrictSchema):
+class UpdateCategoryContentSchema(RecordJsonBody):
     content_schema: dict[str, JsonValue] = Field(
         description="JSON Schema Draft 2020-12 used to validate record content."
     )
@@ -72,7 +117,7 @@ class ResourceManifest(StrictSchema):
     revision: str = Field(description="SHA-256 revision of the complete source text.")
 
 
-class WriteRecord(StrictSchema):
+class WriteRecord(RecordJsonBody):
     title: str = Field(description="Human-readable record title.")
     content: dict[str, JsonValue] = Field(description="Content validated against the selected category's schema.")
     category_id: Annotated[str, Field(description="Record category identifier.")] = Field(
@@ -96,6 +141,52 @@ class WriteRecord(StrictSchema):
         return self
 
 
+class RecordFailure(StrEnum):
+    STALE = "record_revision_stale"
+
+
+class StaleRecord(StrictSchema):
+    detail: str = Field(description="How to compare the edited record with the latest version.")
+    reason_code: RecordFailure = Field(
+        default=RecordFailure.STALE, description="The submitted revision is no longer current."
+    )
+
+
+class SnapshotWindow(StrictSchema):
+    offset: int = Field(default=0, ge=0, description="Character offset within the saved version.")
+    limit: int = Field(default=4096, ge=1, le=10000, description="Maximum characters to return.")
+
+
+class ReplaceRecord(WriteRecord):
+    expected_revision: int = Field(ge=1, description="Complete version opened for editing.")
+    resources: list[Resource] = Field(description="Complete attachment set, including all unchanged files.")
+
+
+class SaveRecord(ReplaceRecord):
+    receipt: str = Field(min_length=1, description="Receipt for the exact previewed replacement.")
+
+
+class RecordRevision(StrictSchema):
+    revision: int = Field(ge=1, description="Immutable version number.")
+    title: str = Field(description="Record title at the time of this save.")
+    saved_at: datetime = Field(description="Time the version was captured.")
+
+
+class RecordHistoryPage(StrictSchema):
+    items: list[RecordRevision] = Field(description="Saved versions in newest-first order.")
+    has_more: bool = Field(description="Whether older versions are available.")
+    next_offset: int = Field(ge=0, description="Offset for older saves.")
+    limit: int = Field(ge=1, description="Maximum versions in this page.")
+
+
+class RecordBase(StrictSchema):
+    expected_revision: int = Field(ge=1, description="Current record version.")
+
+
+class ConfirmRecordChange(RecordBase):
+    receipt: str = Field(min_length=1, description="Receipt for the exact previewed operation.")
+
+
 class RecordSummary(StrictSchema):
     id: Annotated[str, Field(description="Record identifier.")]
     title: str = Field(description="Human-readable record title.")
@@ -105,6 +196,7 @@ class RecordSummary(StrictSchema):
 
 
 class Record(RecordSummary):
+    revision: int = Field(ge=1, description="Complete record version required for the next edit.")
     content: dict[str, JsonValue] = Field(description="Content validated against the category's schema.")
     content_revision: str = Field(description="SHA-256 revision of the canonical record JSON document.")
     content_total_characters: int = Field(description="Canonical record JSON size in characters.", ge=0)
