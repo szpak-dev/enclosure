@@ -30,7 +30,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { EmbeddedLink, type Entity, type Target } from "@siren-js/client";
-import { useState, type ReactElement } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import {
   BrowserContract,
   Destination,
@@ -136,7 +136,7 @@ export function UserMenu(): ReactElement {
 export function NotificationBell(props: InboxProps): ReactElement {
   const account = useAccount();
   const [opened, drawer] = useDisclosure();
-  const [api] = useState(() => new InboxClient(account));
+  const api = useMemo(() => new InboxClient(account), [account]);
   const summary = useQuery({
     queryKey: [
       QueryScope.Inbox,

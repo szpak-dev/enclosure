@@ -75,7 +75,7 @@ class NotificationsRepository:
                 Q(occurred_at__lt=anchor.occurred_at) | Q(occurred_at=anchor.occurred_at, pk__lt=anchor.pk)
             )
         rows = events.order_by("-occurred_at", "-pk").values_list("pk", "source", "item_id")[: window.limit]
-        return tuple(Delivery(cursor, NoticeKey(source, item_id)) for cursor, source, item_id in rows)
+        return tuple(Delivery(cursor, NoticeKey(source=source, item_id=item_id)) for cursor, source, item_id in rows)
 
     def with_receipts(self, recipient_id: str, source: NoticeProvider) -> QuerySet[StoredEvent]:
         latest = NoticeTransition.objects.filter(
@@ -136,7 +136,7 @@ class NotificationsRepository:
         return tuple(
             ReadTransition(key, row.read, row.changed_at)
             for row in rows
-            if (key := NoticeKey(row.source, row.item_id)) in selected
+            if (key := NoticeKey(source=row.source, item_id=row.item_id)) in selected
         )
 
     def lock_recipient(self, recipient_id: str) -> None:

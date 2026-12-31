@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import IntEnum, StrEnum
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 from pydantic.dataclasses import dataclass as validated_dataclass
 
 from .variants import VariantTag
@@ -11,6 +11,7 @@ from .variants import VariantTag
 class NoticeLimit(IntEnum):
     DEFAULT = 25
     MAXIMUM = 100
+    ITEM_ID = 255
 
 
 class WorkKind(StrEnum):
@@ -34,10 +35,14 @@ class NoticeWindow:
     limit: int
 
 
-@validated_dataclass(frozen=True)
-class NoticeKey:
-    source: NoticeProvider
-    item_id: str
+class NoticeKey(BaseModel, frozen=True):
+    source: NoticeProvider = Field(description="Notification provider.")
+    item_id: str = Field(
+        min_length=1,
+        max_length=NoticeLimit.ITEM_ID,
+        pattern=r"^[^\x00]+$",
+        description="Provider item identifier.",
+    )
 
 
 @validated_dataclass(frozen=True)

@@ -91,7 +91,6 @@ export enum QueryScope {
 }
 export enum Refresh {
   Summary = 30000,
-  Session = 30000,
 }
 export enum Relation {
   Item = "item",

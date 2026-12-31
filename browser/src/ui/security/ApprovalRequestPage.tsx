@@ -20,7 +20,7 @@ import {
   QueryScope,
   Relation,
 } from "../../client/BrowserContract";
-import { useSessionActive } from "../../app/providers/SessionProvider";
+import { useAccount } from "../../app/providers/SessionProvider";
 import { useSirenActionExecution } from "../siren/SirenActionExecution";
 import type { SirenEntityProps } from "../siren/SirenEntity";
 import { ResourcePage } from "../resource/ResourcePrimitives";
@@ -55,11 +55,12 @@ export function DecisionPanel({
     : contract.inspection.parse(page.entity.properties);
   const { request } = data;
   const execution = useSirenActionExecution();
-  const active = useSessionActive();
+  const account = useAccount();
   const queries = useQueryClient();
   const confirmation = guidance ? Decision.Confirm : Decision.Approve;
   const enabled =
     request.state === ApprovalState.Pending &&
+    account.canApprove &&
     data.can_decide &&
     execution.kind === "available";
   const linked = page.entity.links.find((link) =>
@@ -93,7 +94,7 @@ export function DecisionPanel({
       return decision;
     },
     onSuccess: (decision) => {
-      if (!active()) return;
+      if (!account.client.active) return;
       notifications.show({
         closeButtonProps: { "aria-label": "Dismiss notification" },
         color: "teal",
@@ -104,7 +105,7 @@ export function DecisionPanel({
       });
     },
     onError: () => {
-      if (!active()) return;
+      if (!account.client.active) return;
       notifications.show({
         closeButtonProps: { "aria-label": "Dismiss notification" },
         color: "red",
@@ -113,7 +114,7 @@ export function DecisionPanel({
       });
     },
     onSettled: () => {
-      if (!active()) return;
+      if (!account.client.active) return;
       void queries.invalidateQueries({ queryKey: [QueryScope.Inbox] });
     },
   });

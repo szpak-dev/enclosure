@@ -17,6 +17,12 @@ export function PendingApprovalsPage({
   onRefresh,
 }: SirenEntityProps): ReactElement {
   const account = useAccount();
+  if (!account.canApprove)
+    return (
+      <Alert color="orange">
+        Reviewer access is required to see pending approvals.
+      </Alert>
+    );
   const contract = new BrowserContract();
   const page = contract.approvalPage.safeParse(entity.properties);
   const next = entity.links.find((link) => link.rel.includes(Relation.Next));

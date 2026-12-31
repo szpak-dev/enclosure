@@ -9,6 +9,7 @@ from ..shared.contracts.notifications import (
     DestinationKind,
     InlineNotice,
     NoticeKey,
+    NoticeLimit,
     NoticeLink,
     NoticeProvider,
 )
@@ -23,7 +24,7 @@ class StoredEvent(ShortUUIDModel):
     replacement_audiences = models.JSONField(default=list, editable=False)
     occurred_at = models.DateTimeField()
     source = models.CharField(max_length=100)
-    item_id = models.CharField(max_length=255)
+    item_id = models.CharField(max_length=NoticeLimit.ITEM_ID)
 
     class Meta:
         constraints = [
@@ -41,7 +42,7 @@ class StoredEvent(ShortUUIDModel):
 
     @identify.register
     def message_key(self, content: BulletinContent) -> NoticeKey:
-        return NoticeKey(NoticeProvider.INFORMATION, self.id)
+        return NoticeKey(source=NoticeProvider.INFORMATION, item_id=self.id)
 
     @singledispatchmethod
     def save_content(self, content: NoticeKey | BulletinContent) -> None:
@@ -61,7 +62,7 @@ class StoredEvent(ShortUUIDModel):
     def content(self) -> BulletinContent | NoticeKey:
         if self.source == NoticeProvider.INFORMATION:
             return self.message.value().content
-        return NoticeKey(self.source, self.item_id)
+        return NoticeKey(source=self.source, item_id=self.item_id)
 
 
 class NoticeDelivery(ShortUUIDModel):
@@ -94,7 +95,7 @@ class BulletinLink(models.Model):
 class NoticeTransition(ShortUUIDModel):
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     source = models.CharField(max_length=100)
-    item_id = models.CharField(max_length=255)
+    item_id = models.CharField(max_length=NoticeLimit.ITEM_ID)
     read = models.BooleanField()
     changed_at = models.DateTimeField()
 

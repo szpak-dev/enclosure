@@ -60,7 +60,7 @@ class ReviewAudience:
             request_id,
             requested_at,
             recipients,
-            NoticeKey(NoticeProvider.APPROVALS, request_id),
+            NoticeKey(source=NoticeProvider.APPROVALS, item_id=request_id),
             audience_change,
         ).emit()
 
@@ -109,7 +109,7 @@ class ReviewAudience:
             request = review.request
             result.append(
                 NotificationEntry(
-                    NoticeKey(NoticeProvider.APPROVALS, request.id),
+                    NoticeKey(source=NoticeProvider.APPROVALS, item_id=request.id),
                     "Review guidance change" if review.guidance else "Review destructive operation",
                     f"{request.actor_id} requested {request.operation_id} on {request.target}",
                     request.requested_at,

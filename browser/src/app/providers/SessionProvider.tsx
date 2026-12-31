@@ -26,7 +26,6 @@ import {
   type BrowserShell,
   ClientKind,
   QueryScope,
-  Refresh,
   SessionKind,
 } from "../../client/BrowserContract";
 
@@ -52,11 +51,6 @@ type BrowserSession =
 const AccountContext = createContext<Account | SessionKind.Anonymous>(
   SessionKind.Anonymous,
 );
-
-export function useSessionActive(): () => boolean {
-  const account = useContext(AccountContext);
-  return () => account !== SessionKind.Anonymous && account.client.active;
-}
 
 export function useAccount(): Account {
   const account = useContext(AccountContext);
@@ -216,21 +210,24 @@ class SessionGateway {
     account: Account,
     signal: AbortSignal,
     refresh: () => void,
-  ): Promise<BrowserSession> {
+  ): Promise<Account> {
     const entity = await account.client.get(this.shell.sessionTarget, {
       signal,
     });
     const { session } = this.contract.session.parse(entity.properties);
+    signal.throwIfAborted();
     if (
       session.kind === SessionKind.Anonymous ||
-      session.user_id !== account.id ||
-      session.username !== account.username ||
-      session.can_approve !== account.canApprove
+      session.user_id !== account.id
     ) {
       refresh();
       throw new Error("Session changed. Please review and try again.");
     }
-    return { kind: session.kind, account };
+    return {
+      ...account,
+      username: session.username,
+      canApprove: session.can_approve,
+    };
   }
 }
 
@@ -249,17 +246,19 @@ export function SessionProvider({
   }
   const session = useQuery({
     queryKey: [QueryScope.Session, shell.sessionTarget],
-    queryFn: ({ signal, client, queryKey }) => {
+    queryFn: async ({ signal, client, queryKey }): Promise<BrowserSession> => {
       const current = client.getQueryData<BrowserSession>(queryKey);
-      return current && current.kind === SessionKind.Authenticated
-        ? gateway.recheck(current.account, signal, refresh)
-        : gateway.load(refresh, signal);
+      if (!current || current.kind === SessionKind.Anonymous)
+        return gateway.load(refresh, signal);
+      const account = await gateway.recheck(current.account, signal, refresh);
+      if (account.canApprove !== current.account.canApprove) {
+        void client.resetQueries({
+          queryKey: [QueryScope.Inbox, current.account.id],
+        });
+      }
+      return { kind: current.kind, account };
     },
     retry: false,
-    refetchInterval: ({ state }) =>
-      state.data && state.data.kind === SessionKind.Authenticated
-        ? Refresh.Session
-        : false,
     refetchOnWindowFocus: ({ state }) =>
       Boolean(state.data && state.data.kind === SessionKind.Authenticated),
   });

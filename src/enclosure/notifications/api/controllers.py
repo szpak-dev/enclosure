@@ -8,7 +8,7 @@ from ninja_extra import ControllerBase, api_controller, http_get, route
 from sirenity import SirenSourceInput, siren_pagination
 
 from ...shared.contracts.actor import Actor
-from ...shared.contracts.notifications import NoticeKey, NoticeProvider
+from ...shared.contracts.notifications import NoticeKey
 from ...shared.http.authentication import RequestIdentity
 from ...shared.http.operations import InboxOperation, OperationAudience, ResourceReadErrors
 from ...shared.http.permissions import PersonalPermission
@@ -91,10 +91,9 @@ class NotificationsController(ControllerBase):
     def get(
         self,
         request: HttpRequest,
-        source: Annotated[NoticeProvider, Query(description="Notification provider.")],
-        item_id: Annotated[str, Query(description="Provider item identifier.")],
+        query: Query[NoticeKey],
     ) -> InboxItem:
-        return DjangoRequest.resolve(request, NotificationsService).get(self.actor(request), NoticeKey(source, item_id))
+        return DjangoRequest.resolve(request, NotificationsService).get(self.actor(request), query)
 
     @route.post(
         "/read",

@@ -86,7 +86,9 @@ narrow screen, open the navigation menu first. Select **Review** to inspect an
 operation or guidance change. **Refresh** reloads the current page. On later
 pages, **Back to first page** returns to the earliest pending requests even if
 the current page has emptied. The browser rechecks reviewer permissions when
-the tab regains focus and every 30 seconds while active.
+the tab regains focus or reconnects. A change to the same user's name or
+permissions preserves the editor and its drafts. Only the notification
+summary polls every 30 seconds while the signed-in tab is active.
 
 Security lists pending assignments in order of expiry, 25 per page. The
 browser-only `find_pending_approvals` operation checks the signed-in reviewer

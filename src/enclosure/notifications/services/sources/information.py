@@ -20,7 +20,7 @@ class InformationSource(NotificationSource):
     def entries(self, actor: Actor, keys: tuple[NoticeKey, ...]) -> tuple[NotificationEntry, ...]:
         return tuple(
             NotificationEntry(
-                NoticeKey(self.source(), row.id),
+                NoticeKey(source=self.source(), item_id=row.id),
                 row.content.title,
                 row.content.description,
                 row.created_at,
