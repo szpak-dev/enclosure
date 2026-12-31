@@ -1,11 +1,12 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from functools import cached_property
 from http import HTTPStatus
 
 import httpx2
 from django.test import Client
 from pydantic import JsonValue
 
-from tests.guidance_reviews import approve_guidance, example_reviewer
+from tests.guidance_reviews import example_reviewer, previewed
 
 from ..server_fixture import Database
 
@@ -13,10 +14,13 @@ from ..server_fixture import Database
 @dataclass(frozen=True)
 class Api:
     client: Client
-    reviewer: Client = field(default_factory=example_reviewer)
 
-    def approve(self, receipt: str) -> None:
-        approve_guidance(self.reviewer, receipt)
+    @cached_property
+    def reviewer(self) -> Client:
+        return example_reviewer()
+
+    def previewed(self, url: str, body: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        return previewed(self.client, url, body, self.reviewer)
 
     def post(
         self, url: str, body: dict[str, JsonValue], status: HTTPStatus = HTTPStatus.CREATED
@@ -39,6 +43,13 @@ class Api:
 @dataclass(frozen=True)
 class RemoteApi:
     client: httpx2.Client
+
+    def previewed(self, url: str, body: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        preview = self.post(url, body, HTTPStatus.OK)
+        receipt = preview["receipt"]
+        if preview["requires_approval"]:
+            self.approve(receipt)
+        return {**body, "receipt": receipt}
 
     def approve(self, receipt: str) -> None:
         with httpx2.Client(base_url=self.client.base_url, timeout=30) as reviewer:

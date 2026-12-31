@@ -1,4 +1,5 @@
 import { AppProviders } from "../src/app/providers/AppProviders";
+import { registerSecurityRenderers } from "../src/ui/security/registerSecurityRenderers";
 import { registerDiagramRenderer } from "../src/ui/diagram/registerDiagramRenderer";
 import { registerProjectRenderers } from "../src/ui/project/registerProjectRenderers";
 import { registerScaffoldingRenderers } from "../src/ui/scaffolding/registerScaffoldingRenderers";
@@ -10,6 +11,7 @@ import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
 import "../src/styles.css";
 
+registerSecurityRenderers();
 registerDiagramRenderer();
 registerProjectRenderers();
 registerScaffoldingRenderers();

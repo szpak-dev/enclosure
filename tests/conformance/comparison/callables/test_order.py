@@ -9,9 +9,9 @@ pytestmark = [pytest.mark.django_db, pytest.mark.health]
 
 @pytest.mark.parametrize("language", (Language.PYTHON, Language.TYPESCRIPT))
 def test_ordered_inputs_and_final_result_are_distinct_and_recoverable(
-    callable_factory: Factory, tmp_path: Path, language: Language
+    factory: Factory, tmp_path: Path, language: Language
 ) -> None:
-    project = callable_factory.project(tmp_path, language, Document.CALLABLE_CLASS, Source.REVERSED_INPUTS)
+    project = factory.project(tmp_path, language, Document.CALLABLE_CLASS, Source.REVERSED_INPUTS)
     publication = project.activate()
     manifest = project.manifest(publication)
     (prop,) = [item for item in manifest["units"][0]["assertions"] if item["kind"] == "property"]
@@ -50,10 +50,10 @@ def test_ordered_inputs_and_final_result_are_distinct_and_recoverable(
 
 @pytest.mark.parametrize("language", (Language.PYTHON, Language.TYPESCRIPT))
 def test_zero_inputs_require_explicit_empty_parameter_list(
-    callable_factory: Factory, tmp_path: Path, language: Language
+    factory: Factory, tmp_path: Path, language: Language
 ) -> None:
     attack = Source.UNSPECIFIED if language == Language.PYTHON else Source.OPTIONAL_INPUT
-    project = callable_factory.project(tmp_path, language, Document.ZERO_INPUT_CLASS, attack)
+    project = factory.project(tmp_path, language, Document.ZERO_INPUT_CLASS, attack)
     project.activate()
     assert project.report()["comparison"]["conclusion"] == Conclusion.UNVERIFIED
     project.source(Source.ZERO_INPUTS, language)

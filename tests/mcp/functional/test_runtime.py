@@ -8,6 +8,7 @@ from typing import Any, cast
 import httpx2
 import pytest
 from asgiref.sync import sync_to_async
+from django.db import connections
 from django.test import Client
 from django.test.utils import override_settings
 from mcp import ClientSession
@@ -228,7 +229,10 @@ class PublicMcpClient:
             ) as (read_stream, write_stream),
             ClientSession(read_stream, write_stream) as session,
         ):
-            yield session, http_client
+            try:
+                yield session, http_client
+            finally:
+                await sync_to_async(connections.close_all)()
 
     async def initialize(self) -> InitializeResult:
         async with self.session() as (session, _):

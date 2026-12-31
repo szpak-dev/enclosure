@@ -267,7 +267,7 @@ export function SessionProvider({
   if (session.isPending)
     return (
       <Center mih="90dvh">
-        <Loader aria-label="Restoring session" />
+        <Loader role="status" aria-label="Restoring session" />
       </Center>
     );
   if (session.isLoadingError)

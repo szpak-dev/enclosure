@@ -32,7 +32,7 @@ def test_rejects_an_invalid_bearer_token() -> None:
 
 
 def test_approval_is_exactly_scoped_and_consumed_once(
-    admin_client: Client,
+    reviewer_client: Client,
 ) -> None:
     client = Client()
     first = create_diagram_set(client, "Example first set")
@@ -54,7 +54,7 @@ def test_approval_is_exactly_scoped_and_consumed_once(
     assert approval_request.json()["operation_id"] == "DELETE api/diagram-sets/<diagram_set_id>"
     assert approval_request.json()["state"] == "pending"
 
-    approved = admin_client.post(f"/api/security/approval-requests/{approval_request_id}/approvals")
+    approved = reviewer_client.post(f"/api/security/approval-requests/{approval_request_id}/approvals")
     deleted = request_deletion(client, first["id"])
     replayed = request_deletion(client, first["id"])
 
@@ -66,14 +66,14 @@ def test_approval_is_exactly_scoped_and_consumed_once(
 
 
 def test_rejection_keeps_the_resource_and_allows_a_new_request(
-    admin_client: Client,
+    reviewer_client: Client,
 ) -> None:
     client = Client()
     diagram_set = create_diagram_set(client, "Example rejected set")
     first_attempt = request_deletion(client, diagram_set["id"])
     approval_request_id = first_attempt.json()["approval_request_id"]
 
-    rejected = admin_client.post(f"/api/security/approval-requests/{approval_request_id}/rejections")
+    rejected = reviewer_client.post(f"/api/security/approval-requests/{approval_request_id}/rejections")
     second_attempt = request_deletion(client, diagram_set["id"])
     fetched = client.get(f"/api/diagram-sets/{diagram_set['id']}")
 
@@ -85,13 +85,13 @@ def test_rejection_keeps_the_resource_and_allows_a_new_request(
 
 
 def test_audit_events_report_authorization_and_execution_without_request_content(
-    admin_client: Client,
+    reviewer_client: Client,
 ) -> None:
     client = Client()
     diagram_set = create_diagram_set(client, "Example audited set")
     first_attempt = request_deletion(client, diagram_set["id"])
     approval_request_id = first_attempt.json()["approval_request_id"]
-    admin_client.post(f"/api/security/approval-requests/{approval_request_id}/approvals")
+    reviewer_client.post(f"/api/security/approval-requests/{approval_request_id}/approvals")
     deleted = request_deletion(client, diagram_set["id"])
 
     response = client.get("/api/security/audit-events", data={"limit": 100})

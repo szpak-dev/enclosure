@@ -41,6 +41,7 @@ const sirenClient = vi.hoisted(() => ({
 
 vi.mock("../../client/SirenClient", () => ({
   SirenClient: class {
+    readonly active = true;
     execute = sirenClient.execute;
     get = (target: string, ...args: unknown[]) => {
       if (target === shell.sessionTarget) {

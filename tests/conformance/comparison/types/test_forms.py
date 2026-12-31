@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from ...fixtures import Conclusion, Document, Facet, Factory, Finding, Source
+from ...fixtures import Conclusion, Document, Facet, Factory, Finding, Project, Source
 
 pytestmark = [pytest.mark.django_db, pytest.mark.health]
 
@@ -61,8 +61,8 @@ def test_repeated_tuple_cannot_hide_unresolved_child(factory: Factory, tmp_path:
 
 
 @pytest.mark.parametrize("source", (Source.COMPUTED, Source.CACHED))
-def test_typed_computed_property_is_not_an_ordinary_method(factory: Factory, tmp_path: Path, source: Source) -> None:
-    project = factory.project(tmp_path, source=source)
+def test_typed_computed_property_is_not_an_ordinary_method(project: Project, source: Source) -> None:
+    project.source(source)
     project.activate()
     comparison = project.report()["comparison"]
     assert comparison["conclusion"] == Conclusion.CONFORMS, comparison["findings"]

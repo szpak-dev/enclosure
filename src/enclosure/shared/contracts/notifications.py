@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import IntEnum, StrEnum
 
@@ -25,6 +25,8 @@ class DestinationKind(StrEnum):
 
 
 class NoticeProvider(StrEnum):
+    """Identifies the provider that owns the notification item."""
+
     APPROVALS = "approvals"
     INFORMATION = "information"
 
@@ -52,7 +54,7 @@ class InlineNotice:
 
 @validated_dataclass(frozen=True)
 class NoticeLink:
-    href: str = Field(pattern=r"^#/[^/\\\s][^\\\s]*$")
+    href: str = Field(pattern=r"^#/[^/\\\s][^\\\s]*$", description="Local browser destination for this notification.")
     kind: DestinationKind = VariantTag(DestinationKind.LINK).defaulted("Identifies the DestinationKind variant.")
 
 
@@ -68,19 +70,23 @@ class Information:
 
 @validated_dataclass(frozen=True)
 class RequestWork:
-    state: RequestStatus
-    expires_at: datetime
+    state: RequestStatus = field(metadata={"description": "Whether the request still requires a decision."})
+    expires_at: datetime = field(metadata={"description": "Time at which the request expires."})
     kind: WorkKind = VariantTag(WorkKind.REQUEST).defaulted("Identifies the WorkKind variant.")
 
 
 @dataclass(frozen=True)
 class NotificationEntry:
-    key: NoticeKey
-    title: str
-    description: str
-    created_at: datetime
-    work: Information | RequestWork
-    destination: InlineNotice | NoticeLink
+    key: NoticeKey = field(metadata={"description": "Provider and item identifier for this notification."})
+    title: str = field(metadata={"description": "Short notification heading."})
+    description: str = field(metadata={"description": "Message shown to the recipient."})
+    created_at: datetime = field(metadata={"description": "Time of the event that created the notification."})
+    work: Information | RequestWork = field(
+        metadata={"description": "Informational content or the current state of a request."}
+    )
+    destination: InlineNotice | NoticeLink = field(
+        metadata={"description": "Inline content or a link to a browser resource."}
+    )
 
 
 @dataclass(frozen=True)

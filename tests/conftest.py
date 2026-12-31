@@ -9,6 +9,7 @@ from django.http import HttpResponse
 from django.http.response import HttpResponseBase
 from django.test import Client
 
+from .guidance_reviews import example_reviewer
 from .http_fixture import BackgroundClient
 
 
@@ -54,6 +55,11 @@ def isolate_modwire_cache(tmp_path_factory: pytest.TempPathFactory) -> Iterator[
             del os.environ["MODWIRE_CACHE_DIRECTORY"]
         else:
             os.environ["MODWIRE_CACHE_DIRECTORY"] = previous_environment
+
+
+@pytest.fixture
+def reviewer_client(db: None) -> Client:
+    return example_reviewer()
 
 
 @pytest.fixture

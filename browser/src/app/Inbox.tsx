@@ -160,7 +160,7 @@ export function NotificationBell(props: InboxProps): ReactElement {
     ? "Notifications unavailable"
     : summary.isPending
       ? "Loading notifications"
-      : `Notifications, ${summary.data.pending_count} pending requests`;
+      : `Notifications, ${summary.data.pending_count} pending request${summary.data.pending_count === 1 ? "" : "s"}`;
   return (
     <>
       <Indicator
@@ -329,7 +329,7 @@ function NotificationDrawer({
           </Button>
         )}
         {pages.isPending ? (
-          <Loader aria-label="Loading notifications" />
+          <Loader role="status" aria-label="Loading notifications" />
         ) : pages.isError ? (
           <Alert color="red" title="Unable to load the inbox">
             <Button variant="light" onClick={() => void pages.refetch()}>

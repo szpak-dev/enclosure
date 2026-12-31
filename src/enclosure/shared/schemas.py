@@ -1,4 +1,4 @@
-from typing import NotRequired, TypedDict
+from typing import Annotated, NotRequired, TypedDict
 
 from ninja import Field, Schema
 from pydantic import ConfigDict
@@ -20,27 +20,27 @@ class StrictSchema(Schema):
 
 
 class ApiError(Schema):
-    detail: str
+    detail: str = Field(description="Explanation of the request failure.")
 
 
 class AuthenticationFailure(ApiError):
-    reason_code: str
+    reason_code: str = Field(description="Stable identifier for the authentication failure.")
 
 
 class AuthorizationFailure(TypedDict):
-    detail: str
-    reason_code: str
-    execution_id: NotRequired[str]
+    detail: Annotated[str, Field(description="Reason the requested operation was denied.")]
+    reason_code: Annotated[str, Field(description="Stable identifier for the authorization failure.")]
+    execution_id: NotRequired[Annotated[str, Field(description="Identifier linking the denial to its audit history.")]]
 
 
 class InputIssue(Schema):
-    loc: tuple[str | int, ...]
-    msg: str
-    type: str
+    loc: tuple[str | int, ...] = Field(description="Path to the invalid input, including collection indices.")
+    msg: str = Field(description="Explanation of the validation failure.")
+    type: str = Field(description="Identifier of the failed validation rule.")
 
 
 class InvalidInput(Schema):
-    detail: str | tuple[InputIssue, ...]
+    detail: str | tuple[InputIssue, ...] = Field(description="Input error message or individual field violations.")
 
 
 class ErrorResponse[T](Schema):

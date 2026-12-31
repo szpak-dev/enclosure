@@ -2,7 +2,6 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
-from http import HTTPStatus
 from pathlib import Path
 from shutil import rmtree
 from typing import Self
@@ -79,11 +78,8 @@ class Project:
             ],
             "references": references,
         }
-        preview = self.api.post(contract + "/revision-preview", payload, HTTPStatus.OK)
-        receipt = preview["receipt"]
-        if preview["requires_approval"]:
-            self.api.approve(receipt)
-        self.api.post(contract + "/revisions", {**payload, "receipt": receipt})
+        reviewed = self.api.previewed(contract + "/revision-preview", payload)
+        self.api.post(contract + "/revisions", reviewed)
 
     def activate(self) -> dict[str, JsonValue]:
         publication = self.publish([self.unit])

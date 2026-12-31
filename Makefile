@@ -4,7 +4,7 @@ RENDERER_CACHE := $(CURDIR)/.dev/puppeteer
 RUN := PATH="$(CURDIR)/node_modules/.bin:$(PATH)" PUPPETEER_CACHE_DIR="$(RENDERER_CACHE)" uv run
 NPM := NPM_CONFIG_CACHE="$(CURDIR)/.dev/npm-cache" npm
 NPX := NPM_CONFIG_CACHE="$(CURDIR)/.dev/npm-cache" PUPPETEER_CACHE_DIR="$(RENDERER_CACHE)" npx
-PYTEST_WORKERS ?= 6
+PYTEST_WORKERS ?= 3
 PYTEST := $(RUN) --locked python -m pytest --durations=10
 FILE_TESTS := $(PYTEST) -p scripts.pytest_file_schedule -n $(PYTEST_WORKERS) --dist loadfile --no-loadscope-reorder
 FILE_HISTORY ?= .dev/test-timings

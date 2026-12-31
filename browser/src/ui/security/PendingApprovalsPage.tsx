@@ -77,7 +77,12 @@ export function PendingApprovalsPage({
             <Stack gap="sm" style={{ overflowWrap: "anywhere" }}>
               <Group justify="space-between">
                 <Text fw={600}>{request.operation_id}</Text>
-                <Badge variant="light" color="orange" tt="none">
+                <Badge
+                  variant="light"
+                  color="orange"
+                  c="var(--mantine-color-text)"
+                  tt="none"
+                >
                   Expires {new Date(request.expires_at).toLocaleString()}
                 </Badge>
               </Group>

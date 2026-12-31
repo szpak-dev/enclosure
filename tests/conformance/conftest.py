@@ -12,9 +12,14 @@ from .fixtures import Api, Authoring, DependencyNames, Document, Documents, Fact
 from .server_fixture import Database, Server
 
 
+@pytest.fixture(scope="module")
+def documents() -> Documents:
+    return Documents()
+
+
 @pytest.fixture
-def factory(client: Client) -> Factory:
-    return Factory(Api(client), Documents())
+def factory(client: Client, documents: Documents) -> Factory:
+    return Factory(Api(client), documents)
 
 
 @pytest.fixture
@@ -33,7 +38,14 @@ def project_language() -> Language:
 
 
 @pytest.fixture(scope="module")
+def project_document() -> Document:
+    return Document.CLASS
+
+
+@pytest.fixture(scope="module")
 def project_seed(
+    documents: Documents,
+    project_document: Document,
     project_language: Language,
     django_db_setup: None,
     django_db_blocker: DjangoDbBlocker,
@@ -43,11 +55,13 @@ def project_seed(
         django_db_blocker.unblock(),
         Factory(
             Api(Client()),
-            Documents(),
+            documents,
             DependencyNames(
                 "Example shared guidance", "example-shared", "Example shared record", "Example shared package"
             ),
-        ).seed(tmp_path_factory.mktemp("example-project"), language=project_language) as seed,
+        ).seed(
+            tmp_path_factory.mktemp("example-project"), document=project_document, language=project_language
+        ) as seed,
     ):
         yield seed
 

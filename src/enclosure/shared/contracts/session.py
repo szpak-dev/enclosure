@@ -19,9 +19,9 @@ class AnonymousSession:
 
 @validated_dataclass(frozen=True)
 class AuthenticatedSession:
-    user_id: str
-    username: str
-    can_approve: bool
+    user_id: str = field(metadata={"description": "Stable identifier of the signed-in user."})
+    username: str = field(metadata={"description": "Account name of the signed-in user."})
+    can_approve: bool = field(metadata={"description": "Whether the current user has permission to review requests."})
     kind: SessionKind = VariantTag(SessionKind.AUTHENTICATED).defaulted("Identifies the SessionKind variant.")
 
 

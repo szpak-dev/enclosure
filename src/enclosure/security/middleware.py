@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from http import HTTPStatus
+from http import HTTPMethod, HTTPStatus
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.middleware.csrf import CsrfViewMiddleware, get_token
@@ -70,6 +70,8 @@ class BrowserSessionMiddleware(CsrfViewMiddleware):
             )
         elif not request.user.is_authenticated:
             return None
+        if request.method == HTTPMethod.POST:
+            _ = request.body
         denied = super().process_view(request, self.get_response, callback_args, callback_kwargs)
         if denied is not None:
             return JsonResponse(

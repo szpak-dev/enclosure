@@ -27,7 +27,7 @@ def test_recursive_types(
 
 
 @pytest.mark.parametrize(
-    "language,source",
+    "project_language,source",
     (
         (Language.TYPESCRIPT, Source.UNION),
         (Language.TYPESCRIPT, Source.CALLABLE),
@@ -35,11 +35,12 @@ def test_recursive_types(
         (Language.TYPESCRIPT, Source.ABSENT_ANNOTATION),
         (Language.PHP, Source.UNION),
     ),
+    scope="module",
 )
 def test_language_specific_forms_are_not_silently_matched(
-    factory: Factory, tmp_path: Path, language: Language, source: Source
+    project: Project, project_language: Language, source: Source
 ) -> None:
-    project = factory.project(tmp_path, language, source=source)
+    project.source(source, project_language)
     project.activate()
     comparison = project.report()["comparison"]
     assert comparison["conclusion"] == Conclusion.UNVERIFIED
@@ -62,8 +63,8 @@ def test_missing_result_annotation_is_not_positive_evidence_of_no_result(factory
     )
 
 
-def test_contradiction_takes_precedence_over_unknown(project: Project) -> None:
-    project.source(Source.MIXED_OUTCOMES)
+def test_contradiction_takes_precedence_over_unknown(factory: Factory, tmp_path: Path) -> None:
+    project = factory.project(tmp_path, source=Source.MIXED_OUTCOMES)
     project.activate()
     comparison = project.report()["comparison"]
     assert comparison["conclusion"] == Conclusion.DOES_NOT_CONFORM

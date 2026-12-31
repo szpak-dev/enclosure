@@ -69,6 +69,7 @@ export default defineConfig({
           }),
         ],
         test: {
+          maxWorkers: 2,
           browser: {
             enabled: true,
             headless: true,

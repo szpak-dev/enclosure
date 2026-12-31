@@ -220,7 +220,9 @@ export function ReviewChanges({
           Download current and proposed references
         </Button>
       )}
-      <Code block>{review.differences.join("\n") || "No content changes"}</Code>
+      <Code block style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {review.differences.join("\n") || "No content changes"}
+      </Code>
     </Stack>
   );
 }

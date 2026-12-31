@@ -12,7 +12,9 @@ class LoginLockout(ApiError):
 
 
 class SessionStatus(Schema):
-    session: AnonymousSession | AuthenticatedSession
+    session: AnonymousSession | AuthenticatedSession = Field(
+        description="Anonymous or signed-in state of the current browser session."
+    )
 
 
 class Login(Schema):
@@ -34,13 +36,13 @@ class ApprovalRequest(Schema):
 
 
 class GuidanceDecision(GuidancePreview):
-    request: ApprovalRequest
-    can_decide: bool
+    request: ApprovalRequest = Field(description="Request covering the proposed changes and affected projects.")
+    can_decide: bool = Field(description="Whether this reviewer can decide the proposed changes now.")
     scope_digest: str = Field(description="Exact change and audience confirmed by the signed-in reviewer.")
 
 
 class ApprovalInspection(ApprovalRequest):
-    can_decide: bool
+    can_decide: bool = Field(description="Whether this reviewer can decide the request now.")
 
 
 class AuditEvent(Schema):

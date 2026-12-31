@@ -138,7 +138,7 @@ function ReviewDetails({
     },
   });
   return (
-    <Stack maw={860}>
+    <Stack maw={860} style={{ overflowWrap: "anywhere" }}>
       <Paper withBorder p="md" radius="md">
         <Stack gap="sm">
           <Group justify="space-between">
@@ -158,7 +158,9 @@ function ReviewDetails({
           <Text size="xs" fw={600}>
             Payload digest
           </Text>
-          <Code block>{request.payload_digest}</Code>
+          <Code block style={{ whiteSpace: "pre-wrap" }}>
+            {request.payload_digest}
+          </Code>
         </Stack>
       </Paper>
       {children(request.state)}
@@ -168,6 +170,9 @@ function ReviewDetails({
             (action) => action.name === confirmation,
           ) && (
             <Button
+              h="auto"
+              py="xs"
+              styles={{ label: { whiteSpace: "normal", lineHeight: 1.4 } }}
               loading={change.isPending}
               onClick={() =>
                 change.mutate(confirmation, { onSettled: page.onRefresh })

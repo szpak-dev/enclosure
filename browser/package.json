@@ -10,8 +10,8 @@
     "storybook": "storybook dev -p 6006",
     "storybook:build": "storybook build",
     "storybook:contract": "node scripts/verify-storybook-contract.mjs",
-    "storybook:test": "NODE_OPTIONS=--max-old-space-size=2048 vitest run --project=storybook --maxWorkers=1 --no-file-parallelism",
-    "test": "NODE_OPTIONS=--max-old-space-size=2048 vitest run --project=unit --maxWorkers=1 --no-file-parallelism",
+    "storybook:test": "NODE_OPTIONS=--max-old-space-size=2048 vitest run --project=storybook",
+    "test": "NODE_OPTIONS=--max-old-space-size=2048 vitest run --project=unit --maxWorkers=2",
     "test:watch": "NODE_OPTIONS=--max-old-space-size=2048 vitest --project=unit --maxWorkers=1 --no-file-parallelism",
     "typecheck": "tsc --noEmit"
   },
