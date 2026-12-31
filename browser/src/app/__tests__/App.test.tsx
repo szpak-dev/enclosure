@@ -15,7 +15,19 @@ import {
   JSON_CONTROL,
   STRUCTURED_FORM_EXTENSION,
 } from "../../ui/siren/SirenActionForm";
-import { App } from "../App";
+import { App as Browser, type AppProps } from "../App";
+import { AppProviders } from "../providers/AppProviders";
+import { ExampleAccount, summaryTarget } from "../ExampleAccount";
+
+function App(props: AppProps) {
+  return (
+    <AppProviders>
+      <ExampleAccount>
+        <Browser {...props} />
+      </ExampleAccount>
+    </AppProviders>
+  );
+}
 
 const sirenClient = vi.hoisted(() => ({
   execute: vi.fn(),
@@ -25,7 +37,10 @@ const sirenClient = vi.hoisted(() => ({
 vi.mock("../../client/SirenClient", () => ({
   SirenClient: class {
     execute = sirenClient.execute;
-    get = sirenClient.get;
+    get = (target: string, ...args: unknown[]) =>
+      target === summaryTarget
+        ? Promise.resolve({ properties: { pending_count: 0, unread_count: 0 } })
+        : sirenClient.get(target, ...args);
   },
 }));
 

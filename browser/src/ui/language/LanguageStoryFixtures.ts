@@ -195,6 +195,15 @@ export class LanguagePreviewData {
 
   handlers(): HttpHandler[] {
     return [
+      http.get("*/siren/notifications/summary", () =>
+        HttpResponse.json(
+          {
+            class: ["summary"],
+            properties: { pending_count: 0, unread_count: 0 },
+          },
+          { headers: { "Content-Type": "application/vnd.siren+json" } },
+        ),
+      ),
       http.get("*/siren/", () => this.json(this.root())),
       http.get(
         /\/siren\/languages(?:\/[^/?]+)?(?:\?.*)?$/,

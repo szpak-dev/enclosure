@@ -18,12 +18,14 @@ class PolicyService:
 
     def evaluate(self, actor: Actor, intent: OperationIntent) -> AuthorizationDecision:
         if intent.classification == OperationClassification.PERSONAL:
-            self.decisions.require_session(actor)
+            if not self.decisions.is_session(actor):
+                return DeniedAuthorization(execution_id=intent.execution_id, reason_code=SessionReason.REQUIRED)
             return AuthorizedExecution(execution_id=intent.execution_id, reason_code=SessionReason.PERSONAL)
         if intent.classification == OperationClassification.APPROVAL:
             if intent.method == HTTPMethod.GET:
                 return AuthorizedExecution(execution_id=intent.execution_id, reason_code=SessionReason.INSPECTION)
-            self.decisions.require_session(actor)
+            if not self.decisions.is_session(actor):
+                return DeniedAuthorization(execution_id=intent.execution_id, reason_code=SessionReason.REQUIRED)
         if ActorPermission.ALL in actor.permissions or intent.required_permission in actor.permissions:
             return AuthorizedExecution(execution_id=intent.execution_id, reason_code="permission_granted")
         return DeniedAuthorization(execution_id=intent.execution_id, reason_code="permission_missing")

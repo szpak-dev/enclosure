@@ -106,7 +106,7 @@ SECURITY_MCP_AUTH_REQUIRED = os.getenv("SECURITY_MCP_AUTH_REQUIRED", "0" if LOCA
 SECURITY_MCP_ISSUER_URL = os.getenv("SECURITY_MCP_ISSUER_URL", "https://localhost/")
 SECURITY_MCP_RESOURCE_URL = os.getenv("SECURITY_MCP_RESOURCE_URL", "https://localhost/mcp")
 SIRENITY = {
-    "MCP_OPENAPI": "enclosure.mcp.adapters.protocol.openapi.McpCatalogue.schema",
+    "MCP_OPENAPI": "enclosure.core.api.openapi_schema",
     "OPENAPI": "enclosure.core.siren.http_openapi_schema",
     "POLICY": "sirenity.SirenAllowAllPolicy",
     "SOURCE_PATH": "/api",

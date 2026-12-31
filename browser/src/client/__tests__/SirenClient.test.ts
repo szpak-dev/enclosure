@@ -3,7 +3,7 @@ import { Action, Field } from "@siren-js/client";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { SIREN_ACCEPT, SIREN_ACTOR_HEADERS, SirenClient } from "../SirenClient";
+import { SIREN_ACCEPT, SirenClient } from "../SirenClient";
 
 const server = setupServer();
 
@@ -16,16 +16,12 @@ function field(name: string, value: unknown): Field {
 }
 
 describe("SirenClient", () => {
-  it("negotiates Siren and sends the configured actor headers", async () => {
+  it("negotiates Siren without asserting an actor identity", async () => {
     server.use(
-      http.get("http://example.test/api/", ({ request }) => {
+      http.get("*/api/", ({ request }) => {
         expect(request.headers.get("Accept")).toBe(SIREN_ACCEPT);
-        expect(request.headers.get("X-Actor-Id")).toBe(
-          SIREN_ACTOR_HEADERS["X-Actor-Id"],
-        );
-        expect(request.headers.get("X-Actor-Type")).toBe(
-          SIREN_ACTOR_HEADERS["X-Actor-Type"],
-        );
+        expect(request.headers.has("X-Actor-Id")).toBe(false);
+        expect(request.headers.has("X-Actor-Type")).toBe(false);
         return HttpResponse.json(
           {
             class: ["api", "entry-point"],
@@ -38,7 +34,7 @@ describe("SirenClient", () => {
     );
 
     const entity = await new SirenClient({
-      baseUrl: "http://example.test",
+      baseUrl: window.location.origin,
     }).get("/api/");
 
     expect(entity.class).toEqual(["api", "entry-point"]);
@@ -47,7 +43,7 @@ describe("SirenClient", () => {
 
   it("submits structured and falsy JSON values without coercion", async () => {
     server.use(
-      http.post("http://example.test/api/examples", async ({ request }) => {
+      http.post("*/api/examples", async ({ request }) => {
         expect(request.headers.get("Content-Type")).toBe("application/json");
         expect(await request.json()).toEqual({
           description: "",
@@ -74,7 +70,7 @@ describe("SirenClient", () => {
     });
 
     const result = await new SirenClient({
-      baseUrl: "http://example.test",
+      baseUrl: window.location.origin,
     }).execute(action, {
       description: "",
       enabled: false,

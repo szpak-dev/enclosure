@@ -2,13 +2,14 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from django.contrib.auth.models import User
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Case, CharField, Exists, F, OuterRef, Q, QuerySet, Value, When
 from django.utils import timezone
 from wireup import injectable
 
 from ....shared.contracts.actor import ActorPermission
 from ....shared.contracts.guidance import GuidanceProposal
+from ....shared.contracts.notifications import ReviewSummary
 from ...errors import ApprovalReason, ApprovalResolutionError, SecurityApprovalRequiredError
 from ...models import ApprovalConsumption, ApprovalRequest, ApprovalResolution, GuidanceReview, ReviewerAssignment
 from ...operations import AuthenticationBackend
@@ -19,6 +20,11 @@ from .repository import ApprovalRepository
 @injectable(as_type=ApprovalRepository)
 @dataclass(frozen=True)
 class DjangoApprovalRepository(ApprovalRepository):
+    def lock_scope(self, scope: ApprovalScope) -> None:
+        # A first request has no row to lock. Serialize creation until the outer transaction commits.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [scope.model_dump_json()])
+
     @transaction.atomic
     def assign_reviewers(self, request_id: str) -> tuple[str, ...]:
         request = ApprovalRequest.objects.select_for_update().get(pk=request_id)
@@ -28,12 +34,21 @@ class DjangoApprovalRepository(ApprovalRepository):
             str(user.pk)
             for user in User.objects.with_perm(
                 ActorPermission.APPROVE, backend=AuthenticationBackend.PERMISSIONS, is_active=True
+            ).filter(
+                pk__in=User.objects.with_perm(
+                    ActorPermission.READ, backend=AuthenticationBackend.PERMISSIONS, is_active=True
+                )
             )
         )
         ReviewerAssignment.objects.bulk_create(
             [ReviewerAssignment(request_id=request_id, recipient_id=uid) for uid in recipients]
         )
         return recipients
+
+    def summary(self, recipient_id: str, unread_ids: tuple[str, ...], now: datetime) -> ReviewSummary:
+        assigned = self.reviews(now).filter(assignments__recipient_id=recipient_id)
+        pending = assigned.filter(state=ApprovalState.PENDING).values_list("pk", flat=True)
+        return ReviewSummary(tuple(pending), assigned.filter(pk__in=unread_ids).count())
 
     def assigned(self, recipient_id: str, request_ids: tuple[str, ...], now: datetime) -> tuple[AssignedReview, ...]:
         rows = self.reviews(now).filter(assignments__recipient_id=recipient_id, pk__in=request_ids)

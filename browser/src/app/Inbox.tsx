@@ -88,6 +88,7 @@ export function UserMenu(): ReactElement {
     retry: false,
     onError: () =>
       notifications.show({
+        closeButtonProps: { "aria-label": "Dismiss notification" },
         color: "red",
         message: "Sign-out failed. Try again.",
       }),
@@ -193,6 +194,7 @@ function NotificationDrawer({
   label: string;
 }): ReactElement {
   const account = api.account;
+  const [message, setMessage] = useState<Notice["entry"]>();
   const [filter, setFilter] = useState(InboxFilter.Pending);
   const theme = useMantineTheme();
   const narrow = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
@@ -221,6 +223,7 @@ function NotificationDrawer({
       queries.invalidateQueries({ queryKey: [QueryScope.Inbox, account.id] }),
     onError: () =>
       notifications.show({
+        closeButtonProps: { "aria-label": "Dismiss notification" },
         color: "red",
         message:
           "Could not change read status. Refresh the inbox and try again.",
@@ -230,7 +233,11 @@ function NotificationDrawer({
   return (
     <Drawer
       opened={opened}
-      onClose={close}
+      onClose={() => {
+        setMessage(undefined);
+        close();
+      }}
+      closeButtonProps={{ "aria-label": "Close notifications" }}
       title={
         <Title order={2} size="h3">
           Notifications
@@ -248,13 +255,28 @@ function NotificationDrawer({
           aria-label="Filter inbox"
           fullWidth
           value={filter}
-          onChange={(value) => setFilter(api.contract.pageFilter.parse(value))}
+          onChange={(value) => {
+            setMessage(undefined);
+            setFilter(api.contract.pageFilter.parse(value));
+          }}
           data={[
             { label: "Pending", value: InboxFilter.Pending },
             { label: "Unread", value: InboxFilter.Unread },
             { label: "All", value: InboxFilter.All },
           ]}
         />
+        {message && (
+          <Alert
+            title={message.title}
+            withCloseButton
+            closeButtonLabel="Close message"
+            onClose={() => setMessage(undefined)}
+          >
+            <Text style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {message.description}
+            </Text>
+          </Alert>
+        )}
         {first && (
           <Button
             variant="subtle"
@@ -281,10 +303,12 @@ function NotificationDrawer({
           </Alert>
         ) : (
           <NotificationList
+            show={setMessage}
             pages={pages.data.pages}
             busy={change.isPending}
             change={(update) => change.mutateAsync(update)}
             open={(href) => {
+              setMessage(undefined);
               close();
               follow(href);
             }}
@@ -305,6 +329,7 @@ function NotificationDrawer({
 }
 
 type ItemControls = {
+  show: (entry: Notice["entry"]) => void;
   busy: boolean;
   change: (update: Update) => Promise<void>;
   open: (href: string) => void;
@@ -337,10 +362,11 @@ function NotificationItem({
   entity,
   change,
   open,
+  show,
   busy,
 }: ItemControls & { notice: Notice; entity: Entity }): ReactElement {
   const { entry, receipt } = notice;
-  const [expanded, setExpanded] = useState(false);
+
   const read = receipt.kind === Receipt.Read;
   const toggle = () =>
     change({
@@ -349,10 +375,10 @@ function NotificationItem({
       values: entry.key,
     });
   async function inspect(): Promise<void> {
+    if (entry.destination.kind === Destination.Inline) show(entry);
     if (!read) await toggle();
     if (entry.destination.kind === Destination.Link)
       open(entry.destination.href.slice(1));
-    else setExpanded(true);
   }
   return (
     <Paper p="md" radius="md" withBorder component="article">
@@ -363,7 +389,7 @@ function NotificationItem({
             <Badge variant="light">{entry.work.state}</Badge>
           )}
         </Group>
-        <Text size="sm" lineClamp={expanded ? 0 : 3}>
+        <Text size="sm" lineClamp={3}>
           {entry.description}
         </Text>
         <Text size="xs" c="dimmed">
@@ -385,7 +411,7 @@ function NotificationItem({
             size="xs"
             variant="light"
             disabled={busy}
-            onClick={() => void inspect().catch(() => setExpanded(false))}
+            onClick={() => void inspect().catch(() => undefined)}
           >
             {entry.destination.kind === Destination.Link
               ? "Open"
@@ -395,7 +421,7 @@ function NotificationItem({
             size="compact-xs"
             variant="subtle"
             disabled={busy}
-            onClick={() => void toggle().catch(() => setExpanded(false))}
+            onClick={() => void toggle().catch(() => undefined)}
           >
             {read ? "Mark unread" : "Mark read"}
           </Button>

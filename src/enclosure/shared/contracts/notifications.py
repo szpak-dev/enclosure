@@ -1,9 +1,11 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from enum import IntEnum, StrEnum
 
 from pydantic import Field
 from pydantic.dataclasses import dataclass as validated_dataclass
+
+from .variants import VariantTag
 
 
 class NoticeLimit(IntEnum):
@@ -28,25 +30,25 @@ class NoticeProvider(StrEnum):
 
 @dataclass(frozen=True)
 class NoticeWindow:
-    offset: int
+    after: str
     limit: int
 
 
-@dataclass(frozen=True)
+@validated_dataclass(frozen=True)
 class NoticeKey:
-    source: str
+    source: NoticeProvider
     item_id: str
 
 
-@dataclass(frozen=True)
+@validated_dataclass(frozen=True)
 class InlineNotice:
-    kind: str = field(init=False, default=DestinationKind.INLINE)
+    kind: DestinationKind = VariantTag(DestinationKind.INLINE).defaulted("Identifies the DestinationKind variant.")
 
 
 @validated_dataclass(frozen=True)
 class NoticeLink:
     href: str = Field(pattern=r"^#/[^/\\\s][^\\\s]*$")
-    kind: str = field(init=False, default=DestinationKind.LINK)
+    kind: DestinationKind = VariantTag(DestinationKind.LINK).defaulted("Identifies the DestinationKind variant.")
 
 
 class RequestStatus(StrEnum):
@@ -54,16 +56,16 @@ class RequestStatus(StrEnum):
     CLOSED = "closed"
 
 
-@dataclass(frozen=True)
+@validated_dataclass(frozen=True)
 class Information:
-    kind: str = field(init=False, default=WorkKind.INFORMATION)
+    kind: WorkKind = VariantTag(WorkKind.INFORMATION).defaulted("Identifies the WorkKind variant.")
 
 
-@dataclass(frozen=True)
+@validated_dataclass(frozen=True)
 class RequestWork:
     state: RequestStatus
     expires_at: datetime
-    kind: str = field(init=False, default=WorkKind.REQUEST)
+    kind: WorkKind = VariantTag(WorkKind.REQUEST).defaulted("Identifies the WorkKind variant.")
 
 
 @dataclass(frozen=True)
@@ -95,3 +97,15 @@ class ReadTransition:
     key: NoticeKey
     read: bool
     changed_at: datetime
+
+
+@dataclass(frozen=True)
+class Delivery:
+    cursor: str
+    key: NoticeKey
+
+
+@dataclass(frozen=True)
+class ReviewSummary:
+    pending_ids: tuple[str, ...]
+    unread_count: int

@@ -6,7 +6,7 @@ from wireup import injectable
 from ....shared.contracts.actor import ActorPermission
 from ...errors import SecurityAuthenticationError
 from ...operations import SessionReason
-from ..actors import Actor, ActorKind, AuthenticationMethod
+from ..actors import Actor
 from .repository import ApprovalRepository
 
 
@@ -16,11 +16,12 @@ class DecisionPolicy:
     repository: ApprovalRepository
 
     def is_session(self, actor: Actor) -> bool:
-        return actor.kind == ActorKind.HUMAN and actor.authentication_method == AuthenticationMethod.SESSION
+        return actor.is_human_session()
 
     def can_review(self, actor: Actor) -> bool:
         return self.is_session(actor) and (
-            ActorPermission.ALL in actor.permissions or ActorPermission.APPROVE in actor.permissions
+            ActorPermission.ALL in actor.permissions
+            or {ActorPermission.APPROVE, ActorPermission.READ}.issubset(actor.permissions)
         )
 
     def require_session(self, actor: Actor) -> None:

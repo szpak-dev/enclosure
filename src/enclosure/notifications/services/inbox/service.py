@@ -12,7 +12,7 @@ from ....shared.contracts.notifications import (
 )
 from ..repository import NotificationsRepository
 from ..sources.catalog import SourceCatalog
-from .model import InboxFilter, InboxItem, InboxPage, InboxQuery, InboxSummary, ReadNotice, ReceiptKind, UnreadNotice
+from .model import InboxFilter, InboxItem, InboxPage, InboxQuery, InboxSummary, ReadNotice, UnreadNotice
 
 
 @injectable
@@ -22,25 +22,18 @@ class InboxService:
     repository: NotificationsRepository
 
     def summary(self, actor: Actor) -> InboxSummary:
-        offset = pending = unread = 0
-        while True:
-            page = self.find(actor, InboxQuery(InboxFilter.ALL, offset, NoticeLimit.MAXIMUM))
-            for item in page.items:
-                work = item.entry.work
-                pending += work.kind == WorkKind.REQUEST and work.state == RequestStatus.PENDING
-                unread += item.receipt.kind == ReceiptKind.UNREAD
-            if not page.has_more:
-                return InboxSummary(pending, unread)
-            offset = page.next_offset
+        return self.sources.summary(actor)
 
     def find(self, actor: Actor, query: InboxQuery) -> InboxPage:
         result: list[InboxItem] = []
-        offset = query.offset
+        after = query.after
         while True:
-            keys = self.repository.delivered(actor.id, NoticeWindow(offset, NoticeLimit.MAXIMUM))
+            deliveries = self.repository.delivered(actor.id, NoticeWindow(after, NoticeLimit.MAXIMUM))
+            keys = tuple(row.key for row in deliveries)
             entries = {entry.key: entry for entry in self.sources.entries(actor, keys)}
             reads = {row.key: row.changed_at for row in self.repository.latest(actor.id, tuple(entries)) if row.read}
-            for key in keys:
+            for row in deliveries:
+                key = row.key
                 if key in entries:
                     entry = entries[key]
                     pending = entry.work.kind == WorkKind.REQUEST and entry.work.state == RequestStatus.PENDING
@@ -50,11 +43,11 @@ class InboxService:
                         or (query.filter == InboxFilter.UNREAD and key not in reads)
                     ):
                         if len(result) == query.limit:
-                            return InboxPage(tuple(result), True, offset)
+                            return InboxPage(tuple(result), True, after)
                         result.append(InboxItem(entry, ReadNotice(reads[key]) if key in reads else UnreadNotice()))
-                offset += 1
+                after = row.cursor
             if len(keys) < NoticeLimit.MAXIMUM:
-                return InboxPage(tuple(result), False, offset)
+                return InboxPage(tuple(result), False, after)
 
     def get(self, actor: Actor, key: NoticeKey) -> InboxItem:
         self.repository.require_delivery(actor.id, key)

@@ -9,6 +9,7 @@ from modwire_hex.django import DjangoNinja, DjangoRequest
 
 from ..shared.http.authentication import RequestIdentity
 from ..shared.http.operations import SessionHeader, SessionOperation
+from .operations import SessionReason
 from .services.adapter.inbound.request_authorization_adapter import RequestAuthorizationAdapter
 from .services.audit import ExecutionOutcome
 from .services.facade import SecurityService
@@ -65,7 +66,11 @@ class BrowserSessionMiddleware(CsrfViewMiddleware):
             return None
         denied = super().process_view(request, self.get_response, callback_args, callback_kwargs)
         if denied is not None:
-            return JsonResponse({"detail": "Refresh the session and try again."}, status=HTTPStatus.FORBIDDEN)
+            return JsonResponse(
+                {"detail": "Refresh the session and try again."},
+                status=HTTPStatus.FORBIDDEN,
+                headers={SessionHeader.CSRF_REFRESH.value: SessionReason.REQUIRED.value},
+            )
         return None
 
     def process_response(self, request: HttpRequest, response: HttpResponse) -> HttpResponse:

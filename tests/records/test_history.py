@@ -70,8 +70,8 @@ def test_consumed_review_cannot_be_rejected_after_save(
     draft = reviewed(client, url, payload)
     assert client.put(url, draft, content_type=JSON).status_code == 200
     approval = "/api/security/approval-requests/" + draft["receipt"]
-    assert admin_client.get(approval).json()["state"] == "consumed"
-    assert admin_client.post(approval + "/rejections").status_code == 409
+    assert client.get(approval).json()["state"] == "consumed"
+    assert admin_client.post(approval + "/rejections").status_code == 404
 
 
 def test_restore_after_moving_last_record_preserves_historical_schema(
@@ -170,13 +170,15 @@ def test_two_edits_keep_complete_history_and_restore_appends(client: Client, exa
 
 
 @pytest.mark.django_db(transaction=True)
-def test_tag_deletion_cannot_remove_a_concurrent_assignment(client: Client, example: tuple[str, dict]) -> None:
+def test_tag_deletion_cannot_remove_a_concurrent_assignment(
+    admin_client: Client, client: Client, example: tuple[str, dict]
+) -> None:
     url, payload = example
     tag = client.post("/api/records/tags", {"name": "example pending"}, content_type=JSON).json()
     path = "/api/records/tags/" + tag["id"]
     proposed = reviewed(client, url, {**payload, "tag_ids": [tag["id"]]})
     request = client.delete(path).json()["approval_request_id"]
-    assert client.post(f"/api/security/approval-requests/{request}/approvals").status_code == 200
+    assert admin_client.post(f"/api/security/approval-requests/{request}/approvals").status_code == 200
     barrier = Barrier(2)
 
     def compete(assign: bool) -> int:
@@ -195,7 +197,9 @@ def test_tag_deletion_cannot_remove_a_concurrent_assignment(client: Client, exam
     assert [row["id"] for row in saved["tags"]] == (proposed if outcomes[0] == 200 else payload)["tag_ids"]
 
 
-def test_stale_save_reports_conflict_even_after_tag_removal(client: Client, example: tuple[str, dict]) -> None:
+def test_stale_save_reports_conflict_even_after_tag_removal(
+    admin_client: Client, client: Client, example: tuple[str, dict]
+) -> None:
     url, payload = example
     stale = reviewed(client, url, {**payload, "title": "Earlier draft"})
     tag = client.post("/api/records/tags", {"name": "replacement"}, content_type=JSON).json()
@@ -204,7 +208,7 @@ def test_stale_save_reports_conflict_even_after_tag_removal(client: Client, exam
     assert saved.status_code == 200
     path = "/api/records/tags/" + payload["tag_ids"][0]
     request = client.delete(path).json()["approval_request_id"]
-    assert client.post(f"/api/security/approval-requests/{request}/approvals").status_code == 200
+    assert admin_client.post(f"/api/security/approval-requests/{request}/approvals").status_code == 200
     assert client.delete(path).status_code == 204
     conflict = client.put(url, stale, content_type=JSON)
     assert conflict.status_code == 409

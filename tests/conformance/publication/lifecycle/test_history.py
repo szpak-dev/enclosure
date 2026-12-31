@@ -78,7 +78,10 @@ def test_archived_manifest_survives_approved_diagram_deletion(project: Project) 
         required = project.api.client.delete(url)
         assert required.status_code == HTTPStatus.CONFLICT
         approval_id = required.json()["approval_request_id"]
-        project.api.post(f"/api/security/approval-requests/{approval_id}/approvals", {}, HTTPStatus.OK)
+        assert (
+            project.api.reviewer.post(f"/api/security/approval-requests/{approval_id}/approvals").status_code
+            == HTTPStatus.OK
+        )
         assert project.api.client.delete(url).status_code == HTTPStatus.NO_CONTENT
     assert project.manifest(publication) == before
 

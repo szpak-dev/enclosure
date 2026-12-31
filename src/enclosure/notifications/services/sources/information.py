@@ -4,6 +4,7 @@ from wireup import injectable
 
 from ....shared.contracts.actor import Actor
 from ....shared.contracts.notifications import Information, NoticeKey, NoticeProvider, NotificationEntry
+from ..inbox.model import InboxSummary
 from ..repository import NotificationsRepository
 from .contract import NotificationSource
 
@@ -12,6 +13,9 @@ from .contract import NotificationSource
 @dataclass(frozen=True)
 class InformationSource(NotificationSource):
     repository: NotificationsRepository
+
+    def summary(self, actor: Actor) -> InboxSummary:
+        return InboxSummary(0, self.repository.information_unread(actor.id))
 
     def entries(self, actor: Actor, keys: tuple[NoticeKey, ...]) -> tuple[NotificationEntry, ...]:
         return tuple(
@@ -32,5 +36,5 @@ class InformationSource(NotificationSource):
             key, row.content.title, row.content.description, row.created_at, Information(), row.content.destination
         )
 
-    def source(self) -> str:
+    def source(self) -> NoticeProvider:
         return NoticeProvider.INFORMATION

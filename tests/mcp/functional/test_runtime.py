@@ -7,6 +7,7 @@ from typing import Any, cast
 
 import httpx2
 import pytest
+from asgiref.sync import sync_to_async
 from django.test import Client
 from django.test.utils import override_settings
 from mcp import ClientSession
@@ -16,6 +17,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from enclosure.core.asgi import ApplicationFactory
 from enclosure.mcp.application import McpApplication
+from tests.guidance_reviews import example_reviewer
 
 from .architecture_fixture import accept_architecture
 from .diagram_fixture import LargeDiagram
@@ -44,6 +46,7 @@ EXAMPLE_HEALTHY_SHAPE_YAML = """shape:
 
 
 async def call_with_approval(
+    reviewer: Client,
     session: ClientSession,
     name: str,
     arguments: Mapping[str, Any],
@@ -52,12 +55,10 @@ async def call_with_approval(
     data = result.structured_content["data"]
     if not result.is_error or data.get("reason_code") != "destructive_approval_required":
         return result
-    approval = await session.call_tool(
-        "approve_operation",
-        {"approval_request_id": data["approval_request_id"]},
+    approval = await sync_to_async(reviewer.post)(
+        f"/api/security/approval-requests/{data['approval_request_id']}/approvals"
     )
-    if approval.is_error:
-        return approval
+    assert approval.status_code == 200, approval.content
     return await session.call_tool(name, arguments)
 
 
@@ -298,8 +299,10 @@ class PublicMcpClient:
             await session.initialize()
             results = {}
 
+            reviewer = await sync_to_async(example_reviewer)()
+
             async def call(name: str, arguments: Mapping[str, Any]) -> CallToolResult:
-                result = await call_with_approval(session, name, arguments)
+                result = await call_with_approval(reviewer, session, name, arguments)
                 results[name] = result
                 return result
 
@@ -408,8 +411,10 @@ class PublicMcpClient:
             await session.initialize()
             results = {}
 
+            reviewer = await sync_to_async(example_reviewer)()
+
             async def call(name: str, arguments: Mapping[str, Any]) -> CallToolResult:
-                result = await call_with_approval(session, name, arguments)
+                result = await call_with_approval(reviewer, session, name, arguments)
                 results[name] = result
                 return result
 
@@ -574,8 +579,10 @@ class PublicMcpClient:
             await session.initialize()
             results = {}
 
+            reviewer = await sync_to_async(example_reviewer)()
+
             async def call(name: str, arguments: Mapping[str, Any]) -> CallToolResult:
-                result = await call_with_approval(session, name, arguments)
+                result = await call_with_approval(reviewer, session, name, arguments)
                 results[name] = result
                 return result
 

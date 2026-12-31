@@ -7,7 +7,7 @@ from ninja_extra import ControllerBase, api_controller, http_get, route
 from sirenity import SirenSourceInput, siren_pagination
 
 from ...shared.contracts.actor import Actor
-from ...shared.contracts.notifications import NoticeKey
+from ...shared.contracts.notifications import NoticeKey, NoticeProvider
 from ...shared.http.authentication import RequestIdentity
 from ...shared.http.operations import InboxOperation, OperationAudience
 from ...shared.http.permissions import PersonalPermission
@@ -15,9 +15,7 @@ from ..services.facade import InboxFilter, InboxItem, InboxPage, InboxQuery, Inb
 from . import schemas
 
 
-@api_controller(
-    "/notifications", tags=["Notifications", OperationAudience.BROWSER.value], permissions=[PersonalPermission]
-)
+@api_controller("/notifications", tags=["Notifications"], permissions=[PersonalPermission])
 class NotificationsController(ControllerBase):
     def actor(self, request: HttpRequest) -> Actor:
         return DjangoRequest.resolve(request, RequestIdentity).bound_actor(request)
@@ -26,7 +24,7 @@ class NotificationsController(ControllerBase):
         http_get,
         "",
         response=InboxPage,
-        continuation={"offset": "next_offset"},
+        continuation={"after": "next_cursor"},
         source_inputs={
             "filter": SirenSourceInput(location="query", name="filter"),
             "limit": SirenSourceInput(location="query", name="limit"),
@@ -37,6 +35,7 @@ class NotificationsController(ControllerBase):
         description="Read a filtered page of current personal deliveries.",
         summary="List notifications",
     )
+    @OperationAudience.BROWSER.mark
     def find(
         self,
         request: HttpRequest,
@@ -44,7 +43,7 @@ class NotificationsController(ControllerBase):
         filter: Annotated[InboxFilter, Query(description="Which delivered items to show.")],
     ) -> InboxPage:
         return DjangoRequest.resolve(request, NotificationsService).find(
-            self.actor(request), InboxQuery(filter, query.offset, query.limit)
+            self.actor(request), InboxQuery(filter, query.after, query.limit)
         )
 
     @route.get(
@@ -55,6 +54,7 @@ class NotificationsController(ControllerBase):
         description="Count visible pending requests separately from unread notices.",
         summary="Get pending and unread counts",
     )
+    @OperationAudience.BROWSER.mark
     def summary(self, request: HttpRequest) -> InboxSummary:
         return DjangoRequest.resolve(request, NotificationsService).summary(self.actor(request))
 
@@ -65,6 +65,7 @@ class NotificationsController(ControllerBase):
         description="Record read transitions for visible unread items in this session.",
         summary="Mark all visible items read",
     )
+    @OperationAudience.BROWSER.mark
     def mark_all_read(self, request: HttpRequest) -> InboxSummary:
         return DjangoRequest.resolve(request, NotificationsService).mark_all_read(self.actor(request))
 
@@ -75,10 +76,11 @@ class NotificationsController(ControllerBase):
         description="Read one accessible delivery without recording a read transition.",
         summary="Get a notification",
     )
+    @OperationAudience.BROWSER.mark
     def get(
         self,
         request: HttpRequest,
-        source: Annotated[str, Query(description="Notification provider.")],
+        source: Annotated[NoticeProvider, Query(description="Notification provider.")],
         item_id: Annotated[str, Query(description="Provider item identifier.")],
     ) -> InboxItem:
         return DjangoRequest.resolve(request, NotificationsService).get(self.actor(request), NoticeKey(source, item_id))
@@ -90,6 +92,7 @@ class NotificationsController(ControllerBase):
         description="Record a read time for this recipient if unread.",
         summary="Mark read",
     )
+    @OperationAudience.BROWSER.mark
     def mark_read(
         self,
         request: HttpRequest,
@@ -104,6 +107,7 @@ class NotificationsController(ControllerBase):
         description="Make a notification unread without removing read history.",
         summary="Mark unread",
     )
+    @OperationAudience.BROWSER.mark
     def mark_unread(
         self,
         request: HttpRequest,

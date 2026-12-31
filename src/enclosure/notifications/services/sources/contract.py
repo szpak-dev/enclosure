@@ -1,10 +1,15 @@
 from abc import ABC, abstractmethod
 
 from ....shared.contracts.actor import Actor
-from ....shared.contracts.notifications import NoticeKey, NotificationEntry
+from ....shared.contracts.notifications import NoticeKey, NoticeProvider, NotificationEntry
+from ..inbox.model import InboxSummary
 
 
 class NotificationSource(ABC):
+    @abstractmethod
+    def summary(self, actor: Actor) -> InboxSummary:
+        raise NotImplementedError
+
     @abstractmethod
     def entries(self, actor: Actor, keys: tuple[NoticeKey, ...]) -> tuple[NotificationEntry, ...]:
         raise NotImplementedError
@@ -14,5 +19,5 @@ class NotificationSource(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def source(self) -> str:
+    def source(self) -> NoticeProvider:
         raise NotImplementedError

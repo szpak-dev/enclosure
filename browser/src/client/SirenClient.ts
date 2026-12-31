@@ -110,6 +110,7 @@ export class SirenClient {
       const current = response.headers.get(BrowserHeader.Session);
       if (
         response.status === HttpStatus.Unauthorized ||
+        response.headers.has(BrowserHeader.CsrfRefresh) ||
         (current !== null && current !== this.scope.user)
       ) {
         this.scope.refresh();

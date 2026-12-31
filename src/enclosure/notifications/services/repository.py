@@ -3,12 +3,19 @@ from datetime import datetime, timedelta
 
 from django.contrib.auth.models import User
 from django.db import transaction
-from django.db.models import F, Window
+from django.db.models import F, OuterRef, Q, QuerySet, Subquery, Window
 from django.db.models.functions import RowNumber
 from wireup import injectable
 
 from ...shared.contracts.actions import ActionEvent
-from ...shared.contracts.notifications import Bulletin, NoticeKey, NoticeWindow, ReadTransition
+from ...shared.contracts.notifications import (
+    Bulletin,
+    Delivery,
+    NoticeKey,
+    NoticeProvider,
+    NoticeWindow,
+    ReadTransition,
+)
 from ..errors import ConflictingEvent, NotificationUnavailable
 from ..models import BulletinMessage, NoticeDelivery, NoticeTransition, StoredEvent
 
@@ -21,32 +28,63 @@ class NotificationsRepository:
         audience = frozenset(event.recipients)
         candidate = StoredEvent()
         key = candidate.identify(event.content)
-        stored, created = StoredEvent.objects.get_or_create(
+        stored, created = StoredEvent.objects.select_for_update().get_or_create(
             app_label=event.origin.app_label,
             action=event.action,
             event_id=event.event_id,
             defaults={
                 "id": candidate.id,
+                "original_recipients": sorted(audience),
                 "occurred_at": event.occurred_at,
                 "source": key.source,
                 "item_id": key.item_id,
             },
         )
         if not created:
-            original = frozenset(str(item.recipient_id) for item in stored.deliveries.all())
-            if original != audience or stored.occurred_at != event.occurred_at or stored.content() != event.content:
-                raise ConflictingEvent("An event identity was reused with different content or recipients.")
-            return
-        stored.save_content(event.content)
+            delivered = frozenset(str(item.recipient_id) for item in stored.deliveries.all())
+            if stored.occurred_at != event.occurred_at or stored.content() != event.content:
+                raise ConflictingEvent("An event identity was reused with different content.")
+            if delivered == audience or frozenset(stored.original_recipients) == audience:
+                return
+            # A referenced task may be reassigned only after every original recipient was deleted.
+            if delivered or key.source == NoticeProvider.INFORMATION:
+                raise ConflictingEvent("An event identity was reused with different recipients.")
+        else:
+            stored.save_content(event.content)
         NoticeDelivery.objects.bulk_create(
             [NoticeDelivery(event=stored, recipient_id=recipient) for recipient in audience]
         )
 
-    def delivered(self, recipient_id: str, window: NoticeWindow) -> tuple[NoticeKey, ...]:
-        events = StoredEvent.objects.filter(deliveries__recipient_id=recipient_id).order_by(
-            "-occurred_at", "source", "item_id"
+    def delivered(self, recipient_id: str, window: NoticeWindow) -> tuple[Delivery, ...]:
+        events = StoredEvent.objects.filter(deliveries__recipient_id=recipient_id)
+        if window.after:
+            anchor = events.get(pk=window.after)
+            events = events.filter(
+                Q(occurred_at__lt=anchor.occurred_at) | Q(occurred_at=anchor.occurred_at, pk__lt=anchor.pk)
+            )
+        rows = events.order_by("-occurred_at", "-pk").values_list("pk", "source", "item_id")[: window.limit]
+        return tuple(Delivery(cursor, NoticeKey(source, item_id)) for cursor, source, item_id in rows)
+
+    def unread(self, recipient_id: str, source: NoticeProvider) -> QuerySet[StoredEvent]:
+        latest = NoticeTransition.objects.filter(
+            recipient_id=recipient_id, source=source, item_id=OuterRef("item_id")
+        ).order_by("-changed_at", "-id")
+        return (
+            StoredEvent.objects.filter(source=source, deliveries__recipient_id=recipient_id)
+            .alias(last_read=Subquery(latest.values("read")[:1]))
+            .exclude(last_read=True, last_read__isnull=False)
         )
-        return tuple(NoticeKey(row.source, row.item_id) for row in events[window.offset : window.offset + window.limit])
+
+    def information_unread(self, recipient_id: str) -> int:
+        return self.unread(recipient_id, NoticeProvider.INFORMATION).count()
+
+    def unread_ids(self, recipient_id: str, source: NoticeProvider) -> tuple[str, ...]:
+        return tuple(self.unread(recipient_id, source).values_list("item_id", flat=True))
+
+    def count_delivered(self, recipient_id: str, source: NoticeProvider, item_ids: tuple[str, ...]) -> int:
+        return StoredEvent.objects.filter(
+            source=source, deliveries__recipient_id=recipient_id, item_id__in=item_ids
+        ).count()
 
     def require_delivery(self, recipient_id: str, key: NoticeKey) -> None:
         if not NoticeDelivery.objects.filter(

@@ -1,23 +1,30 @@
 from dataclasses import dataclass
 
-from django.http import HttpRequest
 from wireup import injectable
 
-from ....shared.contracts.session import AnonymousSession, AuthenticatedSession, LoginCredentials
-from .backend import DjangoSessionBackend
+from ....shared.contracts.session import (
+    AnonymousSession,
+    AuthenticatedSession,
+    LoginCredentials,
+    SessionBackend,
+    SessionKind,
+)
+from ...errors import SecurityAuthenticationError
+from ...operations import SessionReason
 
 
 @injectable
 @dataclass(frozen=True)
 class BrowserSessionService:
-    backend: DjangoSessionBackend
+    def get_session(self, session: SessionBackend) -> AnonymousSession | AuthenticatedSession:
+        return session.current()
 
-    def get_session(self, request: HttpRequest) -> AnonymousSession | AuthenticatedSession:
-        return self.backend.current(request)
+    def login(self, session: SessionBackend, credentials: LoginCredentials) -> AuthenticatedSession:
+        result = session.authenticate(credentials)
+        if result.kind == SessionKind.ANONYMOUS:
+            raise SecurityAuthenticationError(SessionReason.LOGIN_FAILED)
+        return result
 
-    def login(self, request: HttpRequest, credentials: LoginCredentials) -> AuthenticatedSession:
-        return self.backend.authenticate(request, credentials)
-
-    def logout(self, request: HttpRequest) -> AnonymousSession:
-        self.backend.end(request)
+    def logout(self, session: SessionBackend) -> AnonymousSession:
+        session.end()
         return AnonymousSession()

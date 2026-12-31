@@ -1,11 +1,10 @@
 from dataclasses import dataclass
 
-from django.http import HttpRequest
 from wireup import injectable
 
 from ...shared.contracts.guidance import GuidanceChange, GuidanceImpact, GuidancePreview
-from ...shared.contracts.notifications import NoticeKey, NotificationEntry
-from ...shared.contracts.session import AnonymousSession, AuthenticatedSession, LoginCredentials
+from ...shared.contracts.notifications import NoticeKey, NotificationEntry, ReviewSummary
+from ...shared.contracts.session import AnonymousSession, AuthenticatedSession, LoginCredentials, SessionBackend
 from .actors import Actor
 from .approvals import ApprovalRequirement, ApprovalView
 from .approvals.audience import ReviewAudience
@@ -30,14 +29,20 @@ class SecurityService:
     sessions: BrowserSessionService
     audience: ReviewAudience
 
-    def get_session(self, request: HttpRequest) -> AnonymousSession | AuthenticatedSession:
-        return self.sessions.get_session(request)
+    def get_session(self, session: SessionBackend) -> AnonymousSession | AuthenticatedSession:
+        return self.sessions.get_session(session)
 
-    def login(self, request: HttpRequest, credentials: LoginCredentials) -> AuthenticatedSession:
-        return self.sessions.login(request, credentials)
+    def login(self, session: SessionBackend, credentials: LoginCredentials) -> AuthenticatedSession:
+        return self.sessions.login(session, credentials)
 
-    def logout(self, request: HttpRequest) -> AnonymousSession:
-        return self.sessions.logout(request)
+    def logout(self, session: SessionBackend) -> AnonymousSession:
+        return self.sessions.logout(session)
+
+    def retry_review(self, request_id: str) -> None:
+        self.audience.retry_review(request_id)
+
+    def review_summary(self, actor: Actor, unread_ids: tuple[str, ...]) -> ReviewSummary:
+        return self.audience.summary(actor, unread_ids)
 
     def review_entries(self, actor: Actor, keys: tuple[NoticeKey, ...]) -> tuple[NotificationEntry, ...]:
         return self.audience.entries(actor, keys)

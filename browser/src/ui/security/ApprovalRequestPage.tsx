@@ -13,6 +13,7 @@ import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import {
+  ApprovalState,
   BrowserContract,
   Decision,
   QueryScope,
@@ -48,11 +49,14 @@ export function DecisionPanel({
   const data = guidance
     ? contract.guidance.parse(page.entity.properties)
     : contract.inspection.parse(page.entity.properties);
-  const request = "request" in data ? data.request : data;
+  const { request } = data;
   const execution = useSirenActionExecution();
   const queries = useQueryClient();
   const confirmation = guidance ? Decision.Confirm : Decision.Approve;
-  const enabled = data.can_decide && execution.kind === "available";
+  const enabled =
+    request.state === ApprovalState.Pending &&
+    data.can_decide &&
+    execution.kind === "available";
   const linked = page.entity.links.find((link) =>
     link.rel.includes(Relation.Item),
   );
@@ -65,9 +69,19 @@ export function DecisionPanel({
         decision === Decision.Reject && guidance && linked
           ? await page.onLoad(linked)
           : page.entity;
+      if (decision === Decision.Reject && guidance) {
+        const inspection = contract.inspection.parse(owner.properties);
+        if (
+          !inspection.can_decide ||
+          inspection.request.state !== ApprovalState.Pending ||
+          inspection.request.id !== request.id ||
+          inspection.request.payload_digest !== data.scope_digest
+        )
+          throw new Error("The linked request does not match this review.");
+      }
       const action = contract.action(owner, decision);
       const payload =
-        decision === Decision.Confirm && "scope_digest" in data
+        decision === Decision.Confirm
           ? { scope_digest: data.scope_digest }
           : {};
       await execution.execute(action, payload);
@@ -75,6 +89,7 @@ export function DecisionPanel({
     },
     onSuccess: (decision) => {
       notifications.show({
+        closeButtonProps: { "aria-label": "Dismiss notification" },
         color: "teal",
         message:
           decision === Decision.Reject
@@ -84,6 +99,7 @@ export function DecisionPanel({
     },
     onError: () => {
       notifications.show({
+        closeButtonProps: { "aria-label": "Dismiss notification" },
         color: "red",
         message:
           "Decision was not confirmed. Review the current request before trying again.",
@@ -91,7 +107,6 @@ export function DecisionPanel({
     },
     onSettled: () => {
       void queries.invalidateQueries({ queryKey: [QueryScope.Inbox] });
-      page.onRefresh();
     },
   });
   return (
@@ -126,7 +141,9 @@ export function DecisionPanel({
           ) && (
             <Button
               loading={change.isPending}
-              onClick={() => change.mutate(confirmation)}
+              onClick={() =>
+                change.mutate(confirmation, { onSettled: page.onRefresh })
+              }
             >
               {guidance
                 ? "Approve these changes for the listed projects"
@@ -142,7 +159,9 @@ export function DecisionPanel({
               color="red"
               variant="light"
               disabled={change.isPending}
-              onClick={() => change.mutate(Decision.Reject)}
+              onClick={() =>
+                change.mutate(Decision.Reject, { onSettled: page.onRefresh })
+              }
             >
               Reject
             </Button>

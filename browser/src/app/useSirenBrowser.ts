@@ -108,7 +108,9 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
     setTarget(nextHref);
   };
 
+  const generation = requestId.current;
   const retry = () => {
+    if (generation !== requestId.current) return;
     if (targetIsRoot) {
       void loadRoot(true);
     } else {

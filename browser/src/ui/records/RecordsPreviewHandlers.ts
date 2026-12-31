@@ -18,6 +18,7 @@ export class RecordsPreviewHandlers {
 
   handlers(): HttpHandler[] {
     return [
+      http.get(this.data.reviewPath, () => this.json(this.data.review())),
       http.post(this.data.reviewPath, async ({ request }) => {
         this.data.writes(contract.object(await request.json()));
         return this.json(this.data.review());

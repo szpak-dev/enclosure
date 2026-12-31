@@ -5,6 +5,7 @@ from wireup import injectable
 from ....shared.contracts.actor import Actor
 from ....shared.contracts.notifications import NoticeKey, NotificationEntry
 from ...errors import NotificationUnavailable
+from ..inbox.model import InboxSummary
 from .contract import NotificationSource
 from .information import InformationSource
 
@@ -14,6 +15,10 @@ from .information import InformationSource
 class SourceCatalog:
     requests: NotificationSource
     information: InformationSource
+
+    def summary(self, actor: Actor) -> InboxSummary:
+        totals = tuple(provider.summary(actor) for provider in self.providers())
+        return InboxSummary(sum(x.pending_count for x in totals), sum(x.unread_count for x in totals))
 
     def entries(self, actor: Actor, keys: tuple[NoticeKey, ...]) -> tuple[NotificationEntry, ...]:
         entries = {

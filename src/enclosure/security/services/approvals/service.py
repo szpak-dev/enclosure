@@ -56,6 +56,7 @@ class ApprovalService:
 
     @transaction.atomic
     def requirement(self, intent: OperationIntent, scope: ApprovalScope) -> ApprovalRequirement:
+        self.repository.lock_scope(scope)
         now = timezone.now()
         pending = self.repository.pending(scope, now)
         if pending:
@@ -126,13 +127,15 @@ class ApprovalService:
 
     @transaction.atomic
     def request_review(self, actor: Actor, change: GuidanceChange, impact: GuidanceImpact) -> ApprovalRequirement:
-        now = timezone.now()
         scope = self.review_scope(actor, change, impact)
-        if change.operation == GuidanceOperation.SCHEMA:
+        self.repository.lock_scope(scope)
+        now = timezone.now()
+        requires_approval = self.requires_review(change, impact)
+        if change.operation == GuidanceOperation.SCHEMA or requires_approval:
             existing = self.repository.open_review(scope, now)
             if existing:
                 request = existing[0]
-                if self.repository.read_review(request.id).requires_approval:
+                if requires_approval:
                     self.audience.assign(request.id, request.requested_at, True)
                 return ApprovalRequirement(request_id=request.id, expires_at=request.expires_at)
         request = self.repository.create_request(
@@ -141,7 +144,6 @@ class ApprovalService:
             now,
             now + timedelta(seconds=settings.SECURITY_APPROVAL_TTL_SECONDS),
         )
-        requires_approval = self.requires_review(change, impact)
         self.repository.attach_review(
             request.id,
             GuidanceProposal(

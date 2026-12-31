@@ -1,4 +1,9 @@
 import {
+  ActorKind,
+  ApprovalState,
+  Decision,
+} from "../../client/BrowserContract";
+import {
   PreviewPage,
   PreviewState,
   type PreviewProps,
@@ -64,6 +69,17 @@ export class RecordsPreviewData {
         browser: this.reviewTarget,
         receipt: "example-review",
         scope_digest: this.revision,
+        can_decide: true,
+        request: {
+          id: "example-review",
+          actor_id: "example-author",
+          actor_kind: ActorKind.Human,
+          operation_id: "guidance.update",
+          target: "Example decision",
+          payload_digest: this.revision,
+          expires_at: "2030-01-02T03:04:05Z",
+          state: ApprovalState.Pending,
+        },
         requires_approval: true,
         change: {
           sources: [
@@ -111,13 +127,9 @@ export class RecordsPreviewData {
       [fixtures.link(this.reviewPath, ["self"], "Review")],
       [],
       [
-        fixtures.action(
-          "approve_guidance_review",
-          "Approve",
-          this.reviewPath,
-          "POST",
-          [],
-        ),
+        fixtures.action(Decision.Confirm, "Approve", this.reviewPath, "POST", [
+          fixtures.field("scope_digest", "Scope digest", "text"),
+        ]),
       ],
     );
   }

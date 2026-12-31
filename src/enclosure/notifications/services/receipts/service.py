@@ -35,10 +35,10 @@ class ReceiptService:
     def mark_all_read(self, actor: Actor) -> InboxSummary:
         self.repository.lock_recipient(actor.id)
         now = timezone.now()
-        offset = 0
+        after = ""
         while True:
-            page = self.inbox.find(actor, InboxQuery(InboxFilter.UNREAD, offset, NoticeLimit.MAXIMUM))
+            page = self.inbox.find(actor, InboxQuery(InboxFilter.UNREAD, after, NoticeLimit.MAXIMUM))
             self.repository.transition(actor.id, tuple(item.entry.key for item in page.items), True, now)
             if not page.has_more:
                 return self.inbox.summary(actor)
-            offset = page.next_offset
+            after = page.next_cursor

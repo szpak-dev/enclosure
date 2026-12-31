@@ -43,6 +43,8 @@ const AccountContext = createContext<Account | SessionKind.Anonymous>(
   SessionKind.Anonymous,
 );
 
+export const AccountProvider = AccountContext.Provider;
+
 export function useAccount(): Account {
   const account = useContext(AccountContext);
   if (account === SessionKind.Anonymous)
@@ -215,8 +217,8 @@ export function SessionProvider({
   const state = session.data;
   if ("signIn" in state) return <LoginPage signIn={state.signIn} />;
   return (
-    <AccountContext.Provider key={state.account.id} value={state.account}>
+    <AccountProvider key={state.account.id} value={state.account}>
       {children}
-    </AccountContext.Provider>
+    </AccountProvider>
   );
 }

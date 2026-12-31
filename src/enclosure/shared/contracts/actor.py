@@ -33,3 +33,6 @@ class Actor(BaseModel):
     authentication_method: AuthenticationMethod
     permissions: tuple[str, ...]
     session_id: str
+
+    def is_human_session(self) -> bool:
+        return self.kind == ActorKind.HUMAN and self.authentication_method == AuthenticationMethod.SESSION

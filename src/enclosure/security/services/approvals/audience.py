@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 from django.utils import timezone
 from wireup import injectable
 
@@ -13,6 +14,7 @@ from ....shared.contracts.notifications import (
     NotificationEntry,
     RequestStatus,
     RequestWork,
+    ReviewSummary,
 )
 from ....shared.http.operations import ApprovalOperation
 from ....shared.siren.service import SirenConfigurationService
@@ -34,6 +36,11 @@ class ReviewAudience:
         default=ActionOrigin(SecurityOrigin.LABEL, frozenset({ReviewAction.OPERATION, ReviewAction.GUIDANCE})),
     )
 
+    def retry_review(self, request_id: str) -> None:
+        request = self.repository.get(request_id)
+        self.assign(request_id, request.requested_at, True)
+
+    @transaction.atomic
     def assign(self, request_id: str, requested_at: datetime, guidance: bool) -> None:
         recipients = self.repository.assign_reviewers(request_id)
         if not recipients:
@@ -46,6 +53,11 @@ class ReviewAudience:
             recipients,
             NoticeKey(NoticeProvider.APPROVALS, request_id),
         ).emit()
+
+    def summary(self, actor: Actor, unread_ids: tuple[str, ...]) -> ReviewSummary:
+        if not self.decisions.can_review(actor):
+            return ReviewSummary((), 0)
+        return self.repository.summary(actor.id, unread_ids, timezone.now())
 
     def entries(self, actor: Actor, keys: tuple[NoticeKey, ...]) -> tuple[NotificationEntry, ...]:
         self.decisions.require_session(actor)

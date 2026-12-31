@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { delay, http, HttpResponse } from "msw";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { App } from "./App";
+import { ExampleAccount, summaryTarget } from "./ExampleAccount";
 
 import {
   projectDocument,
@@ -16,15 +17,28 @@ import {
   updatedProjectDocument,
 } from "./AppStoryFixtures";
 
+const summaryHandler = http.get(summaryTarget, () =>
+  HttpResponse.json(
+    { class: ["summary"], properties: { pending_count: 0, unread_count: 0 } },
+    { headers: SIREN_HEADERS },
+  ),
+);
 const meta = {
   component: App,
+  decorators: [
+    (Story) => (
+      <ExampleAccount>
+        <Story />
+      </ExampleAccount>
+    ),
+  ],
   beforeEach: () => {
     window.history.replaceState({}, "", "/");
     return () => window.history.replaceState({}, "", "/");
   },
   parameters: {
     msw: {
-      handlers: [rootHandler],
+      handlers: [summaryHandler, rootHandler],
     },
   },
   args: {
@@ -40,6 +54,7 @@ export const LoadedAndNavigable: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         rootHandler,
         http.get("*/siren/projects", () =>
           HttpResponse.json(projectsDocument, { headers: SIREN_HEADERS }),
@@ -69,6 +84,7 @@ export const ScaffoldingWorkflow: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         rootHandler,
         http.get("*/siren/scaffoldings", () =>
           HttpResponse.json(scaffoldingsDocument, { headers: SIREN_HEADERS }),
@@ -122,6 +138,7 @@ export const RootLoading: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         http.get("*/siren/", async () => {
           await delay("infinite");
           return HttpResponse.json(rootDocument, { headers: SIREN_HEADERS });
@@ -141,6 +158,7 @@ export const RootFailureAndRecovery: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         http.get(
           "*/siren/",
           () =>
@@ -180,6 +198,7 @@ export const ResourceLoading: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         rootHandler,
         http.get("*/siren/projects", async () => {
           await delay("infinite");
@@ -205,6 +224,7 @@ export const ResourceFailureAndRecovery: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         rootHandler,
         http.get(
           "*/siren/projects",
@@ -249,6 +269,7 @@ export const ActiveDeepLink: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         rootHandler,
         http.get("*/siren/projects", () =>
           HttpResponse.json(projectsDocument, { headers: SIREN_HEADERS }),
@@ -271,6 +292,7 @@ export const NarrowNavigation: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         rootHandler,
         http.get("*/siren/projects", () =>
           HttpResponse.json(projectsDocument, { headers: SIREN_HEADERS }),
@@ -308,6 +330,7 @@ export const ActionValidationFailure: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         rootHandler,
         http.get("*/siren/projects/project-1", () =>
           HttpResponse.json(projectDocument, { headers: SIREN_HEADERS }),
@@ -356,6 +379,7 @@ export const ActionConflict: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         rootHandler,
         http.get("*/siren/projects/project-1", () =>
           HttpResponse.json(projectDocument, { headers: SIREN_HEADERS }),
@@ -394,6 +418,7 @@ export const ActionSuccess: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         rootHandler,
         http.get("*/siren/projects/project-1", () =>
           HttpResponse.json(projectDocument, { headers: SIREN_HEADERS }),
@@ -433,6 +458,7 @@ export const FiveApplicationJourney: Story = {
   parameters: {
     msw: {
       handlers: [
+        summaryHandler,
         rootHandler,
         ...composedCollections.map(({ path, kind, title }) =>
           http.get(`*/siren/${path}`, () =>

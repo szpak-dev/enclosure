@@ -1,8 +1,11 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+import pydantic.dataclasses
+
 from ....shared.contracts.notifications import NotificationEntry
+from ....shared.contracts.variants import VariantTag
 
 
 class ReceiptKind(StrEnum):
@@ -10,15 +13,15 @@ class ReceiptKind(StrEnum):
     UNREAD = "unread"
 
 
-@dataclass(frozen=True)
+@pydantic.dataclasses.dataclass(frozen=True)
 class UnreadNotice:
-    kind: str = field(init=False, default=ReceiptKind.UNREAD)
+    kind: ReceiptKind = VariantTag(ReceiptKind.UNREAD).defaulted("Identifies the ReceiptKind variant.")
 
 
-@dataclass(frozen=True)
+@pydantic.dataclasses.dataclass(frozen=True)
 class ReadNotice:
     read_at: datetime
-    kind: str = field(init=False, default=ReceiptKind.READ)
+    kind: ReceiptKind = VariantTag(ReceiptKind.READ).defaulted("Identifies the ReceiptKind variant.")
 
 
 @dataclass(frozen=True)
@@ -37,7 +40,7 @@ class InboxSummary:
 class InboxPage:
     items: tuple[InboxItem, ...]
     has_more: bool
-    next_offset: int
+    next_cursor: str
 
 
 class InboxFilter(StrEnum):
@@ -49,5 +52,5 @@ class InboxFilter(StrEnum):
 @dataclass(frozen=True)
 class InboxQuery:
     filter: InboxFilter
-    offset: int
+    after: str
     limit: int

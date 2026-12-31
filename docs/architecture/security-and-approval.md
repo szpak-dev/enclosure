@@ -60,9 +60,15 @@ session before execution. The header grants no access. A stale tab must reload
 its session and the user must explicitly resubmit any interrupted action.
 Axes throttles repeated failed attempts by username and IP address.
 
-Provision reviewers before accepting new requests. A pending request with no
-assignments can pick up reviewers on a matching retry. Existing assignments stay
-fixed. No historical requests are broadcast during migration.
+Provision reviewers before accepting new requests. Assignment requires both read
+and approval permissions. Concurrent requests for the same scope share a pending
+request. A matching retry can assign reviewers to an unassigned request, including
+a guidance receipt whose first submission was blocked.
+
+Assignments stay fixed while any member of the assigned cohort exists. If all
+assigned accounts are deleted, a matching retry can deliver the pending request
+to replacement reviewers. The event retains its original recipient IDs. The
+migration records surviving deliveries and sends no historical notifications.
 
 ## Human review
 
@@ -90,13 +96,16 @@ aborts the transaction.
 
 For an informational notice supply `BulletinContent` with `InlineNotice` or a
 trusted, same-origin `NoticeLink`. For workflow requests supply a `NoticeKey`.
-The source app owns authorization, state and expiry. A new workflow supplies
-a `NotificationSource` through the Notifications outbound adapter and the
-owner’s inbound adapter. The inbox resolves only keys delivered to the active
-user. Suppressing notification storage leaves assignments and decisions intact.
+The source app owns authorization, state and expiry. Register each workflow in
+both `NoticeProvider` enums and bind its `NotificationSource` in `SourceCatalog`
+through the Notifications outbound adapter and the owner’s inbound adapter.
+Implement summary, list and detail with the same visibility rules. Unknown
+provider keys fail validation before storage. Suppressing notification storage
+leaves assignments and decisions intact.
 
 The [API reference](../reference/api.md) lists the HTTP operations. Use
 `find_notifications` with a filter of `pending`, `unread` or `all` and a limit
-from 1 through 100. Follow the advertised next link. Mark actions take the
+from 1 through 100. Follow the advertised next link with its opaque, recipient-scoped
+cursor. New deliveries do not shift page boundaries. Mark actions take the
 item’s source and item ID. Missing and foreign deliveries both return 404.
 Personal inbox operations, session management and decisions are absent from MCP.

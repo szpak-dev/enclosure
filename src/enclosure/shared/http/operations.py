@@ -1,4 +1,8 @@
+from collections.abc import Callable
 from enum import StrEnum
+
+from ninja.operation import Operation
+from ninja.utils import contribute_operation_callback
 
 
 class SessionOperation(StrEnum):
@@ -25,10 +29,20 @@ class ApprovalOperation(StrEnum):
 
 
 class OperationAudience(StrEnum):
-    BROWSER = "Browser only"
+    BROWSER = "x-browser-only"
+
+    def mark[**P, R](self, view: Callable[P, R]) -> Callable[P, R]:
+        contribute_operation_callback(view, self.declare)
+        return view
+
+    def declare(self, operation: Operation) -> None:
+        if operation.openapi_extra is None:
+            operation.openapi_extra = {}
+        operation.openapi_extra[self.value] = True
 
 
 class SessionHeader(StrEnum):
+    CSRF_REFRESH = "X-CSRF-Refresh"
     USER = "X-Session-User"
     FETCH_MODE = "Sec-Fetch-Mode"
     AUTHORIZATION = "Authorization"

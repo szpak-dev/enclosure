@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { ExampleAccount } from "../../app/ExampleAccount";
 import { App } from "../../app/App";
 
 import { LanguagePreviewData } from "./LanguageStoryFixtures";
@@ -8,6 +9,13 @@ const normal = new LanguagePreviewData("normal");
 const meta = {
   title: "Browser/Languages",
   component: App,
+  decorators: [
+    (Story) => (
+      <ExampleAccount>
+        <Story />
+      </ExampleAccount>
+    ),
+  ],
   args: { rootTarget: "/siren/" },
   parameters: { msw: { handlers: normal.handlers() } },
   beforeEach: () => normal.open("/siren/languages"),

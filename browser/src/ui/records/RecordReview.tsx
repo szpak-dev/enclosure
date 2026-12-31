@@ -219,12 +219,16 @@ export function ReviewChanges({
   );
 }
 
+function ReviewDetails(props: SirenEntityProps): ReactNode {
+  return <ReviewChanges review={new RecordReview(props.entity)} decision />;
+}
+
 export function GuidanceReviewPage(props: SirenEntityProps): ReactNode {
   return (
     <RecordBoundary entity={props.entity} onRefresh={props.onRefresh}>
       <ResourcePage title="Review guidance">
         <DecisionPanel page={props} guidance>
-          <ReviewChanges review={new RecordReview(props.entity)} decision />
+          <ReviewDetails {...props} />
         </DecisionPanel>
       </ResourcePage>
     </RecordBoundary>

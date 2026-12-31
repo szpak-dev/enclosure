@@ -81,7 +81,8 @@ class Project:
         }
         preview = self.api.post(contract + "/revision-preview", payload, HTTPStatus.OK)
         receipt = preview["receipt"]
-        self.api.approve(receipt)
+        if preview["requires_approval"]:
+            self.api.approve(receipt)
         self.api.post(contract + "/revisions", {**payload, "receipt": receipt})
 
     def activate(self) -> dict[str, JsonValue]:

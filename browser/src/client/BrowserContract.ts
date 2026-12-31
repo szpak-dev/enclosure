@@ -48,7 +48,23 @@ export enum ResourceClass {
   Approval = "approval-request",
   Guidance = "guidance-review",
 }
+export enum ActorKind {
+  Human = "human",
+  Service = "service",
+}
+export enum ApprovalState {
+  Pending = "pending",
+  Approved = "approved",
+  Rejected = "rejected",
+  Consumed = "consumed",
+  Expired = "expired",
+}
+export enum NoticeProvider {
+  Information = "information",
+  Approvals = "approvals",
+}
 export enum BrowserHeader {
+  CsrfRefresh = "X-CSRF-Refresh",
   Session = "X-Session-User",
   Accept = "Accept",
   ContentType = "Content-Type",
@@ -115,7 +131,10 @@ export class BrowserContract {
   });
   readonly item = z.object({
     entry: z.object({
-      key: z.object({ source: z.string(), item_id: z.string() }),
+      key: z.object({
+        source: z.enum(NoticeProvider),
+        item_id: z.string().min(1),
+      }),
       title: z.string(),
       description: z.string(),
       created_at: z.iso.datetime({ offset: true }),
@@ -153,23 +172,38 @@ export class BrowserContract {
   readonly pageFilter = z.enum(InboxFilter);
   readonly page = z.object({
     has_more: z.boolean(),
-    next_offset: z.int().nonnegative(),
+    next_cursor: z.string(),
   });
   readonly approval = z.object({
-    actor_kind: z.string(),
+    id: z.string().min(1),
+    actor_kind: z.enum(ActorKind),
     actor_id: z.string(),
     operation_id: z.string(),
     target: z.string(),
-    payload_digest: z.string(),
+    payload_digest: z.string().regex(/^[a-f0-9]{64}$/),
     expires_at: z.iso.datetime({ offset: true }),
-    state: z.string(),
+    state: z.enum(ApprovalState),
   });
-  readonly inspection = this.approval.extend({ can_decide: z.boolean() });
-  readonly guidance = z.object({
-    request: this.approval,
-    scope_digest: z.string(),
-    can_decide: z.boolean(),
-  });
+  readonly inspection = this.approval
+    .extend({ can_decide: z.boolean() })
+    .transform((request) => ({
+      request,
+      can_decide: request.can_decide,
+      scope_digest: request.payload_digest,
+    }));
+  readonly guidance = z
+    .object({
+      request: this.approval,
+      receipt: z.string().min(1),
+      scope_digest: z.string(),
+      can_decide: z.boolean(),
+    })
+    .refine(
+      (data) =>
+        data.request.id === data.receipt &&
+        data.scope_digest === data.request.payload_digest,
+      "The review does not match the request.",
+    );
   action(
     entity: Entity,
     name: SessionOperation | InboxOperation | Decision,

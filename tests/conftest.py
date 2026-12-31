@@ -57,12 +57,12 @@ def isolate_modwire_cache(tmp_path_factory: pytest.TempPathFactory) -> Iterator[
 
 
 @pytest.fixture
-def approve_operation() -> Callable[[Client, HttpResponseBase], None]:
+def approve_operation(admin_client: Client) -> Callable[[Client, HttpResponseBase], None]:
     def approve(client: Client, response: HttpResponseBase) -> None:
         assert response.status_code == 409
         payload = response.json()
         approval_request_id = payload.get("approval_request_id") or payload["properties"]["approval_request_id"]
-        approved = client.post(f"/api/security/approval-requests/{approval_request_id}/approvals")
+        approved = admin_client.post(f"/api/security/approval-requests/{approval_request_id}/approvals")
         assert approved.status_code == 200
         approved_payload = approved.json()
         assert (approved_payload.get("state") or approved_payload["properties"]["state"]) == "approved"

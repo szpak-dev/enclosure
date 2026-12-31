@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from wireup import injectable
 
 from .....shared.contracts.actor import Actor
-from .....shared.contracts.notifications import NoticeKey, NotificationEntry
+from .....shared.contracts.notifications import NoticeKey, NotificationEntry, ReviewSummary
 from ...facade import SecurityService
 
 
@@ -11,6 +11,9 @@ from ...facade import SecurityService
 @dataclass(frozen=True)
 class ReviewerInboxAdapter:
     security: SecurityService
+
+    def summary(self, actor: Actor, unread_ids: tuple[str, ...]) -> ReviewSummary:
+        return self.security.review_summary(actor, unread_ids)
 
     def entries(self, actor: Actor, keys: tuple[NoticeKey, ...]) -> tuple[NotificationEntry, ...]:
         return self.security.review_entries(actor, keys)

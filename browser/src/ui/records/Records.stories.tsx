@@ -647,9 +647,15 @@ export const SignedInReview: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: /Approve these changes/ }),
     );
-    await expect(
-      await canvas.findByText(/Approved for a single save/),
-    ).toBeVisible();
+    const body = within(canvasElement.ownerDocument.body);
+    await waitFor(() =>
+      expect(
+        body.getByText(/Approved. The original requester may now retry/),
+      ).toBeVisible(),
+    );
+    await userEvent.click(
+      body.getByRole("button", { name: "Dismiss notification" }),
+    );
     await expect(normal.writes).toHaveBeenCalledWith({
       scope_digest: normal.revision,
     });

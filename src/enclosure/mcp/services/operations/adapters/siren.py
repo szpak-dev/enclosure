@@ -2,12 +2,15 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
+from modwire_hex.django import DjangoNinja
 from sirenity import (
     SirenMcpInvocation,
+    SirenMcpResult,
     siren_mcp,
 )
 from wireup import injectable
 
+from .....shared.http.operations import OperationAudience
 from .....shared.siren.service import SirenConfigurationService
 from ..gateway import SirenGateway
 from ..model import SirenDocument, ToolCatalogue, ToolDefinition, ToolInvocation
@@ -20,6 +23,16 @@ class SirenGatewayAdapter(SirenGateway):
     executor: HttpSirenExecutor
     configurations: SirenConfigurationService
 
+    @cached_property
+    def published(self) -> frozenset[str]:
+        schema = DjangoNinja.api().get_openapi_schema()
+        return frozenset(
+            operation["operationId"]
+            for resource in schema["paths"].values()
+            for operation in resource.values()
+            if OperationAudience.BROWSER not in operation
+        )
+
     def catalogue(self) -> ToolCatalogue:
         return ToolCatalogue(
             fingerprint=self._bridge.catalogue_fingerprint,
@@ -31,16 +44,20 @@ class SirenGatewayAdapter(SirenGateway):
                     input_schema=tool.input_schema,
                 )
                 for tool in self._bridge.tools()
+                if tool.name in self.published
             ),
         )
 
     def invoke(self, invocation: ToolInvocation) -> SirenDocument:
-        result = self._bridge.invoke(
-            SirenMcpInvocation(
-                operation_id=invocation.operation_id,
-                arguments=invocation.arguments,
+        if invocation.operation_id in self.published:
+            result = self._bridge.invoke(
+                SirenMcpInvocation(
+                    operation_id=invocation.operation_id,
+                    arguments=invocation.arguments,
+                )
             )
-        )
+        else:
+            result = SirenMcpResult(is_error=True, structured_content={"detail": "Unknown MCP operation."})
         document = dict(result.structured_content)
         properties = document.get("properties", document)
         return SirenDocument(
@@ -53,6 +70,7 @@ class SirenGatewayAdapter(SirenGateway):
                     arguments=follow_up.arguments,
                 )
                 for follow_up in result.follow_ups
+                if follow_up.operation_id in self.published
             ),
             continuations=tuple(
                 ToolInvocation(
@@ -60,6 +78,7 @@ class SirenGatewayAdapter(SirenGateway):
                     arguments=continuation.arguments,
                 )
                 for continuation in result.continuations
+                if continuation.operation_id in self.published
             ),
             verifications=tuple(
                 ToolInvocation(
@@ -67,6 +86,7 @@ class SirenGatewayAdapter(SirenGateway):
                     arguments=verification.arguments,
                 )
                 for verification in result.verifications
+                if verification.operation_id in self.published
             ),
             is_error=result.is_error,
             classes=tuple(document.get("class", ())),

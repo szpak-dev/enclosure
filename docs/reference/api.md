@@ -6,14 +6,6 @@ This reference is generated from the OpenAPI contract in the checked-out Enclosu
 Operation IDs relate REST operations, Siren actions, and generated MCP tools when the interface exposes
 that operation.
 
-## Browser only
-
-| Method | Path | Operation ID | Summary |
-| --- | --- | --- | --- |
-| `POST` | `/api/security/approval-requests/guidance-reviews/{approval_request_id}/approve` | `approve_guidance_review` | Confirm a reviewed guidance scope |
-| `POST` | `/api/security/approval-requests/{approval_request_id}/approvals` | `approve_operation` | Approve an operation once |
-| `POST` | `/api/security/approval-requests/{approval_request_id}/rejections` | `reject_operation` | Reject an operation |
-
 ## Browser session
 
 | Method | Path | Operation ID | Summary |
@@ -197,7 +189,10 @@ that operation.
 | Method | Path | Operation ID | Summary |
 | --- | --- | --- | --- |
 | `GET` | `/api/security/approval-requests/guidance-reviews/{approval_request_id}` | `get_guidance_review` | Inspect the proposed guidance change |
+| `POST` | `/api/security/approval-requests/guidance-reviews/{approval_request_id}/approve` | `approve_guidance_review` | Confirm a reviewed guidance scope |
 | `GET` | `/api/security/approval-requests/{approval_request_id}` | `get_approval_request` | Get an approval request |
+| `POST` | `/api/security/approval-requests/{approval_request_id}/approvals` | `approve_operation` | Approve an operation once |
+| `POST` | `/api/security/approval-requests/{approval_request_id}/rejections` | `reject_operation` | Reject an operation |
 
 ## Security audit
 
@@ -406,6 +401,7 @@ The OpenAPI components define these named transport schemas:
 - `NominalRuleReference`
 - `NoticeKey`
 - `NoticeLink`
+- `NoticeProvider`
 - `NotificationEntry`
 - `ObservationIdentity`
 - `ObservationScope`

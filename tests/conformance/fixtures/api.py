@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http import HTTPStatus
 
 import httpx2
@@ -13,9 +13,10 @@ from ..server_fixture import Database
 @dataclass(frozen=True)
 class Api:
     client: Client
+    reviewer: Client = field(default_factory=example_reviewer)
 
     def approve(self, receipt: str) -> None:
-        approve_guidance(example_reviewer(), receipt)
+        approve_guidance(self.reviewer, receipt)
 
     def post(
         self, url: str, body: dict[str, JsonValue], status: HTTPStatus = HTTPStatus.CREATED
@@ -56,7 +57,11 @@ class RemoteApi:
             path = f"/api/security/approval-requests/guidance-reviews/{receipt}"
             review = reviewer.get(path)
             review.raise_for_status()
-            approved = reviewer.post(path + "/approve", json={"scope_digest": review.json()["scope_digest"]})
+            approved = reviewer.post(
+                path + "/approve",
+                json={"scope_digest": review.json()["scope_digest"]},
+                headers={"X-CSRFToken": reviewer.cookies["csrftoken"]},
+            )
             approved.raise_for_status()
 
     def post(
