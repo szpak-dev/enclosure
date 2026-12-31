@@ -87,8 +87,10 @@ operation or guidance change. **Refresh** reloads the current page. On later
 pages, **Back to first page** returns to the earliest pending requests even if
 the current page has emptied. The browser rechecks reviewer permissions when
 the tab regains focus or reconnects. If reviewer access changes, the browser
-hides the open review or queue while Security checks access again. The original
-requester can still inspect their request. Unrelated editor drafts stay open.
+hides the open review or queue while Security checks access again. If Security
+denies access and the reviewer stays on that page, the browser retries the read
+when reviewer access returns. The original requester can still inspect their
+request. Unrelated editor drafts stay open.
 Only the notification summary polls every 30 seconds while the signed-in tab
 is active.
 

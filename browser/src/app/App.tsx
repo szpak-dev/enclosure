@@ -30,13 +30,12 @@ export function App({ rootTarget }: AppProps): ReactElement {
     if (reviewer.current === account.canApprove) return;
     reviewer.current = account.canApprove;
     if (state.targetIsRoot) return;
-    const { page } = state;
+    const { page, classes } = state;
     if (
       page.kind === "loading" ||
-      (page.kind === "ready" &&
-        (page.entity.class.includes(ResourceClass.Approval) ||
-          page.entity.class.includes(ResourceClass.Guidance) ||
-          page.entity.class.includes(ResourceClass.PendingApproval)))
+      classes.includes(ResourceClass.Approval) ||
+      classes.includes(ResourceClass.Guidance) ||
+      classes.includes(ResourceClass.PendingApproval)
     )
       state.retry();
   }, [account.canApprove, state]);

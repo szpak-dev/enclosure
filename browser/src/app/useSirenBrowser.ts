@@ -5,9 +5,9 @@ import type { SirenClient } from "../client/SirenClient";
 type BrowserEntity = Entity<object>;
 
 type ResourceState =
-  | { kind: "loading" }
+  | { kind: "loading"; classes: readonly string[] }
   | { kind: "ready"; entity: BrowserEntity }
-  | { kind: "failed"; error: Error };
+  | { kind: "failed"; error: Error; classes: readonly string[] };
 
 function error(reason: unknown, fallback: string): Error {
   return reason instanceof Error ? reason : new Error(fallback);
@@ -25,8 +25,14 @@ function sameTarget(left: Target, right: Target): boolean {
 }
 
 export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
-  const [root, setRoot] = useState<ResourceState>({ kind: "loading" });
-  const [resource, setResource] = useState<ResourceState>({ kind: "loading" });
+  const [root, setRoot] = useState<ResourceState>({
+    kind: "loading",
+    classes: [],
+  });
+  const [resource, setResource] = useState<ResourceState>({
+    kind: "loading",
+    classes: [],
+  });
   const requestId = useRef(0);
   const [target, setTarget] = useState<Target>(
     () => window.location.hash.slice(1) || rootTarget,
@@ -40,7 +46,7 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
         ? client.get(rootTarget)
         : (rootRequest.current.request ?? client.get(rootTarget));
       rootRequest.current = { request };
-      setRoot({ kind: "loading" });
+      setRoot({ kind: "loading", classes: [] });
       try {
         const entity = await request;
         if (rootRequest.current.request === request)
@@ -50,6 +56,7 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
         rootRequest.current = {};
         setRoot({
           kind: "failed",
+          classes: [],
           error: error(reason, "Unable to load the Siren entry point."),
         });
       }
@@ -63,9 +70,9 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
   );
 
   const loadResource = useCallback(
-    async (nextTarget: Target) => {
+    async (nextTarget: Target, classes: readonly string[]): Promise<void> => {
       const id = ++requestId.current;
-      setResource({ kind: "loading" });
+      setResource({ kind: "loading", classes });
       try {
         const entity = await load(nextTarget);
         if (id === requestId.current) setResource({ kind: "ready", entity });
@@ -73,6 +80,7 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
         if (id === requestId.current)
           setResource({
             kind: "failed",
+            classes,
             error: error(reason, "Unable to load the Siren resource."),
           });
       }
@@ -92,7 +100,7 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
   }, [root, targetIsRoot]);
 
   useEffect(() => {
-    if (!targetIsRoot) void loadResource(target);
+    if (!targetIsRoot) void loadResource(target, []);
   }, [loadResource, target, targetIsRoot]);
 
   useEffect(() => {
@@ -108,13 +116,15 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
     setTarget(nextHref);
   };
 
+  const page = targetIsRoot && root.kind !== "ready" ? root : resource;
+  const classes = page.kind === "ready" ? page.entity.class : page.classes;
   const generation = requestId.current;
   const retry = () => {
     if (!client.active || generation !== requestId.current) return;
     if (targetIsRoot) {
       void loadRoot(true);
     } else {
-      void loadResource(target);
+      void loadResource(target, classes);
     }
   };
 
@@ -128,7 +138,7 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
       } else if (targetIsRoot) {
         await loadRoot(true);
       } else {
-        await loadResource(target);
+        await loadResource(target, classes);
       }
     } catch (reason) {
       const submissionError = error(
@@ -139,9 +149,9 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
     }
   };
 
-  const page = targetIsRoot && root.kind !== "ready" ? root : resource;
   return {
     page,
+    classes,
     execute: (action: Action, values: Record<string, unknown>) =>
       client.execute(action, values),
     follow,
