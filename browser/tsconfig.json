@@ -20,5 +20,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", ".storybook", "vite.config.ts"]
+  "include": ["src", "stories", ".storybook", "vite.config.ts"]
 }

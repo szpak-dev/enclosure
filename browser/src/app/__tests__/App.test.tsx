@@ -17,14 +17,19 @@ import {
 } from "../../ui/siren/SirenActionForm";
 import { App as Browser, type AppProps } from "../App";
 import { AppProviders } from "../providers/AppProviders";
-import { ExampleAccount, summaryTarget } from "../ExampleAccount";
+import { SessionProvider } from "../providers/SessionProvider";
+import {
+  sessionDocument,
+  shell,
+  summaryDocument,
+} from "../../../stories/SessionFixtures";
 
 function App(props: AppProps) {
   return (
     <AppProviders>
-      <ExampleAccount>
+      <SessionProvider shell={shell}>
         <Browser {...props} />
-      </ExampleAccount>
+      </SessionProvider>
     </AppProviders>
   );
 }
@@ -37,10 +42,15 @@ const sirenClient = vi.hoisted(() => ({
 vi.mock("../../client/SirenClient", () => ({
   SirenClient: class {
     execute = sirenClient.execute;
-    get = (target: string, ...args: unknown[]) =>
-      target === summaryTarget
-        ? Promise.resolve({ properties: { pending_count: 0, unread_count: 0 } })
-        : sirenClient.get(target, ...args);
+    get = (target: string, ...args: unknown[]) => {
+      if (target === shell.sessionTarget) {
+        document.cookie = `${shell.csrfCookie}=preview; Path=/; SameSite=Strict`;
+        return Promise.resolve(sessionDocument);
+      }
+      if (target === shell.summaryTarget)
+        return Promise.resolve(summaryDocument);
+      return sirenClient.get(target, ...args);
+    };
   },
 }));
 
@@ -66,6 +76,7 @@ const rootEntity = {
 
 afterEach(() => {
   cleanup();
+  document.cookie = `${shell.csrfCookie}=; Max-Age=0; Path=/`;
   vi.resetAllMocks();
   window.history.replaceState({}, "", "/");
 });
@@ -79,12 +90,12 @@ it("loads the configured root once for navigation and content", async () => {
     </StrictMode>,
   );
 
-  expect(container.querySelector("header")).not.toBeNull();
-  expect(container.querySelector("main")).not.toBeNull();
-  expect(container.querySelector("footer")).not.toBeNull();
   expect(
     await screen.findByRole("heading", { name: "Enclosure API" }),
   ).toBeInTheDocument();
+  expect(container.querySelector("header")).not.toBeNull();
+  expect(container.querySelector("main")).not.toBeNull();
+  expect(container.querySelector("footer")).not.toBeNull();
   expect(
     screen.getByRole("button", { name: "Example resources" }),
   ).toBeInTheDocument();

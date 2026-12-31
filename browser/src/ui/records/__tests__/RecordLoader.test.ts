@@ -1,6 +1,6 @@
 import { RecordSource, AmbiguousRecordEdit } from "../RecordSource";
 import { describe, expect, it } from "vitest";
-import { sirenFixtures as fixtures } from "../../../stories/SirenFixtures";
+import { sirenFixtures as fixtures } from "../../../../stories/SirenFixtures";
 import { recordContract as contract } from "../RecordContract";
 import { RecordLoader } from "../RecordLoader";
 

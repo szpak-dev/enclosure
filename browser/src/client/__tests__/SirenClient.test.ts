@@ -1,4 +1,4 @@
-import { sirenFixtures as fixtures } from "../../stories/SirenFixtures";
+import { sirenFixtures as fixtures } from "../../../stories/SirenFixtures";
 import { Action, Field } from "@siren-js/client";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
