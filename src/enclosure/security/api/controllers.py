@@ -7,12 +7,13 @@ from ninja import Path, Query
 from ninja_extra import ControllerBase, api_controller, http_get, route
 from sirenity import SirenFollowUp, SirenScope, siren_follow_ups, siren_pagination
 
+from ...shared.contracts.pagination import CursorStart
 from ...shared.contracts.session import AnonymousSession, AuthenticatedSession, LoginCredentials
 from ...shared.http.authentication import RequestIdentity
 from ...shared.http.operations import ApprovalOperation, OperationAudience, ResourceReadErrors, SessionOperation
 from ...shared.http.permissions import ApprovalPermission, AuditPermission
-from ...shared.schemas import ApiError, AuthenticationFailure, AuthorizationFailure, InvalidInput
-from ..services.facade import AfterApproval, ApprovalStart, PendingApprovalPage, SecurityService
+from ...shared.schemas import ApiError, AuthenticationFailure, AuthorizationFailure, CursorQuery, InvalidInput
+from ..services.facade import AfterApproval, PendingApprovalPage, SecurityService
 from . import schemas
 
 
@@ -76,17 +77,17 @@ class SessionController(ControllerBase):
 
 
 @api_controller(
-    "/security/approval-requests",
+    "/security",
     tags=["Security approvals"],
     permissions=[ApprovalPermission],
 )
 class ApprovalController(ControllerBase):
     @siren_pagination(
         http_get,
-        "",
+        "/pending-approvals",
         response=PendingApprovalPage,
         operation_id=ApprovalOperation.FIND.value,
-        continuation={"after": "next_cursor"},
+        continuation={"after": "end_cursor"},
         source_inputs={},
         item_follow_ups={},
         status=HTTPStatus.OK,
@@ -98,15 +99,15 @@ class ApprovalController(ControllerBase):
     def find(
         self,
         request: HttpRequest,
-        query: Query[schemas.FindPendingApprovals],
+        query: Query[CursorQuery],
     ) -> PendingApprovalPage:
         return DjangoRequest.resolve(request, SecurityService).find_pending_approvals(
             DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
-            ApprovalStart.FIRST if query.after == ApprovalStart.FIRST else AfterApproval(query.after),
+            CursorStart.FIRST if query.after == CursorStart.FIRST else AfterApproval(query.after),
         )
 
     @route.get(
-        "/{approval_request_id}",
+        "/approval-requests/{approval_request_id}",
         response=schemas.ApprovalInspection,
         operation_id=ApprovalOperation.REQUEST.value,
         summary="Get an approval request",
@@ -125,7 +126,7 @@ class ApprovalController(ControllerBase):
 
     @siren_follow_ups(
         http_get,
-        "/guidance-reviews/{approval_request_id}",
+        "/approval-requests/guidance-reviews/{approval_request_id}",
         follow_ups={
             "request": SirenFollowUp(
                 operation_id=ApprovalOperation.REQUEST.value,
@@ -158,7 +159,7 @@ class ApprovalController(ControllerBase):
         )
 
     @route.post(
-        "/guidance-reviews/{approval_request_id}/approve",
+        "/approval-requests/guidance-reviews/{approval_request_id}/approve",
         response={
             HTTPStatus.OK: schemas.ApprovalRequest,
             HTTPStatus.BAD_REQUEST: ApiError,
@@ -187,7 +188,7 @@ class ApprovalController(ControllerBase):
         return schemas.ApprovalRequest.model_validate(view)
 
     @route.post(
-        "/{approval_request_id}/approvals",
+        "/approval-requests/{approval_request_id}/approvals",
         response={
             HTTPStatus.OK: schemas.ApprovalRequest,
             HTTPStatus.UNAUTHORIZED: AuthenticationFailure,
@@ -213,7 +214,7 @@ class ApprovalController(ControllerBase):
         return schemas.ApprovalRequest.model_validate(view)
 
     @route.post(
-        "/{approval_request_id}/rejections",
+        "/approval-requests/{approval_request_id}/rejections",
         response={
             HTTPStatus.OK: schemas.ApprovalRequest,
             HTTPStatus.UNAUTHORIZED: AuthenticationFailure,

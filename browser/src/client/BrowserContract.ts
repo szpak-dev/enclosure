@@ -46,6 +46,7 @@ export enum InboxFilter {
 }
 export enum ResourceClass {
   Approval = "approval-request",
+  PendingApproval = "pending-approval",
   Guidance = "guidance-review",
 }
 export enum ActorKind {
@@ -90,6 +91,7 @@ export enum QueryScope {
 }
 export enum Refresh {
   Summary = 30000,
+  Session = 30000,
 }
 export enum Relation {
   Item = "item",
@@ -181,6 +183,11 @@ export class BrowserContract {
   readonly page = z.object({
     has_more: z.boolean(),
     next_cursor: z.string(),
+  });
+  readonly approvalPage = z.object({
+    first_page: z.boolean(),
+    has_more: z.boolean(),
+    end_cursor: z.string().min(1),
   });
   readonly requestIdentity = z.object({
     id: z.string().min(1),

@@ -18,8 +18,8 @@ from ...shared.contracts.notifications import (
     NoticeWindow,
     ReadTransition,
     ReviewWindow,
-    SummaryStart,
 )
+from ...shared.contracts.pagination import CursorStart
 from ..errors import ConflictingEvent, NotificationUnavailable
 from ..models import BulletinMessage, NoticeDelivery, NoticeTransition, StoredEvent
 
@@ -69,7 +69,7 @@ class NotificationsRepository:
 
     def delivered(self, recipient_id: str, window: NoticeWindow) -> tuple[Delivery, ...]:
         events = StoredEvent.objects.filter(deliveries__recipient_id=recipient_id)
-        if window.after:
+        if window.after != CursorStart.FIRST:
             anchor = events.get(pk=window.after)
             events = events.filter(
                 Q(occurred_at__lt=anchor.occurred_at) | Q(occurred_at=anchor.occurred_at, pk__lt=anchor.pk)
@@ -93,10 +93,10 @@ class NotificationsRepository:
         )
 
     def review_window(
-        self, recipient_id: str, source: NoticeProvider, cursor: SummaryStart | AfterReviewItem, as_of: datetime
+        self, recipient_id: str, source: NoticeProvider, cursor: CursorStart | AfterReviewItem, as_of: datetime
     ) -> ReviewWindow:
         deliveries = self.with_receipts(recipient_id, source)
-        if cursor != SummaryStart.FIRST:
+        if cursor != CursorStart.FIRST:
             deliveries = deliveries.filter(item_id__gt=cursor.item_id)
         rows = deliveries.order_by("item_id").values_list("item_id", "last_read")[: NoticeLimit.MAXIMUM]
         return ReviewWindow(tuple(key for key, _ in rows), tuple(key for key, read in rows if not read), as_of)

@@ -7,6 +7,7 @@ import {
   Relation,
   type PendingApproval,
 } from "../../client/BrowserContract";
+import { useAccount } from "../../app/providers/SessionProvider";
 import { ResourcePage } from "../resource/ResourcePrimitives";
 import type { SirenEntityProps } from "../siren/SirenEntity";
 
@@ -15,8 +16,9 @@ export function PendingApprovalsPage({
   onFollow,
   onRefresh,
 }: SirenEntityProps): ReactElement {
+  const account = useAccount();
   const contract = new BrowserContract();
-  const page = contract.page.safeParse(entity.properties);
+  const page = contract.approvalPage.safeParse(entity.properties);
   const next = entity.links.find((link) => link.rel.includes(Relation.Next));
   const invalid = (
     <Alert color="red" title="Unable to display pending approvals">
@@ -52,7 +54,9 @@ export function PendingApprovalsPage({
         {requests.length === 0 && (
           <Paper withBorder p="xl" radius="md">
             <Text ta="center" c="dimmed" role="status">
-              No approvals are waiting for your review.
+              {page.data.first_page
+                ? "No approvals are waiting for your review."
+                : "No pending approvals remain on this page."}
             </Text>
           </Paper>
         )}
@@ -89,6 +93,11 @@ export function PendingApprovalsPage({
             </Stack>
           </Paper>
         ))}
+        {!page.data.first_page && (
+          <Button variant="subtle" onClick={() => onFollow(account.approvals)}>
+            Back to first page
+          </Button>
+        )}
         {page.data.has_more && next && (
           <Button variant="default" onClick={() => onFollow(next)}>
             Next approvals

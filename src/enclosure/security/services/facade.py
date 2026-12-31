@@ -4,11 +4,12 @@ from wireup import injectable
 
 from ...shared.contracts.guidance import GuidanceChange, GuidanceImpact, GuidancePreview
 from ...shared.contracts.notifications import NoticeKey, NotificationEntry, ReviewSummary, ReviewWindow
+from ...shared.contracts.pagination import CursorStart
 from ...shared.contracts.session import AnonymousSession, AuthenticatedSession, LoginCredentials, SessionBackend
 from .actors import Actor
 from .approvals import ApprovalRequirement, ApprovalView
 from .approvals.audience import ReviewAudience
-from .approvals.model import AfterApproval, ApprovalAccess, ApprovalStart, PendingApprovalPage
+from .approvals.model import AfterApproval, ApprovalAccess, PendingApprovalPage
 from .approvals.service import ApprovalService
 from .audit.model import AuditEventPage, ExecutionOutcome
 from .audit.service import AuditService
@@ -17,7 +18,7 @@ from .enforcement.service import EnforcementService
 from .policies import OperationIntent
 from .sessions.service import BrowserSessionService
 
-__all__ = ["SecurityService", "AfterApproval", "ApprovalStart", "PendingApprovalPage"]
+__all__ = ["SecurityService", "AfterApproval", "PendingApprovalPage"]
 
 
 @injectable
@@ -38,7 +39,7 @@ class SecurityService:
     def logout(self, session: SessionBackend) -> AnonymousSession:
         return self.sessions.logout(session)
 
-    def find_pending_approvals(self, actor: Actor, cursor: ApprovalStart | AfterApproval) -> PendingApprovalPage:
+    def find_pending_approvals(self, actor: Actor, cursor: CursorStart | AfterApproval) -> PendingApprovalPage:
         return self.audience.find_pending(actor, cursor)
 
     def retry_review(self, request_id: str) -> None:

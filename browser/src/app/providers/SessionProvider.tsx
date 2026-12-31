@@ -26,6 +26,7 @@ import {
   type BrowserShell,
   ClientKind,
   QueryScope,
+  Refresh,
   SessionKind,
 } from "../../client/BrowserContract";
 
@@ -36,9 +37,17 @@ export type Account = {
   inbox: string;
   pageLimit: number;
   client: SirenClient;
-  showCollection: (target: string) => boolean;
+  canApprove: boolean;
+  approvals: string;
   signOut: () => Promise<void>;
 };
+
+type BrowserSession =
+  | {
+      kind: SessionKind.Anonymous;
+      signIn: (username: string, password: string) => Promise<void>;
+    }
+  | { kind: SessionKind.Authenticated; account: Account };
 
 const AccountContext = createContext<Account | SessionKind.Anonymous>(
   SessionKind.Anonymous,
@@ -136,7 +145,10 @@ class SessionGateway {
   readonly publicClient = new SirenClient();
   readonly lifetime = new AbortController();
   constructor(readonly shell: BrowserShell) {}
-  async load(refresh: () => void, signal: AbortSignal) {
+  async load(
+    refresh: () => void,
+    signal: AbortSignal,
+  ): Promise<BrowserSession> {
     const entity = await this.publicClient.get(this.shell.sessionTarget, {
       signal,
     });
@@ -187,8 +199,8 @@ class SessionGateway {
       client,
       summary: this.shell.summaryTarget,
       inbox,
-      showCollection: (target) =>
-        target !== inbox && (session.can_approve || target !== approvals),
+      canApprove: session.can_approve,
+      approvals,
       pageLimit: this.shell.pageLimit,
       signOut: async (): Promise<void> => {
         await client.session(this.shell.logoutTarget, {});
@@ -197,6 +209,27 @@ class SessionGateway {
         refresh();
       },
     };
+    return { kind: session.kind, account };
+  }
+
+  async recheck(
+    account: Account,
+    signal: AbortSignal,
+    refresh: () => void,
+  ): Promise<BrowserSession> {
+    const entity = await account.client.get(this.shell.sessionTarget, {
+      signal,
+    });
+    const { session } = this.contract.session.parse(entity.properties);
+    if (
+      session.kind === SessionKind.Anonymous ||
+      session.user_id !== account.id ||
+      session.username !== account.username ||
+      session.can_approve !== account.canApprove
+    ) {
+      refresh();
+      throw new Error("Session changed. Please review and try again.");
+    }
     return { kind: session.kind, account };
   }
 }
@@ -216,10 +249,19 @@ export function SessionProvider({
   }
   const session = useQuery({
     queryKey: [QueryScope.Session, shell.sessionTarget],
-    queryFn: ({ signal }) => gateway.load(refresh, signal),
+    queryFn: ({ signal, client, queryKey }) => {
+      const current = client.getQueryData<BrowserSession>(queryKey);
+      return current && current.kind === SessionKind.Authenticated
+        ? gateway.recheck(current.account, signal, refresh)
+        : gateway.load(refresh, signal);
+    },
     retry: false,
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
+    refetchInterval: ({ state }) =>
+      state.data && state.data.kind === SessionKind.Authenticated
+        ? Refresh.Session
+        : false,
+    refetchOnWindowFocus: ({ state }) =>
+      Boolean(state.data && state.data.kind === SessionKind.Authenticated),
   });
   if (session.isPending)
     return (
@@ -227,14 +269,15 @@ export function SessionProvider({
         <Loader aria-label="Restoring session" />
       </Center>
     );
-  if (session.isError)
+  if (session.isLoadingError)
     return (
       <Alert color="red" title="Unable to restore the session">
         <Button onClick={() => void session.refetch()}>Retry</Button>
       </Alert>
     );
   const state = session.data;
-  if ("signIn" in state) return <LoginPage signIn={state.signIn} />;
+  if (state.kind === SessionKind.Anonymous)
+    return <LoginPage signIn={state.signIn} />;
   return (
     <AccountContext.Provider key={state.account.id} value={state.account}>
       {children}

@@ -29,9 +29,13 @@ export function App({ rootTarget }: AppProps): ReactElement {
       navigationGroups(
         rootTarget,
         state.root.kind === "ready"
-          ? state.root.entity.links.filter((link) =>
-              account.showCollection(link.href.toString()),
-            )
+          ? state.root.entity.links.filter((link) => {
+              const target = link.href.toString();
+              return (
+                target !== account.inbox &&
+                (account.canApprove || target !== account.approvals)
+              );
+            })
           : [],
       ),
     [rootTarget, state.root, account],

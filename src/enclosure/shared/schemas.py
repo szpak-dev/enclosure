@@ -1,7 +1,18 @@
 from typing import NotRequired, TypedDict
 
-from ninja import Schema
+from ninja import Field, Schema
 from pydantic import ConfigDict
+from shortuuid import ShortUUID
+
+from .contracts.pagination import CursorStart
+
+
+class CursorQuery(Schema):
+    after: str = Field(
+        CursorStart.FIRST,
+        pattern=rf"^({CursorStart.FIRST}|[{ShortUUID().get_alphabet()}]{{{ShortUUID().encoded_length()}}})$",
+        description="Start at the beginning or continue from the preceding page’s last identifier.",
+    )
 
 
 class StrictSchema(Schema):

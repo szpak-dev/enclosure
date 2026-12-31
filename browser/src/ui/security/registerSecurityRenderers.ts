@@ -5,7 +5,7 @@ import { ApprovalRequestPage } from "./ApprovalRequestPage";
 
 export function registerSecurityRenderers(): void {
   sirenRegistry.collections.register(
-    ResourceClass.Approval,
+    ResourceClass.PendingApproval,
     PendingApprovalsPage,
   );
   sirenRegistry.entities.register(ResourceClass.Approval, ApprovalRequestPage);

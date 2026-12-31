@@ -10,6 +10,7 @@ from wireup import injectable
 from ....shared.contracts.actor import ReviewerPermissions
 from ....shared.contracts.guidance import GuidanceProposal
 from ....shared.contracts.notifications import ReviewSummary, ReviewWindow
+from ....shared.contracts.pagination import CursorStart
 from ...errors import ApprovalReason, ApprovalResolutionError, SecurityApprovalRequiredError
 from ...models import ApprovalConsumption, ApprovalRequest, ApprovalResolution, GuidanceReview, ReviewerAssignment
 from ...operations import AuthenticationBackend
@@ -18,7 +19,6 @@ from .model import (
     ApprovalDecisionKind,
     ApprovalLimit,
     ApprovalScope,
-    ApprovalStart,
     ApprovalState,
     ApprovalView,
     AssignedReview,
@@ -61,10 +61,10 @@ class DjangoApprovalRepository(ApprovalRepository):
         return ReviewSummary(counts["pending"], counts["unread"])
 
     def pending_assignments(
-        self, recipient_id: str, cursor: ApprovalStart | AfterApproval, now: datetime
+        self, recipient_id: str, cursor: CursorStart | AfterApproval, now: datetime
     ) -> tuple[AssignedReview, ...]:
         assigned = self.reviews(now).filter(assignments__recipient_id=recipient_id)
-        if cursor != ApprovalStart.FIRST:
+        if cursor != CursorStart.FIRST:
             anchor = assigned.get(pk=cursor.request_id)
             assigned = assigned.filter(
                 Q(expires_at__gt=anchor.expires_at) | Q(expires_at=anchor.expires_at, pk__gt=anchor.pk)

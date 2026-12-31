@@ -3,8 +3,9 @@ from datetime import datetime
 
 from ....shared.contracts.guidance import GuidanceProposal
 from ....shared.contracts.notifications import ReviewSummary, ReviewWindow
+from ....shared.contracts.pagination import CursorStart
 from ...models import ApprovalRequest, ApprovalResolution
-from .model import AfterApproval, ApprovalDecisionKind, ApprovalScope, ApprovalStart, ApprovalState, AssignedReview
+from .model import AfterApproval, ApprovalDecisionKind, ApprovalScope, ApprovalState, AssignedReview
 
 
 class ApprovalRepository(ABC):
@@ -22,7 +23,7 @@ class ApprovalRepository(ABC):
 
     @abstractmethod
     def pending_assignments(
-        self, recipient_id: str, cursor: ApprovalStart | AfterApproval, now: datetime
+        self, recipient_id: str, cursor: CursorStart | AfterApproval, now: datetime
     ) -> tuple[AssignedReview, ...]:
         raise NotImplementedError
 

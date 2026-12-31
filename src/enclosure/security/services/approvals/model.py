@@ -64,10 +64,6 @@ class ApprovalLimit(IntEnum):
     PAGE = 25
 
 
-class ApprovalStart(StrEnum):
-    FIRST = ""
-
-
 @dataclass(frozen=True)
 class AfterApproval:
     request_id: str
@@ -88,5 +84,6 @@ class PendingApproval:
 @dataclass(frozen=True)
 class PendingApprovalPage:
     items: tuple[PendingApproval, ...]
+    first_page: bool
     has_more: bool
-    next_cursor: str
+    end_cursor: str

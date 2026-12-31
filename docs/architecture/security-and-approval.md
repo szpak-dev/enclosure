@@ -81,14 +81,20 @@ can recover only replacement recipients whose deliveries still exist.
 
 ## Human review
 
-Sign in as a reviewer and open **Security → Approvals** in the sidebar. On a
+Sign in as a reviewer and open **Security → Pending Approvals** in the sidebar. On a
 narrow screen, open the navigation menu first. Select **Review** to inspect an
-operation or guidance change. **Refresh** reloads the current page.
+operation or guidance change. **Refresh** reloads the current page. On later
+pages, **Back to first page** returns to the earliest pending requests even if
+the current page has emptied. The browser rechecks reviewer permissions when
+the tab regains focus and every 30 seconds while active.
 
 Security lists pending assignments in order of expiry, 25 per page. The
 browser-only `find_pending_approvals` operation checks the signed-in reviewer
-and reads assignments directly. Its cursor belongs to that reviewer. Follow the
-next link to continue. Closing, consuming or expiring a request removes it
+and reads assignments directly. The collection at `/api/security/pending-approvals`
+is read-only. Each row links to the appropriate decision screen. Its cursor
+belongs to that reviewer. Omit `after` to start and follow the next link to
+continue. The end cursor identifies the last item reached. Only `has_more`
+indicates that another page is available. Closing, consuming or expiring a request removes it
 from the next listing. The list works even when notification storage is disabled.
 Opening a request here leaves notification read history unchanged.
 

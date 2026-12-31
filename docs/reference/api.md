@@ -188,12 +188,12 @@ that operation.
 
 | Method | Path | Operation ID | Summary |
 | --- | --- | --- | --- |
-| `GET` | `/api/security/approval-requests` | `find_pending_approvals` | List pending approvals |
 | `GET` | `/api/security/approval-requests/guidance-reviews/{approval_request_id}` | `get_guidance_review` | Inspect the proposed guidance change |
 | `POST` | `/api/security/approval-requests/guidance-reviews/{approval_request_id}/approve` | `approve_guidance_review` | Confirm a reviewed guidance scope |
 | `GET` | `/api/security/approval-requests/{approval_request_id}` | `get_approval_request` | Get an approval request |
 | `POST` | `/api/security/approval-requests/{approval_request_id}/approvals` | `approve_operation` | Approve an operation once |
 | `POST` | `/api/security/approval-requests/{approval_request_id}/rejections` | `reject_operation` | Reject an operation |
+| `GET` | `/api/security/pending-approvals` | `find_pending_approvals` | List pending approvals |
 
 ## Security audit
 
@@ -298,6 +298,7 @@ The OpenAPI components define these named transport schemas:
 - `CreateDiagramBatch`
 - `CreateDiagramSet`
 - `CreateOperatingContract`
+- `CursorQuery`
 - `DeclarationCoordinate`
 - `DeclarationFamily`
 - `DeclarationIdentity`
@@ -346,7 +347,6 @@ The OpenAPI components define these named transport schemas:
 - `FindDiagramPage`
 - `FindNotifications`
 - `FindPage`
-- `FindPendingApprovals`
 - `FindProjectByRoot`
 - `FiniteArity`
 - `FlowHealthFinding`

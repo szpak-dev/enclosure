@@ -17,6 +17,7 @@ from ....shared.contracts.notifications import (
     ReviewSummary,
     ReviewWindow,
 )
+from ....shared.contracts.pagination import CursorStart
 from ....shared.http.operations import ApprovalOperation
 from ....shared.siren.service import SirenConfigurationService
 from ...operations import ReviewAction, SecurityOrigin
@@ -25,7 +26,6 @@ from .decisions import DecisionPolicy
 from .model import (
     AfterApproval,
     ApprovalLimit,
-    ApprovalStart,
     ApprovalState,
     AssignedReview,
     PendingApproval,
@@ -64,7 +64,7 @@ class ReviewAudience:
             audience_change,
         ).emit()
 
-    def find_pending(self, actor: Actor, cursor: ApprovalStart | AfterApproval) -> PendingApprovalPage:
+    def find_pending(self, actor: Actor, cursor: CursorStart | AfterApproval) -> PendingApprovalPage:
         self.decisions.require_reviewer(actor)
         reviews = self.repository.pending_assignments(actor.id, cursor, timezone.now())
         items = tuple(
@@ -81,7 +81,13 @@ class ReviewAudience:
             for review in reviews[: ApprovalLimit.PAGE]
         )
         more = len(reviews) > ApprovalLimit.PAGE
-        return PendingApprovalPage(items, more, items[-1].id if more else ApprovalStart.FIRST)
+        start = CursorStart.FIRST if cursor == CursorStart.FIRST else cursor.request_id
+        return PendingApprovalPage(
+            items=items,
+            first_page=cursor == CursorStart.FIRST,
+            has_more=more,
+            end_cursor=items[-1].id if items else start,
+        )
 
     def destination(self, review: AssignedReview) -> str:
         return self.navigation.browser_target(

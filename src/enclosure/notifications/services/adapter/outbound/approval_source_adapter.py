@@ -11,8 +11,8 @@ from .....shared.contracts.notifications import (
     NoticeLimit,
     NoticeProvider,
     NotificationEntry,
-    SummaryStart,
 )
+from .....shared.contracts.pagination import CursorStart
 from ...inbox.model import InboxSummary
 from ...repository import NotificationsRepository
 from ...sources.contract import NotificationSource
@@ -27,7 +27,7 @@ class ApprovalSourceAdapter(NotificationSource):
     def summary(self, actor: Actor) -> InboxSummary:
         pending = unread = 0
         as_of = timezone.now()
-        cursor: SummaryStart | AfterReviewItem = SummaryStart.FIRST
+        cursor: CursorStart | AfterReviewItem = CursorStart.FIRST
         while True:
             batch = self.repository.review_window(actor.id, self.source(), cursor, as_of)
             if batch.item_ids:
