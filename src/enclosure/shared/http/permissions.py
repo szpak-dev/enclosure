@@ -20,6 +20,10 @@ class RequestAuthorization(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def authorize_personal(self, request: HttpRequest) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
     def authorize_audit(self, request: HttpRequest) -> None:
         raise NotImplementedError
 
@@ -39,6 +43,12 @@ class ReadSecurityPermission(BasePermission):
 class ApprovalPermission(BasePermission):
     def has_permission(self, request: HttpRequest, controller: ControllerBase) -> bool:
         DjangoRequest.resolve(request, RequestAuthorization).authorize_approval(request)
+        return True
+
+
+class PersonalPermission(BasePermission):
+    def has_permission(self, request: HttpRequest, controller: ControllerBase) -> bool:
+        DjangoRequest.resolve(request, RequestAuthorization).authorize_personal(request)
         return True
 
 

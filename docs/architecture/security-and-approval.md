@@ -1,6 +1,6 @@
 # Security and approval
 
-Every mapped API operation passes through the security permission boundary.
+Protected operations pass through the security permission boundary.
 Enclosure first resolves one actor. Session, bearer, and trusted-envelope actors
 use credentials; local development may supply the configured unauthenticated
 fallback actor. Credential-authentication failures are rejected before an audit
@@ -27,7 +27,8 @@ Operation classes require distinct permissions:
 | Read | `security.invoke_read` |
 | Mutation | `security.invoke_mutation` |
 | Destructive | `security.invoke_destructive` |
-| Approval | `security.approve_operation` |
+| Approval decision | Active human session, assignment and `security.approve_operation` |
+| Personal inbox | Active human session and ownership of the delivery |
 | Audit | `security.view_audit_event` |
 
 The audit entry is the permission string required by Enclosure's operation
@@ -39,3 +40,63 @@ satisfy the registry check for an ordinary session user.
 Destructive approval is exact and temporary. The pending request identifies the
 actor, operation intent, payload digest, and expiry. Approval is one-time and does
 not authorize a changed payload or a later unrelated action.
+
+## Setting up reviewers
+
+Install the locked dependencies with `uv sync --locked` and apply the Security,
+Notifications and Axes migrations with `uv run python manage.py migrate`. Use the
+Django admin to create an Approvers group with `security.invoke_read` and
+`security.approve_operation`. Add active users to that group. Staff and superuser
+status are unnecessary. Set passwords locally through Django. No migration
+creates a default account. New passwords use Argon2. Existing password hashers
+remain available for verification.
+
+Open the application at the Django root and sign in. The Django shell supplies
+the session and inbox URLs, page size and CSRF settings. Vite builds the assets
+for this shell. `get_session` sets the CSRF cookie. The browser captures the
+token on session load and refreshes it after login. Authenticated requests send
+the expected account ID in `X-Session-User`. Django checks it against the active
+session before execution. The header grants no access. A stale tab must reload
+its session and the user must explicitly resubmit any interrupted action.
+Axes throttles repeated failed attempts by username and IP address.
+
+Provision reviewers before accepting new requests. A pending request with no
+assignments can pick up reviewers on a matching retry. Existing assignments stay
+fixed. No historical requests are broadcast during migration.
+
+## Human review
+
+The bell counts visible pending requests. Opening the drawer leaves read state
+unchanged. Opening one item records a read transition with the server time.
+Marking it unread preserves the earlier transition. A decision or expiry clears
+the pending count for all reviewers without changing anyone’s read history.
+
+Agents can initiate work, inspect their own requests and retry the same operation.
+Scripts that previously approved through a bearer token, MCP or the development
+actor must hand the returned browser link to an assigned reviewer. The reviewer
+inspects the actor, operation, target, digest and expiry. Guidance changes also
+require confirmation of the exact reviewed scope and affected projects. Only the
+original requester can consume the approved operation. A stale decision returns
+a conflict and the browser reloads the review.
+
+## Delivering notifications from another app
+
+Declare an immutable `ActionOrigin` with the app label and the action names that
+should be stored. Use the app’s action enum. An empty set opts the app out.
+Emit an `ActionEvent` inside the source transaction, using the original business
+occurrence ID and time and the authorized recipient IDs. The synchronous listener
+deduplicates the occurrence and recipients. A conflicting replay or storage error
+aborts the transaction.
+
+For an informational notice supply `BulletinContent` with `InlineNotice` or a
+trusted, same-origin `NoticeLink`. For workflow requests supply a `NoticeKey`.
+The source app owns authorization, state and expiry. A new workflow supplies
+a `NotificationSource` through the Notifications outbound adapter and the
+owner’s inbound adapter. The inbox resolves only keys delivered to the active
+user. Suppressing notification storage leaves assignments and decisions intact.
+
+The [API reference](../reference/api.md) lists the HTTP operations. Use
+`find_notifications` with a filter of `pending`, `unread` or `all` and a limit
+from 1 through 100. Follow the advertised next link. Mark actions take the
+item’s source and item ID. Missing and foreign deliveries both return 404.
+Personal inbox operations, session management and decisions are absent from MCP.

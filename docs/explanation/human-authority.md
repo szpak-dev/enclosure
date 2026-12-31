@@ -4,7 +4,7 @@ Automation is most dangerous when the ability to call an operation is mistaken
 for permission to decide its consequences.
 
 Enclosure classifies public operations as reads, mutations, destructive actions,
-approvals, or audit access. After resolving an actor, it constructs an operation
+personal inbox operations, approvals, or audit access. After resolving an actor, it constructs an operation
 intent, checks the required permission, and records the authorization decision.
 Credential-based actors are authenticated; local development may instead use
 the configured unauthenticated fallback actor. Denied authorization stops before
@@ -13,9 +13,9 @@ Credential-authentication failures occur before either audit record can be
 created.
 
 Destructive operations use a two-step boundary. The first attempt returns an
-exact, expiring approval request. An authorized actor may approve or reject that
-request. Approval is consumed once when the matching operation is retried; it is
-not a reusable permission slip for a similar payload.
+exact, expiring approval request. An assigned human reviewer must sign in to approve
+or reject that request. Only the original actor can consume approval on a
+matching retry.
 
 The same principle appears in delivery. Design acceptance, implementation
 acceptance, verification acceptance, and merge authority are separate decisions.

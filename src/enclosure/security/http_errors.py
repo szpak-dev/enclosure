@@ -1,6 +1,7 @@
 from django.http import HttpRequest, HttpResponse
 from modwire_hex.django import DjangoNinja, DjangoRequest
 
+from ..shared.http.operations import ApprovalOperation
 from ..shared.siren.service import SirenConfigurationService
 from .errors import (
     ApprovalReason,
@@ -10,7 +11,6 @@ from .errors import (
     SecurityAuthorizationError,
     UnmappedOperationError,
 )
-from .operations import ApprovalOperation
 
 
 class SecurityExceptionHandlers:

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 from ..shared.models import ShortUUIDModel
@@ -20,6 +21,14 @@ class ApprovalRequest(ShortUUIDModel):
                 name="security_approval_scope_idx",
             ),
         ]
+
+
+class ReviewerAssignment(ShortUUIDModel):
+    request = models.ForeignKey(ApprovalRequest, on_delete=models.CASCADE, related_name="assignments")
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("request", "recipient"), name="unique_review_assignment")]
 
 
 class ApprovalResolution(ShortUUIDModel):

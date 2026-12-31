@@ -2,21 +2,33 @@ import {
   follow,
   parse,
   submit,
-  type Action,
+  Action,
+  Field,
   type Entity,
   type Href,
   type Target,
 } from "@siren-js/client";
+import {
+  BrowserHeader,
+  ClientKind,
+  HttpMethod,
+  HttpStatus,
+  MediaType,
+} from "./BrowserContract";
 import { applyActionValues } from "./ActionValues";
 import { sirenResponseError } from "./SirenError";
 
 export { SirenResponseError } from "./SirenError";
 
 export const SIREN_ACCEPT = "application/vnd.siren+json, application/json";
-export const SIREN_ACTOR_HEADERS = {
-  "X-Actor-Id": "browser-user",
-  "X-Actor-Type": "user",
-};
+export type ClientScope =
+  | { kind: ClientKind.Public }
+  | {
+      kind: ClientKind.Session;
+      user: string;
+      signal: AbortSignal;
+      refresh: () => void;
+    };
 
 export type SirenClientOptions = {
   baseUrl?: Href;
@@ -35,12 +47,12 @@ export class SirenClient {
   private readonly baseUrl: Href;
   private readonly headers: Headers;
 
-  constructor({
-    baseUrl = window.location.origin,
-    headers,
-  }: SirenClientOptions = {}) {
+  constructor(
+    { baseUrl = window.location.origin, headers }: SirenClientOptions = {},
+    private readonly scope: ClientScope = { kind: ClientKind.Public },
+  ) {
     this.baseUrl = baseUrl;
-    this.headers = new Headers(SIREN_ACTOR_HEADERS);
+    this.headers = new Headers();
     new Headers(headers).forEach((value, name) =>
       this.headers.set(name, value),
     );
@@ -50,10 +62,16 @@ export class SirenClient {
     target: Target,
     options: SirenRequestOptions = {},
   ): Promise<Entity<T>> {
+    this.sameOrigin(
+      typeof target === "string" || target instanceof URL
+        ? target
+        : target.href,
+    );
     const response = await follow(target, {
       baseUrl: this.baseUrl,
       requestInit: this.requestInit(options),
     });
+    this.checkSession(response);
     return this.entity<T>(response);
   }
 
@@ -62,13 +80,18 @@ export class SirenClient {
     values: Record<string, unknown> = {},
     options: SirenRequestOptions = {},
   ): Promise<ActionExecutionResult<T>> {
-    applyActionValues(action, values);
-    const response = await submit(action, {
+    this.sameOrigin(action.href);
+    const submission = Object.assign(new Action(), action, {
+      fields: action.fields.map((field) => Object.assign(new Field(), field)),
+    });
+    applyActionValues(submission, values);
+    const response = await submit(submission, {
       baseUrl: this.baseUrl,
       requestInit: this.requestInit(options),
     });
 
-    if (response.status === 204) {
+    this.checkSession(response);
+    if (response.status === HttpStatus.NoContent) {
       return { kind: "empty" };
     }
 
@@ -79,6 +102,20 @@ export class SirenClient {
         action.fields.map((field) => field.name),
       ),
     };
+  }
+
+  private checkSession(response: Response): void {
+    if (this.scope.kind === ClientKind.Session) {
+      this.scope.signal.throwIfAborted();
+      const current = response.headers.get(BrowserHeader.Session);
+      if (
+        response.status === HttpStatus.Unauthorized ||
+        (current !== null && current !== this.scope.user)
+      ) {
+        this.scope.refresh();
+        throw new Error("Session changed. Please review and try again.");
+      }
+    }
   }
 
   private async entity<T extends object>(
@@ -92,14 +129,46 @@ export class SirenClient {
     return parse<T>(response);
   }
 
+  async session(target: string, values: Record<string, string>): Promise<void> {
+    this.sameOrigin(target);
+    const init = this.requestInit({});
+    const headers = new Headers(init.headers);
+    headers.set(BrowserHeader.ContentType, MediaType.Json);
+    headers.set(BrowserHeader.Accept, MediaType.Json);
+    const response = await fetch(new URL(target, this.baseUrl), {
+      ...init,
+      headers,
+      method: HttpMethod.Post,
+      body: JSON.stringify(values),
+    });
+    this.checkSession(response);
+    if (!response.ok) throw new Error("Session update failed.");
+  }
+
+  private sameOrigin(target: Href): void {
+    const url = new URL(target, this.baseUrl);
+    if (url.origin !== window.location.origin || url.username || url.password)
+      throw new Error("External destinations are unavailable.");
+  }
+
   private requestInit({ headers, signal }: SirenRequestOptions): RequestInit {
     const requestHeaders = new Headers(this.headers);
     new Headers(headers).forEach((value, name) =>
       requestHeaders.set(name, value),
     );
-    requestHeaders.set("Accept", requestHeaders.get("Accept") ?? SIREN_ACCEPT);
-    return signal
-      ? { headers: requestHeaders, signal }
-      : { headers: requestHeaders };
+    if (!requestHeaders.has(BrowserHeader.Accept))
+      requestHeaders.set(BrowserHeader.Accept, SIREN_ACCEPT);
+    if (this.scope.kind === ClientKind.Session)
+      requestHeaders.set(BrowserHeader.Session, this.scope.user);
+    const signals: AbortSignal[] = [];
+    if (signal) signals.push(signal);
+    if (this.scope.kind === ClientKind.Session) signals.push(this.scope.signal);
+    return {
+      headers: requestHeaders,
+      credentials: "same-origin",
+      mode: "same-origin",
+      redirect: "error",
+      signal: AbortSignal.any(signals),
+    };
   }
 }

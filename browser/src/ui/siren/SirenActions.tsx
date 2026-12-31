@@ -17,6 +17,7 @@ export function SirenActions({ actions, onSubmit, values }: SirenActionsProps) {
       {actions.map((action) => {
         const ActionForm =
           sirenRegistry.actions.get(action.name) ?? SirenActionForm;
+        if (ActionForm === false) return false;
         return (
           <ActionForm
             action={action}

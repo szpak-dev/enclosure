@@ -3,12 +3,53 @@ from typing import Annotated
 from django.http import HttpRequest
 from modwire_hex.django import DjangoRequest
 from ninja import Path, Query
-from ninja_extra import ControllerBase, api_controller, route
+from ninja_extra import ControllerBase, api_controller, http_get, route
+from sirenity import SirenFollowUp, SirenScope, siren_follow_ups
 
+from ...shared.contracts.session import AnonymousSession, AuthenticatedSession, LoginCredentials
 from ...shared.http.authentication import RequestIdentity
+from ...shared.http.operations import ApprovalOperation, OperationAudience, SessionOperation
 from ...shared.http.permissions import ApprovalPermission, AuditPermission
-from ..services.facade import ApprovalOperation, SecurityService
+from ..services.facade import SecurityService
 from . import schemas
+
+
+@api_controller("/security/session", tags=["Browser session", OperationAudience.BROWSER.value], permissions=[])
+class SessionController(ControllerBase):
+    @route.get(
+        "",
+        response=schemas.SessionStatus,
+        operation_id=SessionOperation.CURRENT.value,
+        url_name=SessionOperation.CURRENT.value,
+        description="Discover the current browser session and initialize CSRF protection.",
+        summary="Get browser session",
+    )
+    def current(self, request: HttpRequest) -> schemas.SessionStatus:
+        return schemas.SessionStatus(session=DjangoRequest.resolve(request, SecurityService).get_session(request))
+
+    @route.post(
+        "/login",
+        response=AuthenticatedSession,
+        operation_id=SessionOperation.LOGIN.value,
+        url_name=SessionOperation.LOGIN.value,
+        description="Authenticate this browser with a username and password.",
+        summary="Sign in",
+    )
+    def login(self, request: HttpRequest, body: schemas.Login) -> AuthenticatedSession:
+        return DjangoRequest.resolve(request, SecurityService).login(
+            request, LoginCredentials(body.username, body.password)
+        )
+
+    @route.post(
+        "/logout",
+        response=AnonymousSession,
+        operation_id=SessionOperation.LOGOUT.value,
+        url_name=SessionOperation.LOGOUT.value,
+        description="End the current browser session.",
+        summary="Sign out",
+    )
+    def logout(self, request: HttpRequest) -> AnonymousSession:
+        return DjangoRequest.resolve(request, SecurityService).logout(request)
 
 
 @api_controller(
@@ -19,7 +60,7 @@ from . import schemas
 class ApprovalController(ControllerBase):
     @route.get(
         "/{approval_request_id}",
-        response=schemas.ApprovalRequest,
+        response=schemas.ApprovalInspection,
         operation_id=ApprovalOperation.REQUEST.value,
         summary="Get an approval request",
         description="Return the exact actor, operation, target, payload digest, expiry, and current resolution state.",
@@ -28,11 +69,24 @@ class ApprovalController(ControllerBase):
         self,
         request: HttpRequest,
         approval_request_id: Annotated[str, Path(description="Approval request identifier.")],
-    ):
-        return DjangoRequest.resolve(request, SecurityService).get_approval(approval_request_id)
+    ) -> schemas.ApprovalInspection:
+        service = DjangoRequest.resolve(request, SecurityService)
+        actor = DjangoRequest.resolve(request, RequestIdentity).bound_actor(request)
+        access = service.get_approval(approval_request_id, actor, guidance=False)
+        return schemas.ApprovalInspection(**access.request.model_dump(), can_decide=access.can_decide)
 
-    @route.get(
+    @siren_follow_ups(
+        http_get,
         "/guidance-reviews/{approval_request_id}",
+        follow_ups={
+            "request": SirenFollowUp(
+                operation_id=ApprovalOperation.REQUEST.value,
+                parameters={"path.approval_request_id": "receipt"},
+                rel="item",
+                scope=SirenScope.ENTITY,
+            )
+        },
+        status=200,
         response=schemas.GuidanceDecision,
         operation_id=ApprovalOperation.READ.value,
         summary="Inspect the proposed guidance change",
@@ -46,15 +100,19 @@ class ApprovalController(ControllerBase):
         service = DjangoRequest.resolve(request, SecurityService)
         actor = DjangoRequest.resolve(request, RequestIdentity).bound_actor(request)
         review = service.read_review(approval_request_id, actor)
+        access = service.get_approval(approval_request_id, actor, guidance=True)
         return schemas.GuidanceDecision(
+            request=schemas.ApprovalRequest.model_validate(access.request),
+            can_decide=access.can_decide,
             **review.model_dump(),
-            scope_digest=service.get_approval(approval_request_id).payload_digest,
+            scope_digest=access.request.payload_digest,
         )
 
     @route.post(
         "/guidance-reviews/{approval_request_id}/approve",
         response=schemas.ApprovalRequest,
-        operation_id="approve_guidance_review",
+        tags=[OperationAudience.BROWSER.value],
+        operation_id=ApprovalOperation.CONFIRM.value,
         summary="Confirm a reviewed guidance scope",
         description="Only a signed-in human may approve this exact change and its affected projects.",
     )
@@ -74,7 +132,8 @@ class ApprovalController(ControllerBase):
     @route.post(
         "/{approval_request_id}/approvals",
         response=schemas.ApprovalRequest,
-        operation_id="approve_operation",
+        tags=[OperationAudience.BROWSER.value],
+        operation_id=ApprovalOperation.APPROVE.value,
         summary="Approve an operation once",
         description="Approve one exact pending destructive operation for one-time consumption before expiry.",
     )
@@ -82,16 +141,18 @@ class ApprovalController(ControllerBase):
         self,
         request: HttpRequest,
         approval_request_id: Annotated[str, Path(description="Approval request identifier.")],
-    ):
-        return DjangoRequest.resolve(request, SecurityService).approve(
+    ) -> schemas.ApprovalRequest:
+        view = DjangoRequest.resolve(request, SecurityService).approve(
             approval_request_id,
             DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
         )
+        return schemas.ApprovalRequest.model_validate(view)
 
     @route.post(
         "/{approval_request_id}/rejections",
         response=schemas.ApprovalRequest,
-        operation_id="reject_operation",
+        tags=[OperationAudience.BROWSER.value],
+        operation_id=ApprovalOperation.REJECT.value,
         summary="Reject an operation",
         description="Reject one exact pending destructive operation before expiry.",
     )
@@ -99,11 +160,12 @@ class ApprovalController(ControllerBase):
         self,
         request: HttpRequest,
         approval_request_id: Annotated[str, Path(description="Approval request identifier.")],
-    ):
-        return DjangoRequest.resolve(request, SecurityService).reject(
+    ) -> schemas.ApprovalRequest:
+        view = DjangoRequest.resolve(request, SecurityService).reject(
             approval_request_id,
             DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
         )
+        return schemas.ApprovalRequest.model_validate(view)
 
 
 @api_controller(

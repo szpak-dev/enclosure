@@ -3,10 +3,22 @@ from datetime import datetime
 
 from ....shared.contracts.guidance import GuidanceProposal
 from ...models import ApprovalRequest, ApprovalResolution
-from .model import ApprovalDecisionKind, ApprovalScope, ApprovalState
+from .model import ApprovalDecisionKind, ApprovalScope, ApprovalState, AssignedReview
 
 
 class ApprovalRepository(ABC):
+    @abstractmethod
+    def assign_reviewers(self, request_id: str) -> tuple[str, ...]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def assigned(self, recipient_id: str, request_ids: tuple[str, ...], now: datetime) -> tuple[AssignedReview, ...]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def is_assigned(self, recipient_id: str, request_id: str) -> bool:
+        raise NotImplementedError
+
     @abstractmethod
     def get(self, request_id: str) -> ApprovalRequest:
         raise NotImplementedError

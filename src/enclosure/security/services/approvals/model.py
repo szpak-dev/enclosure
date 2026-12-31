@@ -11,6 +11,7 @@ class ApprovalDecisionKind(StrEnum):
 
 class ApprovalState(StrEnum):
     PENDING = "pending"
+    EXPIRED = "expired"
     CONSUMED = "consumed"
 
 
@@ -44,3 +45,15 @@ class ApprovalView(BaseModel):
     requested_at: datetime
     expires_at: datetime
     state: ApprovalState | ApprovalDecisionKind
+
+
+class ApprovalAccess(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    request: ApprovalView
+    can_decide: bool
+
+
+class AssignedReview(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    request: ApprovalView
+    guidance: bool

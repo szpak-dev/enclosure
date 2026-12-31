@@ -3,10 +3,16 @@ from datetime import datetime
 from ninja import Field, Schema
 
 from ...shared.contracts.guidance import GuidancePreview
+from ...shared.contracts.session import AnonymousSession, AuthenticatedSession
 
 
-class GuidanceDecision(GuidancePreview):
-    scope_digest: str = Field(description="Exact change and audience confirmed by the signed-in reviewer.")
+class SessionStatus(Schema):
+    session: AnonymousSession | AuthenticatedSession
+
+
+class Login(Schema):
+    username: str = Field(min_length=1, max_length=150, description="Account name.")
+    password: str = Field(min_length=1, max_length=4096, repr=False, description="Account password.")
 
 
 class ApprovalRequest(Schema):
@@ -19,7 +25,17 @@ class ApprovalRequest(Schema):
     correlation_id: str = Field(..., description="Correlation identifier assigned to the request.")
     requested_at: datetime = Field(..., description="Time at which approval was requested.")
     expires_at: datetime = Field(..., description="Time after which approval cannot be consumed.")
-    state: str = Field(..., description="Current pending, approved, rejected or consumed state.")
+    state: str = Field(..., description="Current pending, approved, rejected, expired or consumed state.")
+
+
+class GuidanceDecision(GuidancePreview):
+    request: ApprovalRequest
+    can_decide: bool
+    scope_digest: str = Field(description="Exact change and audience confirmed by the signed-in reviewer.")
+
+
+class ApprovalInspection(ApprovalRequest):
+    can_decide: bool
 
 
 class AuditEvent(Schema):

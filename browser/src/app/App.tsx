@@ -1,23 +1,24 @@
 import { Alert, AppShell, Button, Stack } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import type { Target } from "@siren-js/client";
-import { useMemo, useState, type ReactElement } from "react";
-import { SirenClient } from "../client/SirenClient";
+import { useMemo, type ReactElement } from "react";
+import { useAccount } from "./providers/SessionProvider";
+import { NotificationBell, UserMenu } from "./Inbox";
 import { navigationGroups } from "../ui/siren/SirenNavigationModel";
 import { SirenPage } from "../ui/siren/SirenPage";
 import { SirenActionExecutionProvider } from "../ui/siren/SirenActionExecution";
 import { AppFooter } from "./AppFooter";
 import { AppHeader } from "./AppHeader";
 import { Navigation } from "./Navigation";
-import { AppProviders } from "./providers/AppProviders";
 import { useSirenBrowser } from "./useSirenBrowser";
 
 export type AppProps = {
   rootTarget: string;
 };
 
-function Browser({ rootTarget }: AppProps): ReactElement {
-  const [client] = useState(() => new SirenClient());
+export function App({ rootTarget }: AppProps): ReactElement {
+  const account = useAccount();
+  const client = account.client;
   const [
     navigationOpened,
     { close: closeNavigation, toggle: toggleNavigation },
@@ -27,9 +28,13 @@ function Browser({ rootTarget }: AppProps): ReactElement {
     () =>
       navigationGroups(
         rootTarget,
-        state.root.kind === "ready" ? state.root.entity.links : [],
+        state.root.kind === "ready"
+          ? state.root.entity.links.filter(
+              (link) => link.href.toString() !== account.inbox,
+            )
+          : [],
       ),
-    [rootTarget, state.root],
+    [rootTarget, state.root, account.inbox],
   );
   const follow = (target: Target) => {
     state.follow(target);
@@ -48,6 +53,12 @@ function Browser({ rootTarget }: AppProps): ReactElement {
       padding="md"
     >
       <AppHeader
+        controls={
+          <>
+            <NotificationBell follow={follow} />
+            <UserMenu />
+          </>
+        }
         navigationOpened={navigationOpened}
         onToggleNavigation={toggleNavigation}
       />
@@ -94,13 +105,5 @@ function Browser({ rootTarget }: AppProps): ReactElement {
       </AppShell.Main>
       <AppFooter />
     </AppShell>
-  );
-}
-
-export function App(props: AppProps): ReactElement {
-  return (
-    <AppProviders>
-      <Browser {...props} />
-    </AppProviders>
   );
 }

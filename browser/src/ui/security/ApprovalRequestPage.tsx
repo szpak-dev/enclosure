@@ -1,0 +1,159 @@
+import {
+  Alert,
+  Badge,
+  Button,
+  Code,
+  Group,
+  Paper,
+  Stack,
+  Text,
+  Title,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { ReactElement, ReactNode } from "react";
+import {
+  BrowserContract,
+  Decision,
+  QueryScope,
+  Relation,
+} from "../../client/BrowserContract";
+import { useSirenActionExecution } from "../siren/SirenActionExecution";
+import type { SirenEntityProps } from "../siren/SirenEntity";
+import { ResourcePage } from "../resource/ResourcePrimitives";
+
+export function ApprovalRequestPage(props: SirenEntityProps): ReactElement {
+  return (
+    <ResourcePage title="Review operation">
+      <DecisionPanel page={props} guidance={false}>
+        <Text>
+          Approval allows the original requester to retry this exact operation
+          once before it expires.
+        </Text>
+      </DecisionPanel>
+    </ResourcePage>
+  );
+}
+
+export function DecisionPanel({
+  page,
+  guidance,
+  children,
+}: {
+  page: SirenEntityProps;
+  guidance: boolean;
+  children: ReactNode;
+}): ReactElement {
+  const contract = new BrowserContract();
+  const data = guidance
+    ? contract.guidance.parse(page.entity.properties)
+    : contract.inspection.parse(page.entity.properties);
+  const request = "request" in data ? data.request : data;
+  const execution = useSirenActionExecution();
+  const queries = useQueryClient();
+  const confirmation = guidance ? Decision.Confirm : Decision.Approve;
+  const enabled = data.can_decide && execution.kind === "available";
+  const linked = page.entity.links.find((link) =>
+    link.rel.includes(Relation.Item),
+  );
+  const change = useMutation({
+    retry: false,
+    mutationFn: async (decision: Decision) => {
+      if (execution.kind !== "available")
+        throw new Error("Review actions are unavailable.");
+      const owner =
+        decision === Decision.Reject && guidance && linked
+          ? await page.onLoad(linked)
+          : page.entity;
+      const action = contract.action(owner, decision);
+      const payload =
+        decision === Decision.Confirm && "scope_digest" in data
+          ? { scope_digest: data.scope_digest }
+          : {};
+      await execution.execute(action, payload);
+      return decision;
+    },
+    onSuccess: (decision) => {
+      notifications.show({
+        color: "teal",
+        message:
+          decision === Decision.Reject
+            ? "Request rejected."
+            : "Approved. The original requester may now retry.",
+      });
+    },
+    onError: () => {
+      notifications.show({
+        color: "red",
+        message:
+          "Decision was not confirmed. Review the current request before trying again.",
+      });
+    },
+    onSettled: () => {
+      void queries.invalidateQueries({ queryKey: [QueryScope.Inbox] });
+      page.onRefresh();
+    },
+  });
+  return (
+    <Stack maw={860}>
+      <Paper withBorder p="md" radius="md">
+        <Stack gap="sm">
+          <Group justify="space-between">
+            <Title order={2} size="h4">
+              Request details
+            </Title>
+            <Badge variant="light">{request.state}</Badge>
+          </Group>
+          <Text size="sm">
+            Requested by {request.actor_id} ({request.actor_kind})
+          </Text>
+          <Text fw={600}>{request.operation_id}</Text>
+          <Text size="sm">{request.target}</Text>
+          <Text c="dimmed" size="sm">
+            Expires {new Date(request.expires_at).toLocaleString()}
+          </Text>
+          <Text size="xs" fw={600}>
+            Payload digest
+          </Text>
+          <Code block>{request.payload_digest}</Code>
+        </Stack>
+      </Paper>
+      {children}
+      {enabled ? (
+        <Group>
+          {page.entity.actions.some(
+            (action) => action.name === confirmation,
+          ) && (
+            <Button
+              loading={change.isPending}
+              onClick={() => change.mutate(confirmation)}
+            >
+              {guidance
+                ? "Approve these changes for the listed projects"
+                : "Approve once"}
+            </Button>
+          )}
+          {(guidance
+            ? Boolean(linked)
+            : page.entity.actions.some(
+                (action) => action.name === Decision.Reject,
+              )) && (
+            <Button
+              color="red"
+              variant="light"
+              disabled={change.isPending}
+              onClick={() => change.mutate(Decision.Reject)}
+            >
+              Reject
+            </Button>
+          )}
+        </Group>
+      ) : (
+        <Alert>
+          There is no decision available for this request. Return to the
+          original task to check its status.
+        </Alert>
+      )}
+    </Stack>
+  );
+}

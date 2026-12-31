@@ -1,0 +1,406 @@
+import {
+  useMantineTheme,
+  ActionIcon,
+  Alert,
+  Badge,
+  Button,
+  Divider,
+  Drawer,
+  Group,
+  Indicator,
+  Loader,
+  Menu,
+  Paper,
+  SegmentedControl,
+  Stack,
+  Text,
+  Title,
+} from "@mantine/core";
+import { useDisclosure, useMediaQuery } from "@mantine/hooks";
+import { notifications } from "@mantine/notifications";
+import {
+  IconBell,
+  IconBellExclamation,
+  IconLogout,
+  IconUserCircle,
+} from "@tabler/icons-react";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { EmbeddedLink, type Entity, type Target } from "@siren-js/client";
+import { useState, type ReactElement } from "react";
+import {
+  BrowserContract,
+  Destination,
+  InboxFilter,
+  InboxOperation,
+  InboxParameter,
+  QueryScope,
+  Receipt,
+  Refresh,
+  Relation,
+  WorkKind,
+  type Notice,
+} from "../client/BrowserContract";
+import { useAccount, type Account } from "./providers/SessionProvider";
+
+type InboxProps = {
+  follow: (target: Target) => void;
+};
+type Page = { entity: Entity; items: Notice[] };
+type Update = {
+  operation: InboxOperation;
+  entity: Entity;
+  values: Record<string, string>;
+};
+class InboxClient {
+  readonly contract = new BrowserContract();
+  constructor(readonly account: Account) {}
+  async page(target: string, signal: AbortSignal): Promise<Page> {
+    const entity = await this.account.client.get(target, { signal });
+    const meta = this.contract.page.parse(entity.properties);
+    if (
+      meta.has_more &&
+      !entity.links.some((link) => link.rel.includes(Relation.Next))
+    )
+      throw new Error("Missing next page.");
+    const items = entity.entities.map((item) => {
+      if (item instanceof EmbeddedLink) throw new Error("Missing inbox entry.");
+      return this.contract.item.parse(item.properties);
+    });
+    return { entity, items };
+  }
+  async update({ operation, entity, values }: Update): Promise<void> {
+    await this.account.client.execute(
+      this.contract.action(entity, operation),
+      values,
+    );
+  }
+}
+
+export function UserMenu(): ReactElement {
+  const account = useAccount();
+  const logout = useMutation({
+    mutationFn: account.signOut,
+    retry: false,
+    onError: () =>
+      notifications.show({
+        color: "red",
+        message: "Sign-out failed. Try again.",
+      }),
+  });
+  return (
+    <Menu position="bottom-end">
+      <Menu.Target>
+        <ActionIcon
+          aria-label={`Account for ${account.username}`}
+          variant="subtle"
+          color="gray"
+          size="lg"
+          loading={logout.isPending}
+        >
+          <IconUserCircle />
+        </ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Label>{account.username}</Menu.Label>
+        <Menu.Item
+          leftSection={<IconLogout size={16} />}
+          onClick={() => logout.mutate()}
+        >
+          Sign out
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
+
+export function NotificationBell(props: InboxProps): ReactElement {
+  const account = useAccount();
+  const [opened, drawer] = useDisclosure();
+  const [api] = useState(() => new InboxClient(account));
+  const summary = useQuery({
+    queryKey: [
+      QueryScope.Inbox,
+      account.id,
+      QueryScope.Summary,
+      account.summary,
+    ],
+    queryFn: async ({ signal }) =>
+      api.contract.summary.parse(
+        (await account.client.get(account.summary, { signal })).properties,
+      ),
+    retry: false,
+    refetchInterval: Refresh.Summary,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
+  const label = summary.isError
+    ? "Notifications unavailable"
+    : summary.isPending
+      ? "Loading notifications"
+      : `Notifications, ${summary.data.pending_count} pending requests`;
+  return (
+    <>
+      <Indicator
+        color="red"
+        size={17}
+        disabled={!summary.data || summary.data.pending_count === 0}
+        label={summary.data && summary.data.pending_count}
+      >
+        <ActionIcon
+          size="lg"
+          variant="subtle"
+          color={summary.isError ? "red" : "gray"}
+          aria-label={label}
+          title={label}
+          onClick={() => {
+            drawer.open();
+            void summary.refetch();
+          }}
+        >
+          {summary.isError ? (
+            <IconBellExclamation size={21} />
+          ) : (
+            <IconBell size={21} />
+          )}
+        </ActionIcon>
+      </Indicator>
+      <NotificationDrawer
+        {...props}
+        api={api}
+        opened={opened}
+        close={drawer.close}
+        label={label}
+      />
+    </>
+  );
+}
+
+function NotificationDrawer({
+  api,
+  opened,
+  close,
+  label,
+  follow,
+}: InboxProps & {
+  api: InboxClient;
+  opened: boolean;
+  close: () => void;
+  label: string;
+}): ReactElement {
+  const account = api.account;
+  const [filter, setFilter] = useState(InboxFilter.Pending);
+  const theme = useMantineTheme();
+  const narrow = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
+  const queries = useQueryClient();
+  const url = new URL(account.inbox);
+  url.searchParams.set(InboxParameter.Filter, filter);
+  url.searchParams.set(InboxParameter.Limit, String(account.pageLimit));
+  const pages = useInfiniteQuery({
+    queryKey: [QueryScope.Inbox, account.id, QueryScope.Page, url.href],
+    enabled: opened,
+    initialPageParam: url.href,
+    queryFn: ({ signal, pageParam }) => api.page(pageParam, signal),
+    retry: false,
+    getNextPageParam: ({ entity }) => {
+      const next = entity.links.find((link) =>
+        link.rel.includes(Relation.Next),
+      );
+      if (next) return next.href.toString();
+      return undefined;
+    },
+  });
+  const change = useMutation({
+    mutationFn: (update: Update) => api.update(update),
+    retry: false,
+    onSuccess: () =>
+      queries.invalidateQueries({ queryKey: [QueryScope.Inbox, account.id] }),
+    onError: () =>
+      notifications.show({
+        color: "red",
+        message:
+          "Could not change read status. Refresh the inbox and try again.",
+      }),
+  });
+  const first = pages.data && pages.data.pages[0];
+  return (
+    <Drawer
+      opened={opened}
+      onClose={close}
+      title={
+        <Title order={2} size="h3">
+          Notifications
+        </Title>
+      }
+      size={narrow ? "100%" : "md"}
+      position="right"
+      returnFocus
+    >
+      <Stack>
+        <Text size="sm" c="dimmed" aria-live="polite">
+          {label}
+        </Text>
+        <SegmentedControl
+          aria-label="Filter inbox"
+          fullWidth
+          value={filter}
+          onChange={(value) => setFilter(api.contract.pageFilter.parse(value))}
+          data={[
+            { label: "Pending", value: InboxFilter.Pending },
+            { label: "Unread", value: InboxFilter.Unread },
+            { label: "All", value: InboxFilter.All },
+          ]}
+        />
+        {first && (
+          <Button
+            variant="subtle"
+            size="compact-sm"
+            disabled={change.isPending}
+            onClick={() =>
+              change.mutate({
+                operation: InboxOperation.AllRead,
+                entity: first.entity,
+                values: {},
+              })
+            }
+          >
+            Mark all read
+          </Button>
+        )}
+        {pages.isPending ? (
+          <Loader aria-label="Loading notifications" />
+        ) : pages.isError ? (
+          <Alert color="red" title="Unable to load the inbox">
+            <Button variant="light" onClick={() => void pages.refetch()}>
+              Retry
+            </Button>
+          </Alert>
+        ) : (
+          <NotificationList
+            pages={pages.data.pages}
+            busy={change.isPending}
+            change={(update) => change.mutateAsync(update)}
+            open={(href) => {
+              close();
+              follow(href);
+            }}
+          />
+        )}
+        {pages.hasNextPage && (
+          <Button
+            variant="default"
+            loading={pages.isFetchingNextPage}
+            onClick={() => void pages.fetchNextPage()}
+          >
+            Load more
+          </Button>
+        )}
+      </Stack>
+    </Drawer>
+  );
+}
+
+type ItemControls = {
+  busy: boolean;
+  change: (update: Update) => Promise<void>;
+  open: (href: string) => void;
+};
+function NotificationList({
+  pages,
+  ...controls
+}: ItemControls & { pages: Page[] }): ReactElement {
+  const rows = pages.flatMap((page) =>
+    page.items.map((notice) => (
+      <NotificationItem
+        key={JSON.stringify(notice.entry.key)}
+        notice={notice}
+        entity={page.entity}
+        {...controls}
+      />
+    )),
+  );
+  return rows.length ? (
+    <Stack gap="sm">{rows}</Stack>
+  ) : (
+    <Text ta="center" py="xl" c="dimmed">
+      No notifications in this view.
+    </Text>
+  );
+}
+
+function NotificationItem({
+  notice,
+  entity,
+  change,
+  open,
+  busy,
+}: ItemControls & { notice: Notice; entity: Entity }): ReactElement {
+  const { entry, receipt } = notice;
+  const [expanded, setExpanded] = useState(false);
+  const read = receipt.kind === Receipt.Read;
+  const toggle = () =>
+    change({
+      operation: read ? InboxOperation.Unread : InboxOperation.Read,
+      entity,
+      values: entry.key,
+    });
+  async function inspect(): Promise<void> {
+    if (!read) await toggle();
+    if (entry.destination.kind === Destination.Link)
+      open(entry.destination.href.slice(1));
+    else setExpanded(true);
+  }
+  return (
+    <Paper p="md" radius="md" withBorder component="article">
+      <Stack gap="xs">
+        <Group justify="space-between">
+          <Text fw={600}>{entry.title}</Text>
+          {entry.work.kind === WorkKind.Request && (
+            <Badge variant="light">{entry.work.state}</Badge>
+          )}
+        </Group>
+        <Text size="sm" lineClamp={expanded ? 0 : 3}>
+          {entry.description}
+        </Text>
+        <Text size="xs" c="dimmed">
+          {new Date(entry.created_at).toLocaleString()}
+        </Text>
+        {entry.work.kind === WorkKind.Request && (
+          <Text size="xs">
+            Expiry · {new Date(entry.work.expires_at).toLocaleString()}
+          </Text>
+        )}
+        <Text size="xs" fw={500}>
+          {receipt.kind === Receipt.Read
+            ? `Read · ${new Date(receipt.read_at).toLocaleString()}`
+            : "Unread"}
+        </Text>
+        <Divider />
+        <Group justify="space-between">
+          <Button
+            size="xs"
+            variant="light"
+            disabled={busy}
+            onClick={() => void inspect().catch(() => setExpanded(false))}
+          >
+            {entry.destination.kind === Destination.Link
+              ? "Open"
+              : "View message"}
+          </Button>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            disabled={busy}
+            onClick={() => void toggle().catch(() => setExpanded(false))}
+          >
+            {read ? "Mark unread" : "Mark read"}
+          </Button>
+        </Group>
+      </Stack>
+    </Paper>
+  );
+}

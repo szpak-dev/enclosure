@@ -3,6 +3,16 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict
 
 
+class ActorPermission(StrEnum):
+    ALL = "*"
+    PERSONAL = "security.personal_session"
+    APPROVE = "security.approve_operation"
+    MUTATE = "security.invoke_mutation"
+    READ = "security.invoke_read"
+    DESTRUCTIVE = "security.invoke_destructive"
+    AUDIT = "security.view_audit_event"
+
+
 class ActorKind(StrEnum):
     HUMAN = "human"
     SERVICE = "service"
