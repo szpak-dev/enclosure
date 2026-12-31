@@ -1,7 +1,8 @@
 import { Alert, AppShell, Button, Stack } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import type { Target } from "@siren-js/client";
-import { useMemo, type ReactElement } from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactElement } from "react";
+import { ResourceClass } from "../client/BrowserContract";
 import { useAccount } from "./providers/SessionProvider";
 import { NotificationBell, UserMenu } from "./Inbox";
 import { navigationGroups } from "../ui/siren/SirenNavigationModel";
@@ -24,6 +25,21 @@ export function App({ rootTarget }: AppProps): ReactElement {
     { close: closeNavigation, toggle: toggleNavigation },
   ] = useDisclosure();
   const state = useSirenBrowser(client, rootTarget);
+  const reviewer = useRef(account.canApprove);
+  useLayoutEffect(() => {
+    if (reviewer.current === account.canApprove) return;
+    reviewer.current = account.canApprove;
+    if (state.targetIsRoot) return;
+    const { page } = state;
+    if (
+      page.kind === "loading" ||
+      (page.kind === "ready" &&
+        (page.entity.class.includes(ResourceClass.Approval) ||
+          page.entity.class.includes(ResourceClass.Guidance) ||
+          page.entity.class.includes(ResourceClass.PendingApproval)))
+    )
+      state.retry();
+  }, [account.canApprove, state]);
   const groups = useMemo(
     () =>
       navigationGroups(

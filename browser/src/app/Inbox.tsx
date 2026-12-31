@@ -69,7 +69,10 @@ type Update = {
 };
 class InboxClient {
   readonly contract = new BrowserContract();
-  constructor(readonly account: Account) {}
+  readonly item: ReturnType<BrowserContract["item"]>;
+  constructor(readonly account: Account) {
+    this.item = this.contract.item(account.itemIdLimit);
+  }
   async page(target: string, signal: AbortSignal): Promise<Page> {
     const entity = await this.account.client.get(target, { signal });
     const meta = this.contract.page.parse(entity.properties);
@@ -80,7 +83,7 @@ class InboxClient {
       throw new Error("Missing next page.");
     const items = entity.entities.map((item) => {
       if (item instanceof EmbeddedLink) throw new Error("Missing inbox entry.");
-      return this.contract.item.parse(item.properties);
+      return this.item.parse(item.properties);
     });
     return { entity, items };
   }

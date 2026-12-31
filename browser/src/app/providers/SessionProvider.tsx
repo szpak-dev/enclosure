@@ -35,6 +35,7 @@ export type Account = {
   summary: string;
   inbox: string;
   pageLimit: number;
+  itemIdLimit: number;
   client: SirenClient;
   canApprove: boolean;
   approvals: string;
@@ -196,6 +197,7 @@ class SessionGateway {
       canApprove: session.can_approve,
       approvals,
       pageLimit: this.shell.pageLimit,
+      itemIdLimit: this.shell.itemIdLimit,
       signOut: async (): Promise<void> => {
         await client.session(this.shell.logoutTarget, {});
         if (!client.active) return;

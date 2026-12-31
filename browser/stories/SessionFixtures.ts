@@ -9,6 +9,7 @@ export const shell: BrowserShell = {
   inboxTarget: "/stories/inbox",
   approvalsTarget: "/stories/approvals",
   pageLimit: 10,
+  itemIdLimit: 255,
   csrfCookie: "storybook_csrf",
   csrfHeader: "X-Storybook-CSRF",
 };

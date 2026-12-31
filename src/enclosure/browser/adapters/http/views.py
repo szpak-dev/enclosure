@@ -18,6 +18,7 @@ class BrowserIndexView(TemplateView):
         context["approvals_target"] = navigation.browser_target(ApprovalOperation.FIND).removeprefix("#")
         context["inbox_target"] = navigation.browser_target(InboxOperation.FIND).removeprefix("#")
         context["page_limit"] = NoticeLimit.DEFAULT
+        context["item_id_limit"] = NoticeLimit.ITEM_ID
         context["csrf_cookie"] = settings.CSRF_COOKIE_NAME
         context["csrf_header"] = settings.CSRF_HEADER_NAME.removeprefix("HTTP_").replace("_", "-")
         context["siren_root"] = settings.SIRENITY_ROOT

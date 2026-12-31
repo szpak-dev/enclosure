@@ -15,6 +15,7 @@ import type { ReactElement, ReactNode } from "react";
 import {
   ApprovalState,
   BrowserContract,
+  type ReviewDecision,
   Decision,
   MutationNetwork,
   QueryScope,
@@ -40,19 +41,37 @@ export function ApprovalRequestPage(props: SirenEntityProps): ReactElement {
   );
 }
 
-export function DecisionPanel({
-  page,
-  guidance,
-  children,
-}: {
+type DecisionProps = {
   page: SirenEntityProps;
   guidance: boolean;
   children: (state: ApprovalState) => ReactNode;
-}): ReactElement {
+};
+
+export function DecisionPanel(props: DecisionProps): ReactElement {
   const contract = new BrowserContract();
-  const data = guidance
-    ? contract.guidance.parse(page.entity.properties)
-    : contract.inspection.parse(page.entity.properties);
+  const schema = props.guidance ? contract.guidance : contract.inspection;
+  const result = schema.safeParse(props.page.entity.properties);
+  if (!result.success)
+    return (
+      <Alert color="red" role="alert" title="Unable to display this review">
+        <Button variant="light" onClick={props.page.onRefresh}>
+          Retry
+        </Button>
+      </Alert>
+    );
+  return <ReviewDetails {...props} data={result.data} contract={contract} />;
+}
+
+function ReviewDetails({
+  page,
+  guidance,
+  children,
+  data,
+  contract,
+}: DecisionProps & {
+  data: ReviewDecision;
+  contract: BrowserContract;
+}): ReactElement {
   const { request } = data;
   const execution = useSirenActionExecution();
   const account = useAccount();

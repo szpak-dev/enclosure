@@ -115,6 +115,7 @@ export const browserShell = z.object({
   summaryTarget: z.string().min(1),
   inboxTarget: z.string().min(1),
   approvalsTarget: z.string().min(1),
+  itemIdLimit: z.coerce.number().int().positive(),
   pageLimit: z.coerce.number().int().positive(),
   csrfCookie: z.string().min(1),
   csrfHeader: z.string().min(1),
@@ -145,39 +146,46 @@ export class BrowserContract {
         !value.startsWith("#//") &&
         !value.includes("\\"),
     );
-  readonly item = z.object({
-    entry: z.object({
-      key: z.object({
-        source: z.enum(NoticeProvider),
-        item_id: z.string().min(1),
+  readonly item = (itemIdLimit: number) =>
+    z.object({
+      entry: z.object({
+        key: z.object({
+          source: z.enum(NoticeProvider),
+          item_id: z
+            .string()
+            .min(1)
+            .refine(
+              (id) =>
+                !id.includes("\0") && Array.from(id).length <= itemIdLimit,
+            ),
+        }),
+        title: z.string(),
+        description: z.string(),
+        created_at: z.iso.datetime({ offset: true }),
+        work: z.discriminatedUnion("kind", [
+          z.object({ kind: z.literal(WorkKind.Information) }),
+          z.object({
+            kind: z.literal(WorkKind.Request),
+            state: z.enum(RequestStatus),
+            expires_at: z.iso.datetime({ offset: true }),
+          }),
+        ]),
+        destination: z.discriminatedUnion("kind", [
+          z.object({ kind: z.literal(Destination.Inline) }),
+          z.object({
+            kind: z.literal(Destination.Link),
+            href: this.browserTarget,
+          }),
+        ]),
       }),
-      title: z.string(),
-      description: z.string(),
-      created_at: z.iso.datetime({ offset: true }),
-      work: z.discriminatedUnion("kind", [
-        z.object({ kind: z.literal(WorkKind.Information) }),
+      receipt: z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal(Receipt.Unread) }),
         z.object({
-          kind: z.literal(WorkKind.Request),
-          state: z.enum(RequestStatus),
-          expires_at: z.iso.datetime({ offset: true }),
+          kind: z.literal(Receipt.Read),
+          read_at: z.iso.datetime({ offset: true }),
         }),
       ]),
-      destination: z.discriminatedUnion("kind", [
-        z.object({ kind: z.literal(Destination.Inline) }),
-        z.object({
-          kind: z.literal(Destination.Link),
-          href: this.browserTarget,
-        }),
-      ]),
-    }),
-    receipt: z.discriminatedUnion("kind", [
-      z.object({ kind: z.literal(Receipt.Unread) }),
-      z.object({
-        kind: z.literal(Receipt.Read),
-        read_at: z.iso.datetime({ offset: true }),
-      }),
-    ]),
-  });
+    });
   readonly pageFilter = z.enum(InboxFilter);
   readonly page = z.object({
     has_more: z.boolean(),
@@ -236,6 +244,9 @@ export class BrowserContract {
     return action;
   }
 }
-export type Notice = z.infer<BrowserContract["item"]>;
+export type Notice = z.infer<ReturnType<BrowserContract["item"]>>;
+export type ReviewDecision = z.infer<
+  BrowserContract["inspection"] | BrowserContract["guidance"]
+>;
 export type PendingApproval = z.infer<BrowserContract["pendingApproval"]>;
 export type Approval = z.infer<BrowserContract["approval"]>;
