@@ -106,6 +106,13 @@ class Delivery:
 
 
 @dataclass(frozen=True)
+class ReviewWindow:
+    item_ids: tuple[str, ...]
+    unread_ids: tuple[str, ...]
+    as_of: datetime
+
+
+@dataclass(frozen=True)
 class ReviewSummary:
-    pending_ids: tuple[str, ...]
+    pending_count: int
     unread_count: int

@@ -110,7 +110,7 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
 
   const generation = requestId.current;
   const retry = () => {
-    if (generation !== requestId.current) return;
+    if (!client.active || generation !== requestId.current) return;
     if (targetIsRoot) {
       void loadRoot(true);
     } else {
@@ -122,7 +122,7 @@ export function useSirenBrowser(client: SirenClient, rootTarget: Target) {
     try {
       const generation = requestId.current;
       const response = await client.execute(action, values);
-      if (generation !== requestId.current) return;
+      if (!client.active || generation !== requestId.current) return;
       if (response.kind === "entity") {
         setResource({ kind: "ready", entity: response.entity });
       } else if (targetIsRoot) {

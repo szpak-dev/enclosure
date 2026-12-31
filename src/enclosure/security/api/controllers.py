@@ -9,9 +9,9 @@ from sirenity import SirenFollowUp, SirenScope, siren_follow_ups
 
 from ...shared.contracts.session import AnonymousSession, AuthenticatedSession, LoginCredentials
 from ...shared.http.authentication import RequestIdentity
-from ...shared.http.operations import ApprovalOperation, OperationAudience, SessionOperation
+from ...shared.http.operations import ApprovalOperation, OperationAudience, ResourceReadErrors, SessionOperation
 from ...shared.http.permissions import ApprovalPermission, AuditPermission
-from ...shared.schemas import ApiError
+from ...shared.schemas import ApiError, AuthenticationFailure, AuthorizationFailure, InvalidInput
 from ..services.facade import SecurityService
 from . import schemas
 
@@ -20,7 +20,7 @@ from . import schemas
 class SessionController(ControllerBase):
     @route.get(
         "",
-        response=schemas.SessionStatus,
+        response={HTTPStatus.OK: schemas.SessionStatus, HTTPStatus.UNAUTHORIZED: AuthenticationFailure},
         operation_id=SessionOperation.CURRENT.value,
         url_name=SessionOperation.CURRENT.value,
         description="Discover the current browser session and initialize CSRF protection.",
@@ -36,7 +36,14 @@ class SessionController(ControllerBase):
 
     @route.post(
         "/login",
-        response={HTTPStatus.OK: AuthenticatedSession, HTTPStatus.TOO_MANY_REQUESTS: schemas.LoginLockout},
+        response={
+            HTTPStatus.OK: AuthenticatedSession,
+            HTTPStatus.BAD_REQUEST: ApiError,
+            HTTPStatus.UNAUTHORIZED: AuthenticationFailure,
+            HTTPStatus.FORBIDDEN: AuthenticationFailure,
+            HTTPStatus.UNPROCESSABLE_ENTITY: InvalidInput,
+            HTTPStatus.TOO_MANY_REQUESTS: schemas.LoginLockout,
+        },
         operation_id=SessionOperation.LOGIN.value,
         url_name=SessionOperation.LOGIN.value,
         description="Authenticate this browser with a username and password.",
@@ -51,7 +58,11 @@ class SessionController(ControllerBase):
 
     @route.post(
         "/logout",
-        response=AnonymousSession,
+        response={
+            HTTPStatus.OK: AnonymousSession,
+            HTTPStatus.UNAUTHORIZED: AuthenticationFailure,
+            HTTPStatus.FORBIDDEN: AuthenticationFailure,
+        },
         operation_id=SessionOperation.LOGOUT.value,
         url_name=SessionOperation.LOGOUT.value,
         description="End the current browser session.",
@@ -77,6 +88,7 @@ class ApprovalController(ControllerBase):
         summary="Get an approval request",
         description="Return the exact actor, operation, target, payload digest, expiry, and current resolution state.",
     )
+    @ResourceReadErrors().declare
     def get(
         self,
         request: HttpRequest,
@@ -98,12 +110,13 @@ class ApprovalController(ControllerBase):
                 scope=SirenScope.ENTITY,
             )
         },
-        status=200,
+        status=HTTPStatus.OK,
         response=schemas.GuidanceDecision,
         operation_id=ApprovalOperation.READ.value,
         summary="Inspect the proposed guidance change",
         description="Read the change, scopes, published references and affected projects before approval.",
     )
+    @ResourceReadErrors().declare
     def review(
         self,
         request: HttpRequest,
@@ -124,8 +137,12 @@ class ApprovalController(ControllerBase):
         "/guidance-reviews/{approval_request_id}/approve",
         response={
             HTTPStatus.OK: schemas.ApprovalRequest,
+            HTTPStatus.BAD_REQUEST: ApiError,
+            HTTPStatus.UNAUTHORIZED: AuthenticationFailure,
+            HTTPStatus.FORBIDDEN: AuthorizationFailure,
             HTTPStatus.NOT_FOUND: ApiError,
             HTTPStatus.CONFLICT: ApiError,
+            HTTPStatus.UNPROCESSABLE_ENTITY: InvalidInput,
         },
         operation_id=ApprovalOperation.CONFIRM.value,
         summary="Confirm a reviewed guidance scope",
@@ -149,8 +166,11 @@ class ApprovalController(ControllerBase):
         "/{approval_request_id}/approvals",
         response={
             HTTPStatus.OK: schemas.ApprovalRequest,
+            HTTPStatus.UNAUTHORIZED: AuthenticationFailure,
+            HTTPStatus.FORBIDDEN: AuthorizationFailure,
             HTTPStatus.NOT_FOUND: ApiError,
             HTTPStatus.CONFLICT: ApiError,
+            HTTPStatus.UNPROCESSABLE_ENTITY: InvalidInput,
         },
         operation_id=ApprovalOperation.APPROVE.value,
         summary="Approve an operation once",
@@ -172,8 +192,11 @@ class ApprovalController(ControllerBase):
         "/{approval_request_id}/rejections",
         response={
             HTTPStatus.OK: schemas.ApprovalRequest,
+            HTTPStatus.UNAUTHORIZED: AuthenticationFailure,
+            HTTPStatus.FORBIDDEN: AuthorizationFailure,
             HTTPStatus.NOT_FOUND: ApiError,
             HTTPStatus.CONFLICT: ApiError,
+            HTTPStatus.UNPROCESSABLE_ENTITY: InvalidInput,
         },
         operation_id=ApprovalOperation.REJECT.value,
         summary="Reject an operation",

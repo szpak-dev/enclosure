@@ -10,9 +10,9 @@ from sirenity import SirenSourceInput, siren_pagination
 from ...shared.contracts.actor import Actor
 from ...shared.contracts.notifications import NoticeKey, NoticeProvider
 from ...shared.http.authentication import RequestIdentity
-from ...shared.http.operations import InboxOperation, OperationAudience
+from ...shared.http.operations import InboxOperation, OperationAudience, ResourceReadErrors
 from ...shared.http.permissions import PersonalPermission
-from ...shared.schemas import ApiError
+from ...shared.schemas import ApiError, AuthenticationFailure, InvalidInput
 from ..services.facade import InboxFilter, InboxItem, InboxPage, InboxQuery, InboxSummary, NotificationsService
 from . import schemas
 
@@ -38,6 +38,7 @@ class NotificationsController(ControllerBase):
         summary="List notifications",
     )
     @OperationAudience.BROWSER.mark
+    @ResourceReadErrors().declare
     def find(
         self,
         request: HttpRequest,
@@ -50,7 +51,10 @@ class NotificationsController(ControllerBase):
 
     @route.get(
         "/summary",
-        response=InboxSummary,
+        response={
+            HTTPStatus.OK: InboxSummary,
+            HTTPStatus.UNAUTHORIZED: AuthenticationFailure,
+        },
         operation_id=InboxOperation.SUMMARY.value,
         url_name=InboxOperation.SUMMARY.value,
         description="Count visible pending requests separately from unread notices.",
@@ -62,7 +66,11 @@ class NotificationsController(ControllerBase):
 
     @route.post(
         "/read-all",
-        response=InboxSummary,
+        response={
+            HTTPStatus.OK: InboxSummary,
+            HTTPStatus.UNAUTHORIZED: AuthenticationFailure,
+            HTTPStatus.FORBIDDEN: AuthenticationFailure,
+        },
         operation_id=InboxOperation.READ_ALL.value,
         description="Record read transitions for visible unread items in this session.",
         summary="Mark all visible items read",
@@ -73,12 +81,13 @@ class NotificationsController(ControllerBase):
 
     @route.get(
         "/item",
-        response={HTTPStatus.OK: InboxItem, HTTPStatus.NOT_FOUND: ApiError},
+        response=InboxItem,
         operation_id=InboxOperation.GET.value,
         description="Read one accessible delivery without recording a read transition.",
         summary="Get a notification",
     )
     @OperationAudience.BROWSER.mark
+    @ResourceReadErrors().declare
     def get(
         self,
         request: HttpRequest,
@@ -89,7 +98,14 @@ class NotificationsController(ControllerBase):
 
     @route.post(
         "/read",
-        response={HTTPStatus.OK: InboxItem, HTTPStatus.NOT_FOUND: ApiError},
+        response={
+            HTTPStatus.OK: InboxItem,
+            HTTPStatus.BAD_REQUEST: ApiError,
+            HTTPStatus.UNAUTHORIZED: AuthenticationFailure,
+            HTTPStatus.FORBIDDEN: AuthenticationFailure,
+            HTTPStatus.NOT_FOUND: ApiError,
+            HTTPStatus.UNPROCESSABLE_ENTITY: InvalidInput,
+        },
         operation_id=InboxOperation.READ.value,
         description="Record a read time for this recipient if unread.",
         summary="Mark read",
@@ -104,7 +120,14 @@ class NotificationsController(ControllerBase):
 
     @route.post(
         "/unread",
-        response={HTTPStatus.OK: InboxItem, HTTPStatus.NOT_FOUND: ApiError},
+        response={
+            HTTPStatus.OK: InboxItem,
+            HTTPStatus.BAD_REQUEST: ApiError,
+            HTTPStatus.UNAUTHORIZED: AuthenticationFailure,
+            HTTPStatus.FORBIDDEN: AuthenticationFailure,
+            HTTPStatus.NOT_FOUND: ApiError,
+            HTTPStatus.UNPROCESSABLE_ENTITY: InvalidInput,
+        },
         operation_id=InboxOperation.UNREAD.value,
         description="Make a notification unread without removing read history.",
         summary="Mark unread",

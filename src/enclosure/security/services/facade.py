@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from wireup import injectable
 
 from ...shared.contracts.guidance import GuidanceChange, GuidanceImpact, GuidancePreview
-from ...shared.contracts.notifications import NoticeKey, NotificationEntry, ReviewSummary
+from ...shared.contracts.notifications import NoticeKey, NotificationEntry, ReviewSummary, ReviewWindow
 from ...shared.contracts.session import AnonymousSession, AuthenticatedSession, LoginCredentials, SessionBackend
 from .actors import Actor
 from .approvals import ApprovalRequirement, ApprovalView
@@ -41,8 +41,8 @@ class SecurityService:
     def retry_review(self, request_id: str) -> None:
         self.audience.retry_review(request_id)
 
-    def review_summary(self, actor: Actor, unread_ids: tuple[str, ...]) -> ReviewSummary:
-        return self.audience.summary(actor, unread_ids)
+    def review_summary(self, actor: Actor, window: ReviewWindow) -> ReviewSummary:
+        return self.audience.summary(actor, window)
 
     def review_entries(self, actor: Actor, keys: tuple[NoticeKey, ...]) -> tuple[NotificationEntry, ...]:
         return self.audience.entries(actor, keys)

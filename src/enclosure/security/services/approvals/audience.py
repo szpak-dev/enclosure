@@ -15,6 +15,7 @@ from ....shared.contracts.notifications import (
     RequestStatus,
     RequestWork,
     ReviewSummary,
+    ReviewWindow,
 )
 from ....shared.http.operations import ApprovalOperation
 from ....shared.siren.service import SirenConfigurationService
@@ -55,10 +56,10 @@ class ReviewAudience:
             audience_change,
         ).emit()
 
-    def summary(self, actor: Actor, unread_ids: tuple[str, ...]) -> ReviewSummary:
+    def summary(self, actor: Actor, window: ReviewWindow) -> ReviewSummary:
         if not self.decisions.can_review(actor):
-            return ReviewSummary((), 0)
-        return self.repository.summary(actor.id, unread_ids, timezone.now())
+            return ReviewSummary(0, 0)
+        return self.repository.summary(actor.id, window)
 
     def entries(self, actor: Actor, keys: tuple[NoticeKey, ...]) -> tuple[NotificationEntry, ...]:
         self.decisions.require_session(actor)

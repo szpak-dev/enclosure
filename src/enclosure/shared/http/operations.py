@@ -5,7 +5,7 @@ from http import HTTPStatus
 from ninja.operation import Operation
 from ninja.utils import contribute_operation_callback
 
-from ..schemas import ApiError, ErrorResponse, InvalidInput
+from ..schemas import ApiError, AuthenticationFailure, ErrorResponse, InvalidInput
 
 
 class SessionOperation(StrEnum):
@@ -42,14 +42,25 @@ class OperationAudience(StrEnum):
         if operation.openapi_extra is None:
             operation.openapi_extra = {}
         operation.openapi_extra[self.value] = True
-        operation.response_models.setdefault(HTTPStatus.UNAUTHORIZED, ErrorResponse[ApiError])
-        operation.response_models.setdefault(HTTPStatus.FORBIDDEN, ErrorResponse[ApiError])
-        if operation.models:
-            operation.response_models.setdefault(HTTPStatus.UNPROCESSABLE_ENTITY, ErrorResponse[InvalidInput])
+
+
+class ResourceReadErrors:
+    def declare[**P, R](self, view: Callable[P, R]) -> Callable[P, R]:
+        contribute_operation_callback(view, self.responses)
+        return view
+
+    def responses(self, operation: Operation) -> None:
+        operation.response_models.update(
+            {
+                HTTPStatus.UNAUTHORIZED: ErrorResponse[AuthenticationFailure],
+                HTTPStatus.NOT_FOUND: ErrorResponse[ApiError],
+                HTTPStatus.UNPROCESSABLE_ENTITY: ErrorResponse[InvalidInput],
+            }
+        )
 
 
 class SessionHeader(StrEnum):
-    RETRY_AFTER = "Retry-After"
+    CONTENT_TYPE = "Content-Type"
     CSRF_REFRESH = "X-CSRF-Refresh"
     USER = "X-Session-User"
     FETCH_MODE = "Sec-Fetch-Mode"

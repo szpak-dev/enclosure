@@ -3,13 +3,13 @@ from datetime import datetime
 
 from django.contrib.auth.models import User
 from django.db import connection, transaction
-from django.db.models import Case, CharField, Exists, F, OuterRef, Q, QuerySet, Value, When
+from django.db.models import Case, CharField, Count, Exists, F, OuterRef, Q, QuerySet, Value, When
 from django.utils import timezone
 from wireup import injectable
 
 from ....shared.contracts.actor import ReviewerPermissions
 from ....shared.contracts.guidance import GuidanceProposal
-from ....shared.contracts.notifications import ReviewSummary
+from ....shared.contracts.notifications import ReviewSummary, ReviewWindow
 from ...errors import ApprovalReason, ApprovalResolutionError, SecurityApprovalRequiredError
 from ...models import ApprovalConsumption, ApprovalRequest, ApprovalResolution, GuidanceReview, ReviewerAssignment
 from ...operations import AuthenticationBackend
@@ -24,26 +24,32 @@ class DjangoApprovalRepository(ApprovalRepository):
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [scope.model_dump_json()])
 
-    @transaction.atomic
-    def assign_reviewers(self, request_id: str) -> tuple[str, ...]:
-        request = ApprovalRequest.objects.select_for_update().get(pk=request_id)
-        if request.assignments.exists() or self.state(request_id) != ApprovalState.PENDING:
-            return ()
+    def eligible_reviewers(self) -> QuerySet[User]:
         eligible = User.objects.filter(is_active=True)
         for permission in ReviewerPermissions().required:
             eligible = eligible.filter(
                 pk__in=User.objects.with_perm(permission, backend=AuthenticationBackend.PERMISSIONS)
             )
-        recipients = tuple(str(pk) for pk in eligible.values_list("pk", flat=True))
+        return eligible
+
+    @transaction.atomic
+    def assign_reviewers(self, request_id: str) -> tuple[str, ...]:
+        request = ApprovalRequest.objects.select_for_update().get(pk=request_id)
+        if request.assignments.exists() or self.state(request_id) != ApprovalState.PENDING:
+            return ()
+        recipients = tuple(str(pk) for pk in self.eligible_reviewers().values_list("pk", flat=True))
         ReviewerAssignment.objects.bulk_create(
             [ReviewerAssignment(request_id=request_id, recipient_id=uid) for uid in recipients]
         )
         return recipients
 
-    def summary(self, recipient_id: str, unread_ids: tuple[str, ...], now: datetime) -> ReviewSummary:
-        assigned = self.reviews(now).filter(assignments__recipient_id=recipient_id)
-        pending = assigned.filter(state=ApprovalState.PENDING).values_list("pk", flat=True)
-        return ReviewSummary(tuple(pending), assigned.filter(pk__in=unread_ids).count())
+    def summary(self, recipient_id: str, window: ReviewWindow) -> ReviewSummary:
+        assigned = self.reviews(window.as_of).filter(assignments__recipient_id=recipient_id, pk__in=window.item_ids)
+        counts = assigned.aggregate(
+            pending=Count("pk", filter=Q(state=ApprovalState.PENDING)),
+            unread=Count("pk", filter=Q(pk__in=window.unread_ids)),
+        )
+        return ReviewSummary(counts["pending"], counts["unread"])
 
     def assigned(self, recipient_id: str, request_ids: tuple[str, ...], now: datetime) -> tuple[AssignedReview, ...]:
         rows = self.reviews(now).filter(assignments__recipient_id=recipient_id, pk__in=request_ids)
@@ -141,6 +147,10 @@ class DjangoApprovalRepository(ApprovalRepository):
                 resolution__isnull=True,
             )[:1]
         )
+        ReviewerAssignment.objects.select_related("recipient").select_for_update().get(
+            request_id=request_id, recipient_id=decider_actor_id
+        )
+        self.eligible_reviewers().get(pk=decider_actor_id)
         if (
             not requests
             or requests[0].expires_at <= timezone.now()

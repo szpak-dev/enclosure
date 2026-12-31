@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 
 from ....shared.contracts.guidance import GuidanceProposal
-from ....shared.contracts.notifications import ReviewSummary
+from ....shared.contracts.notifications import ReviewSummary, ReviewWindow
 from ...models import ApprovalRequest, ApprovalResolution
 from .model import ApprovalDecisionKind, ApprovalScope, ApprovalState, AssignedReview
 
@@ -13,7 +13,7 @@ class ApprovalRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def summary(self, recipient_id: str, unread_ids: tuple[str, ...], now: datetime) -> ReviewSummary:
+    def summary(self, recipient_id: str, window: ReviewWindow) -> ReviewSummary:
         raise NotImplementedError
 
     @abstractmethod

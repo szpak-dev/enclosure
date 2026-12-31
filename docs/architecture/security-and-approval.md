@@ -27,7 +27,7 @@ Operation classes require distinct permissions:
 | Read | `security.invoke_read` |
 | Mutation | `security.invoke_mutation` |
 | Destructive | `security.invoke_destructive` |
-| Approval decision | Active human session, assignment and `security.approve_operation` |
+| Approval decision | Active human session, assignment, `security.invoke_read` and `security.approve_operation` |
 | Personal inbox | Active human session and ownership of the delivery |
 | Audit | `security.view_audit_event` |
 
@@ -81,7 +81,20 @@ can recover only replacement recipients whose deliveries still exist.
 
 ## Human review
 
-The bell counts visible pending requests. Opening the drawer leaves read state
+Security owns reviewer assignments and approval decisions. The browser currently
+opens an individual approval from its review link. It has no separate list of
+assigned approvals. A reviewer can use the link returned to the requester even
+when the source app disables notification storage.
+
+The bell beside the account menu opens Notifications. Its **Pending** filter
+shows delivered notifications for all kinds of outstanding requests. Select
+**Open** on an approval notification to follow its review link. The **Unread**
+and **All** filters also show informational notices.
+
+The bell counts visible pending requests. Notifications sends Security bounded
+groups of delivered IDs and the unread IDs in each group. Security checks
+assignments and returns counts using one expiry cutoff for the whole poll.
+Opening the drawer leaves read state
 unchanged. Opening one item records a read transition with the server time.
 Marking it unread preserves the earlier transition. A decision or expiry clears
 the pending count for all reviewers without changing anyone’s read history.
@@ -90,7 +103,9 @@ Agents can initiate work, inspect their own requests and retry the same operatio
 Scripts that previously approved through a bearer token, MCP or the development
 actor must hand the returned browser link to an assigned reviewer. The reviewer
 inspects the actor, operation, target, digest and expiry. Guidance changes also
-require confirmation of the exact reviewed scope and affected projects. Only the
+require confirmation of the exact reviewed scope and affected projects. After
+locking the request, Security locks the assignment and reviewer account and
+checks current eligibility again before recording the decision. Only the
 original requester can consume the approved operation. A stale decision returns
 a conflict and the browser reloads the review.
 

@@ -15,6 +15,7 @@ from ...shared.contracts.notifications import (
     NoticeProvider,
     NoticeWindow,
     ReadTransition,
+    ReviewWindow,
 )
 from ..errors import ConflictingEvent, NotificationUnavailable
 from ..models import BulletinMessage, NoticeDelivery, NoticeTransition, StoredEvent
@@ -73,26 +74,29 @@ class NotificationsRepository:
         rows = events.order_by("-occurred_at", "-pk").values_list("pk", "source", "item_id")[: window.limit]
         return tuple(Delivery(cursor, NoticeKey(source, item_id)) for cursor, source, item_id in rows)
 
-    def unread(self, recipient_id: str, source: NoticeProvider) -> QuerySet[StoredEvent]:
+    def with_receipts(self, recipient_id: str, source: NoticeProvider) -> QuerySet[StoredEvent]:
         latest = NoticeTransition.objects.filter(
             recipient_id=recipient_id, source=source, item_id=OuterRef("item_id")
         ).order_by("-changed_at", "-id")
-        return (
-            StoredEvent.objects.filter(source=source, deliveries__recipient_id=recipient_id)
-            .alias(last_read=Subquery(latest.values("read")[:1]))
-            .exclude(last_read=True, last_read__isnull=False)
+        return StoredEvent.objects.filter(source=source, deliveries__recipient_id=recipient_id).annotate(
+            last_read=Subquery(latest.values("read")[:1])
         )
 
     def information_unread(self, recipient_id: str) -> int:
-        return self.unread(recipient_id, NoticeProvider.INFORMATION).count()
+        return (
+            self.with_receipts(recipient_id, NoticeProvider.INFORMATION)
+            .exclude(last_read=True, last_read__isnull=False)
+            .count()
+        )
 
-    def unread_ids(self, recipient_id: str, source: NoticeProvider) -> tuple[str, ...]:
-        return tuple(self.unread(recipient_id, source).values_list("item_id", flat=True))
-
-    def count_delivered(self, recipient_id: str, source: NoticeProvider, item_ids: tuple[str, ...]) -> int:
-        return StoredEvent.objects.filter(
-            source=source, deliveries__recipient_id=recipient_id, item_id__in=item_ids
-        ).count()
+    def review_window(
+        self, recipient_id: str, source: NoticeProvider, window: NoticeWindow, as_of: datetime
+    ) -> ReviewWindow:
+        deliveries = self.with_receipts(recipient_id, source)
+        if window.after:
+            deliveries = deliveries.filter(item_id__gt=window.after)
+        rows = deliveries.order_by("item_id").values_list("item_id", "last_read")[: window.limit]
+        return ReviewWindow(tuple(key for key, _ in rows), tuple(key for key, read in rows if not read), as_of)
 
     def require_delivery(self, recipient_id: str, key: NoticeKey) -> None:
         if not NoticeDelivery.objects.filter(

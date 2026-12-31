@@ -45,6 +45,11 @@ const AccountContext = createContext<Account | SessionKind.Anonymous>(
 
 export const AccountProvider = AccountContext.Provider;
 
+export function useSessionActive(): () => boolean {
+  const account = useContext(AccountContext);
+  return () => account !== SessionKind.Anonymous && account.client.active;
+}
+
 export function useAccount(): Account {
   const account = useContext(AccountContext);
   if (account === SessionKind.Anonymous)
@@ -181,6 +186,7 @@ class SessionGateway {
       pageLimit: this.shell.pageLimit,
       signOut: async (): Promise<void> => {
         await client.session(this.shell.logoutTarget, {});
+        if (!client.active) return;
         window.history.replaceState({}, "", window.location.pathname);
         refresh();
       },

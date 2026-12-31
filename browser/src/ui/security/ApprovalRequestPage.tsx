@@ -20,6 +20,7 @@ import {
   QueryScope,
   Relation,
 } from "../../client/BrowserContract";
+import { useSessionActive } from "../../app/providers/SessionProvider";
 import { useSirenActionExecution } from "../siren/SirenActionExecution";
 import type { SirenEntityProps } from "../siren/SirenEntity";
 import { ResourcePage } from "../resource/ResourcePrimitives";
@@ -28,10 +29,12 @@ export function ApprovalRequestPage(props: SirenEntityProps): ReactElement {
   return (
     <ResourcePage title="Review operation">
       <DecisionPanel page={props} guidance={false}>
-        <Text>
-          Approval allows the original requester to retry this exact operation
-          once before it expires.
-        </Text>
+        {() => (
+          <Text>
+            Approval allows the original requester to retry this exact operation
+            once before it expires.
+          </Text>
+        )}
       </DecisionPanel>
     </ResourcePage>
   );
@@ -44,7 +47,7 @@ export function DecisionPanel({
 }: {
   page: SirenEntityProps;
   guidance: boolean;
-  children: ReactNode;
+  children: (state: ApprovalState) => ReactNode;
 }): ReactElement {
   const contract = new BrowserContract();
   const data = guidance
@@ -52,6 +55,7 @@ export function DecisionPanel({
     : contract.inspection.parse(page.entity.properties);
   const { request } = data;
   const execution = useSirenActionExecution();
+  const active = useSessionActive();
   const queries = useQueryClient();
   const confirmation = guidance ? Decision.Confirm : Decision.Approve;
   const enabled =
@@ -89,6 +93,7 @@ export function DecisionPanel({
       return decision;
     },
     onSuccess: (decision) => {
+      if (!active()) return;
       notifications.show({
         closeButtonProps: { "aria-label": "Dismiss notification" },
         color: "teal",
@@ -99,6 +104,7 @@ export function DecisionPanel({
       });
     },
     onError: () => {
+      if (!active()) return;
       notifications.show({
         closeButtonProps: { "aria-label": "Dismiss notification" },
         color: "red",
@@ -107,6 +113,7 @@ export function DecisionPanel({
       });
     },
     onSettled: () => {
+      if (!active()) return;
       void queries.invalidateQueries({ queryKey: [QueryScope.Inbox] });
     },
   });
@@ -134,7 +141,7 @@ export function DecisionPanel({
           <Code block>{request.payload_digest}</Code>
         </Stack>
       </Paper>
-      {children}
+      {children(request.state)}
       {enabled ? (
         <Group>
           {page.entity.actions.some(

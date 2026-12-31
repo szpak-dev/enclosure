@@ -40,7 +40,6 @@ class SecurityExceptionHandlers:
         request: HttpRequest,
         error: SecurityApprovalRequiredError,
     ) -> HttpResponse:
-        # The failed mutation has rolled back. Only a verified matching receipt reaches this branch.
         if error.reason_code == ApprovalReason.SHARED:
             DjangoRequest.resolve(request, SecurityService).retry_review(error.approval_request_id)
         return DjangoNinja.api().create_response(

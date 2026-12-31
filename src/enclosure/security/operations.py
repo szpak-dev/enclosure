@@ -13,6 +13,8 @@ class SecurityOrigin(StrEnum):
 
 class SessionReason(StrEnum):
     REQUIRED = "session_required"
+    ACCOUNT_CHANGED = "account_changed"
+    CSRF = "csrf_required"
     LOCKED = "login_locked"
     LOGIN_FAILED = "login_failed"
     PERSONAL = "personal_session"

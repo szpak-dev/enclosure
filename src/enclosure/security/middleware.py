@@ -53,7 +53,10 @@ class BrowserSessionMiddleware(CsrfViewMiddleware):
         if SessionHeader.USER in request.headers and (
             not request.user.is_authenticated or request.headers[SessionHeader.USER] != str(request.user.pk)
         ):
-            return JsonResponse({"detail": "The signed-in account changed."}, status=HTTPStatus.UNAUTHORIZED)
+            return JsonResponse(
+                {"detail": "The signed-in account changed.", "reason_code": SessionReason.ACCOUNT_CHANGED},
+                status=HTTPStatus.UNAUTHORIZED,
+            )
         if match.url_name in SessionOperation:
             get_token(request)
         elif (
@@ -61,13 +64,16 @@ class BrowserSessionMiddleware(CsrfViewMiddleware):
             and not request.user.is_authenticated
             and SessionHeader.AUTHORIZATION not in request.headers
         ):
-            return JsonResponse({"detail": "Sign in to continue."}, status=HTTPStatus.UNAUTHORIZED)
+            return JsonResponse(
+                {"detail": "Sign in to continue.", "reason_code": SessionReason.REQUIRED},
+                status=HTTPStatus.UNAUTHORIZED,
+            )
         elif not request.user.is_authenticated:
             return None
         denied = super().process_view(request, self.get_response, callback_args, callback_kwargs)
         if denied is not None:
             return JsonResponse(
-                {"detail": "Refresh the session and try again."},
+                {"detail": "Refresh the session and try again.", "reason_code": SessionReason.CSRF},
                 status=HTTPStatus.FORBIDDEN,
                 headers={SessionHeader.CSRF_REFRESH.value: SessionReason.REQUIRED.value},
             )
@@ -81,9 +87,8 @@ class BrowserSessionMiddleware(CsrfViewMiddleware):
                     {"detail": "Too many sign-in attempts. Try again later.", "reason_code": SessionReason.LOCKED},
                     status=HTTPStatus.TOO_MANY_REQUESTS,
                 )
-                if SessionHeader.RETRY_AFTER in response.headers:
-                    locked[SessionHeader.RETRY_AFTER.value] = response.headers[SessionHeader.RETRY_AFTER]
-                response = locked
+                response.content = locked.content
+                response[SessionHeader.CONTENT_TYPE.value] = locked[SessionHeader.CONTENT_TYPE.value]
             patch_cache_control(response, private=True, no_store=True)
             if request.user.is_authenticated:
                 response[SessionHeader.USER.value] = str(request.user.pk)

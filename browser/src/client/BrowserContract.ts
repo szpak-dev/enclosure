@@ -71,6 +71,8 @@ export enum BrowserHeader {
 }
 export enum HttpStatus {
   Unauthorized = 401,
+  Forbidden = 403,
+  NotFound = 404,
   NoContent = 204,
 }
 export enum MediaType {

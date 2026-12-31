@@ -59,6 +59,10 @@ export class SirenClient {
     );
   }
 
+  get active(): boolean {
+    return this.scope.kind === ClientKind.Public || !this.scope.signal.aborted;
+  }
+
   async get<T extends object = object>(
     target: Target,
     options: SirenRequestOptions = {},

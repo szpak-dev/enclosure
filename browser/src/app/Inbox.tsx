@@ -34,6 +34,7 @@ import { useState, type ReactElement } from "react";
 import {
   BrowserContract,
   Destination,
+  HttpStatus,
   InboxFilter,
   InboxOperation,
   InboxParameter,
@@ -45,7 +46,17 @@ import {
   WorkKind,
   type Notice,
 } from "../client/BrowserContract";
+import { SirenResponseError } from "../client/SirenClient";
 import { useAccount, type Account } from "./providers/SessionProvider";
+
+enum MessageState {
+  Closed = "closed",
+  Showing = "showing",
+}
+
+type DrawerMessage =
+  | { kind: MessageState.Closed }
+  | { kind: MessageState.Showing; entry: Notice["entry"] };
 
 type InboxProps = {
   follow: (target: Target) => void;
@@ -87,12 +98,14 @@ export function UserMenu(): ReactElement {
     networkMode: MutationNetwork.Immediate,
     mutationFn: account.signOut,
     retry: false,
-    onError: () =>
+    onError: () => {
+      if (!account.client.active) return;
       notifications.show({
         closeButtonProps: { "aria-label": "Dismiss notification" },
         color: "red",
         message: "Sign-out failed. Try again.",
-      }),
+      });
+    },
   });
   return (
     <Menu position="bottom-end">
@@ -195,7 +208,9 @@ function NotificationDrawer({
   label: string;
 }): ReactElement {
   const account = api.account;
-  const [message, setMessage] = useState<Notice["entry"]>();
+  const [message, setMessage] = useState<DrawerMessage>({
+    kind: MessageState.Closed,
+  });
   const [filter, setFilter] = useState(InboxFilter.Pending);
   const theme = useMantineTheme();
   const narrow = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
@@ -221,22 +236,40 @@ function NotificationDrawer({
     networkMode: MutationNetwork.Immediate,
     mutationFn: (update: Update) => api.update(update),
     retry: false,
-    onSuccess: () =>
-      queries.invalidateQueries({ queryKey: [QueryScope.Inbox, account.id] }),
-    onError: () =>
+    onSuccess: async () => {
+      if (!account.client.active) return;
+      await queries.invalidateQueries({
+        queryKey: [QueryScope.Inbox, account.id],
+      });
+    },
+    onError: async (error) => {
+      if (!account.client.active) return;
+      const revoked =
+        error instanceof SirenResponseError &&
+        (error.status === HttpStatus.Forbidden ||
+          error.status === HttpStatus.NotFound);
+      if (revoked) {
+        setMessage({ kind: MessageState.Closed });
+        await queries.resetQueries({
+          queryKey: [QueryScope.Inbox, account.id],
+        });
+        if (!account.client.active) return;
+      }
       notifications.show({
         closeButtonProps: { "aria-label": "Dismiss notification" },
         color: "red",
-        message:
-          "Could not change read status. Refresh the inbox and try again.",
-      }),
+        message: revoked
+          ? "This notification is no longer available."
+          : "Could not change read status. Refresh the inbox and try again.",
+      });
+    },
   });
   const first = pages.data && pages.data.pages[0];
   return (
     <Drawer
       opened={opened}
       onClose={() => {
-        setMessage(undefined);
+        setMessage({ kind: MessageState.Closed });
         close();
       }}
       closeButtonProps={{ "aria-label": "Close notifications" }}
@@ -255,7 +288,7 @@ function NotificationDrawer({
           fullWidth
           value={filter}
           onChange={(value) => {
-            setMessage(undefined);
+            setMessage({ kind: MessageState.Closed });
             setFilter(api.contract.pageFilter.parse(value));
           }}
           data={[
@@ -264,15 +297,15 @@ function NotificationDrawer({
             { label: "All", value: InboxFilter.All },
           ]}
         />
-        {message && (
+        {message.kind === MessageState.Showing && (
           <Alert
-            title={message.title}
+            title={message.entry.title}
             withCloseButton
             closeButtonLabel="Close message"
-            onClose={() => setMessage(undefined)}
+            onClose={() => setMessage({ kind: MessageState.Closed })}
           >
             <Text style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-              {message.description}
+              {message.entry.description}
             </Text>
           </Alert>
         )}
@@ -302,12 +335,13 @@ function NotificationDrawer({
           </Alert>
         ) : (
           <NotificationList
-            show={setMessage}
+            show={(entry) => setMessage({ kind: MessageState.Showing, entry })}
             pages={pages.data.pages}
             busy={change.isPending}
             change={(update) => change.mutateAsync(update)}
             open={(href) => {
-              setMessage(undefined);
+              if (!account.client.active) return;
+              setMessage({ kind: MessageState.Closed });
               close();
               follow(href);
             }}

@@ -269,7 +269,9 @@ The OpenAPI components define these named transport schemas:
 - `AuditEvent`
 - `AuditEventPage`
 - `AuthenticatedSession`
+- `AuthenticationFailure`
 - `AuthoringContentPage`
+- `AuthorizationFailure`
 - `BindAuthoringModel`
 - `Category`
 - `CategoryPage`

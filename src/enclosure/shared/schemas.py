@@ -1,3 +1,5 @@
+from typing import NotRequired, TypedDict
+
 from ninja import Schema
 from pydantic import ConfigDict
 
@@ -8,6 +10,16 @@ class StrictSchema(Schema):
 
 class ApiError(Schema):
     detail: str
+
+
+class AuthenticationFailure(ApiError):
+    reason_code: str
+
+
+class AuthorizationFailure(TypedDict):
+    detail: str
+    reason_code: str
+    execution_id: NotRequired[str]
 
 
 class InputIssue(Schema):
