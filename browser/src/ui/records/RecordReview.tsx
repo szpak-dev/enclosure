@@ -1,11 +1,9 @@
 import { Alert, Anchor, Button, Code, List, Stack, Text } from "@mantine/core";
 import type { Entity } from "@siren-js/client";
-import { Component, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import type { SirenEntityProps } from "../siren/SirenEntity";
-import {
-  useSirenActionExecution,
-  type SirenActionExecutor,
-} from "../siren/SirenActionExecution";
+import { ApprovalState } from "../../client/BrowserContract";
+import { DecisionPanel } from "../security/ApprovalRequestPage";
 import { ResourcePage } from "../resource/ResourcePrimitives";
 import { recordContract as contract } from "./RecordContract";
 import { RecordBoundary } from "./RecordPrimitives";
@@ -119,29 +117,34 @@ export class RecordReview {
   }
 }
 
+export enum ReviewMode {
+  Preview = "preview",
+}
+
 export function ReviewChanges({
   review,
-  decision = false,
+  state,
 }: {
   review: RecordReview;
-  decision?: boolean;
+  state: ApprovalState | ReviewMode;
 }): ReactNode {
   return (
     <Stack>
-      {review.shared && (
-        <Alert title="Human approval required">
-          A signed-in reviewer must confirm this change and its affected
-          projects.
-          {!decision && (
-            <>
-              {" "}
-              <Anchor target="_blank" rel="noopener" href={review.browser}>
-                Open review in a new tab
-              </Anchor>
-            </>
-          )}
-        </Alert>
-      )}
+      {review.shared &&
+        (state === ReviewMode.Preview || state === ApprovalState.Pending) && (
+          <Alert title="Human approval required">
+            A signed-in reviewer must confirm this change and its affected
+            projects.
+            {state === ReviewMode.Preview && (
+              <>
+                {" "}
+                <Anchor target="_blank" rel="noopener" href={review.browser}>
+                  Open review in a new tab
+                </Anchor>
+              </>
+            )}
+          </Alert>
+        )}
       {review.sources.length > 0 && (
         <Stack gap="xs">
           <Text fw={600}>Guidance sources</Text>
@@ -217,76 +220,26 @@ export function ReviewChanges({
           Download current and proposed references
         </Button>
       )}
-      <Code block>{review.differences.join("\n") || "No content changes"}</Code>
+      <Code block style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {review.differences.join("\n") || "No content changes"}
+      </Code>
     </Stack>
   );
 }
 
-class ReviewDecision extends Component<
-  { entity: Entity; execute: SirenActionExecutor },
-  { pending: boolean; error: string; approved: boolean }
-> {
-  state = { pending: false, error: "", approved: false };
-  private async approve(): Promise<void> {
-    this.setState({ pending: true, error: "" });
-    try {
-      const action = contract.required(
-        contract.action(this.props.entity, "approve_guidance_review"),
-        "Sign in as a permitted reviewer to approve.",
-      );
-      const values = {
-        scope_digest: contract.string(
-          contract.object(this.props.entity.properties).scope_digest,
-        ),
-      };
-      await this.props.execute(contract.writeAction(action, values), values);
-      this.setState({ approved: true });
-    } catch (reason) {
-      this.setState({ error: contract.message(reason) });
-    } finally {
-      this.setState({ pending: false });
-    }
-  }
-  render(): ReactNode {
-    const review = new RecordReview(this.props.entity);
-    return (
-      <ResourcePage title="Review guidance">
-        <ReviewChanges review={review} decision />
-        {this.state.error && <Alert color="red">{this.state.error}</Alert>}
-        {this.state.approved ? (
-          <Alert color="teal">
-            Approved for a single save. Return to the draft to finish.
-          </Alert>
-        ) : (
-          review.shared && (
-            <Button
-              loading={this.state.pending}
-              onClick={() => void this.approve()}
-            >
-              Approve these changes for the listed projects
-            </Button>
-          )
-        )}
-      </ResourcePage>
-    );
-  }
-}
-
 export function GuidanceReviewPage(props: SirenEntityProps): ReactNode {
-  const execution = useSirenActionExecution();
   return (
     <RecordBoundary entity={props.entity} onRefresh={props.onRefresh}>
-      {execution.kind === "available" ? (
-        <ReviewDecision
-          key={contract.string(
-            contract.object(props.entity.properties).receipt,
+      <ResourcePage title="Review guidance">
+        <DecisionPanel page={props} guidance>
+          {(state) => (
+            <ReviewChanges
+              review={new RecordReview(props.entity)}
+              state={state}
+            />
           )}
-          entity={props.entity}
-          execute={execution.execute}
-        />
-      ) : (
-        <ReviewChanges review={new RecordReview(props.entity)} />
-      )}
+        </DecisionPanel>
+      </ResourcePage>
     </RecordBoundary>
   );
 }

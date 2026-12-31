@@ -4,7 +4,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
-from ...errors import SecurityApprovalRequiredError, SecurityAuthorizationError
+from ...errors import SecurityApprovalRequiredError, SecurityAuthenticationError, SecurityAuthorizationError
+from ...operations import SessionReason
 
 
 class AuthorizationDecisionKind(StrEnum):
@@ -44,6 +45,8 @@ class DeniedAuthorization(AuthorizationDecision):
         return AuthorizationDecisionKind.DENIED
 
     def enforce(self) -> None:
+        if self.reason_code == SessionReason.REQUIRED:
+            raise SecurityAuthenticationError(self.reason_code)
         raise SecurityAuthorizationError(self.execution_id, self.reason_code)
 
 

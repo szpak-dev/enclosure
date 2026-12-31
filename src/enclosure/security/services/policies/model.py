@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class OperationClassification(StrEnum):
+    PERSONAL = "personal"
     READ = "read"
     MUTATION = "mutation"
     DESTRUCTIVE = "destructive"

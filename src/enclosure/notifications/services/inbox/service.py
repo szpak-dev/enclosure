@@ -1,0 +1,56 @@
+from dataclasses import dataclass
+
+from wireup import injectable
+
+from ....shared.contracts.actor import Actor
+from ....shared.contracts.notifications import (
+    NoticeKey,
+    NoticeLimit,
+    NoticeWindow,
+    RequestStatus,
+    WorkKind,
+)
+from ..repository import NotificationsRepository
+from ..sources.catalog import SourceCatalog
+from .model import InboxFilter, InboxItem, InboxPage, InboxQuery, InboxSummary, ReadNotice, UnreadNotice
+
+
+@injectable
+@dataclass(frozen=True)
+class InboxService:
+    sources: SourceCatalog
+    repository: NotificationsRepository
+
+    def summary(self, actor: Actor) -> InboxSummary:
+        return self.sources.summary(actor)
+
+    def find(self, actor: Actor, query: InboxQuery) -> InboxPage:
+        result: list[InboxItem] = []
+        after = query.after
+        while True:
+            deliveries = self.repository.delivered(actor.id, NoticeWindow(after, NoticeLimit.MAXIMUM))
+            keys = tuple(row.key for row in deliveries)
+            entries = {entry.key: entry for entry in self.sources.entries(actor, keys)}
+            reads = {row.key: row.changed_at for row in self.repository.latest(actor.id, tuple(entries)) if row.read}
+            for row in deliveries:
+                key = row.key
+                if key in entries:
+                    entry = entries[key]
+                    pending = entry.work.kind == WorkKind.REQUEST and entry.work.state == RequestStatus.PENDING
+                    if (
+                        query.filter == InboxFilter.ALL
+                        or (query.filter == InboxFilter.PENDING and pending)
+                        or (query.filter == InboxFilter.UNREAD and key not in reads)
+                    ):
+                        if len(result) == query.limit:
+                            return InboxPage(tuple(result), True, after)
+                        result.append(InboxItem(entry, ReadNotice(reads[key]) if key in reads else UnreadNotice()))
+                after = row.cursor
+            if len(keys) < NoticeLimit.MAXIMUM:
+                return InboxPage(tuple(result), False, after)
+
+    def get(self, actor: Actor, key: NoticeKey) -> InboxItem:
+        self.repository.require_delivery(actor.id, key)
+        entry = self.sources.get(actor, key)
+        changes = self.repository.latest(actor.id, (key,))
+        return InboxItem(entry, ReadNotice(changes[0].changed_at) if changes and changes[0].read else UnreadNotice())

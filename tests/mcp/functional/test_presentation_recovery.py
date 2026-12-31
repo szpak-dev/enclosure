@@ -356,11 +356,8 @@ def test_shared_proposal_requires_human_review_and_stale_saves_have_distinct_rec
             assert review.status_code == 200
             scope = review.json()["properties"]
             assert len(scope["impact"]["projects"]) == 2
-            decision = await session.call_tool(
-                "approve_guidance_review",
-                {"approval_request_id": data["receipt"], "scope_digest": scope["scope_digest"]},
-            )
-            assert decision.is_error
+            catalogue = await session.list_tools()
+            assert "approve_guidance_review" not in {tool.name for tool in catalogue.tools}
             payload = {**draft, "receipt": data["receipt"]}
             denied = await session.call_tool("update_record", payload)
             assert denied.is_error

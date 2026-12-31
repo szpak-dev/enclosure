@@ -33,7 +33,7 @@ import {
 import { customizeValidator } from "@rjsf/validator-ajv8";
 import Ajv2020 from "ajv/dist/2020";
 import { SirenResponseError } from "../../client/SirenError";
-import { RecordReview, ReviewChanges } from "./RecordReview";
+import { RecordReview, ReviewChanges, ReviewMode } from "./RecordReview";
 import { RecordContent } from "./RecordPrimitives";
 import { ControlledInput } from "../form/ControlledInput";
 import { Form } from "../form/Form";
@@ -747,7 +747,10 @@ class RecordEditorSession extends Component<SessionProps, EditorState> {
               {this.comparison()}
               {this.state.review.kind === "available" && (
                 <Stack>
-                  <ReviewChanges review={this.state.review.value} />
+                  <ReviewChanges
+                    state={ReviewMode.Preview}
+                    review={this.state.review.value}
+                  />
                   <Button
                     variant="subtle"
                     disabled={this.state.saving}

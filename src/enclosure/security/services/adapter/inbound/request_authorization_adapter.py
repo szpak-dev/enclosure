@@ -34,6 +34,9 @@ class RequestAuthorizationAdapter(RequestAuthorization):
     def authorize_approval(self, request: HttpRequest) -> None:
         self.enforce(request, OperationClassification.APPROVAL)
 
+    def authorize_personal(self, request: HttpRequest) -> None:
+        self.enforce(request, OperationClassification.PERSONAL)
+
     def authorize_audit(self, request: HttpRequest) -> None:
         self.enforce(request, OperationClassification.AUDIT)
 

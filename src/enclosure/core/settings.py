@@ -4,6 +4,7 @@ from pathlib import Path
 import dj_database_url
 import structlog
 from corsheaders.defaults import default_headers, default_methods
+from django.conf import global_settings
 from dotenv import load_dotenv
 
 from ..shared.contracts.health_storage import HealthArtifactLimit
@@ -25,6 +26,7 @@ USE_X_FORWARDED_HOST = True
 
 
 INSTALLED_APPS = [
+    "axes",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -45,6 +47,7 @@ INSTALLED_APPS = [
     "enclosure.records.apps.RecordsConfig",
     "enclosure.projects.apps.ProjectsConfig",
     "enclosure.security.apps.SecurityConfig",
+    "enclosure.notifications.apps.NotificationsConfig",
 ]
 
 MIDDLEWARE = [
@@ -56,15 +59,29 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.http.ConditionalGetMiddleware",
-    "enclosure.shared.siren.middleware.SirenMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "enclosure.shared.siren.middleware.SirenMiddleware",
+    "enclosure.security.middleware.BrowserSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "axes.middleware.AxesMiddleware",
 ]
 if LOCAL_DEVELOPMENT:
     CORS_ALLOW_ALL_ORIGINS = True
     CORS_ALLOW_HEADERS = list(default_headers)
     CORS_ALLOW_METHODS = list(default_methods)
+AUTHENTICATION_BACKENDS = ["axes.backends.AxesStandaloneBackend", *global_settings.AUTHENTICATION_BACKENDS]
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = 1
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_RESET_ON_SUCCESS = True
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+    "django.contrib.auth.hashers.BCryptSHA256PasswordHasher",
+    "django.contrib.auth.hashers.ScryptPasswordHasher",
+]
 MODWIRE = {
     "APPLICATION": "enclosure.autowiring.application",
     "NINJA": {"title": "Enclosure API", "version": RELEASE_VERSION},
@@ -89,7 +106,7 @@ SECURITY_MCP_AUTH_REQUIRED = os.getenv("SECURITY_MCP_AUTH_REQUIRED", "0" if LOCA
 SECURITY_MCP_ISSUER_URL = os.getenv("SECURITY_MCP_ISSUER_URL", "https://localhost/")
 SECURITY_MCP_RESOURCE_URL = os.getenv("SECURITY_MCP_RESOURCE_URL", "https://localhost/mcp")
 SIRENITY = {
-    "MCP_OPENAPI": "enclosure.core.api.openapi_schema",
+    "MCP_OPENAPI": "enclosure.mcp.application.RoutingApplication.factory.schema",
     "OPENAPI": "enclosure.core.siren.http_openapi_schema",
     "POLICY": "sirenity.SirenAllowAllPolicy",
     "SOURCE_PATH": "/api",

@@ -2,11 +2,39 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 
 from ....shared.contracts.guidance import GuidanceProposal
+from ....shared.contracts.notifications import ReviewSummary, ReviewWindow
+from ....shared.contracts.pagination import CursorStart
 from ...models import ApprovalRequest, ApprovalResolution
-from .model import ApprovalDecisionKind, ApprovalScope, ApprovalState
+from .model import AfterApproval, ApprovalDecisionKind, ApprovalScope, ApprovalState, AssignedReview
 
 
 class ApprovalRepository(ABC):
+    @abstractmethod
+    def lock_scope(self, scope: ApprovalScope) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def summary(self, recipient_id: str, window: ReviewWindow) -> ReviewSummary:
+        raise NotImplementedError
+
+    @abstractmethod
+    def assign_reviewers(self, request_id: str) -> tuple[str, ...]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def pending_assignments(
+        self, recipient_id: str, cursor: CursorStart | AfterApproval, now: datetime
+    ) -> tuple[AssignedReview, ...]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def assigned(self, recipient_id: str, request_ids: tuple[str, ...], now: datetime) -> tuple[AssignedReview, ...]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def is_assigned(self, recipient_id: str, request_id: str) -> bool:
+        raise NotImplementedError
+
     @abstractmethod
     def get(self, request_id: str) -> ApprovalRequest:
         raise NotImplementedError

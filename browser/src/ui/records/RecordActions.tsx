@@ -44,7 +44,7 @@ export class RecordActions extends Component<ActionsProps> {
         conflict: {
           title: "One-time approval required",
           description:
-            "Deletion has not run. An authorized security client must approve the exact request below. Then retry Delete before the approval expires.",
+            "Deletion has not run. A signed-in reviewer must approve the exact request below. Then retry Delete before the approval expires.",
           entity: reason.entity,
         },
       };

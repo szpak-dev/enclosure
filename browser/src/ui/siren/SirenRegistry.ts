@@ -4,7 +4,7 @@ import { SirenEntityRendererRegistry } from "./SirenEntityRendererRegistry";
 import type { SirenFieldProps } from "./SirenField";
 
 export const sirenRegistry = {
-  actions: new Map<string, ComponentType<SirenActionFormProps>>(),
+  actions: new Map<string, ComponentType<SirenActionFormProps> | false>(),
   collections: new SirenEntityRendererRegistry(),
   entities: new SirenEntityRendererRegistry(),
   fields: new Map<string, ComponentType<SirenFieldProps>>(),

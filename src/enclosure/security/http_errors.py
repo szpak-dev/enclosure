@@ -1,6 +1,7 @@
 from django.http import HttpRequest, HttpResponse
 from modwire_hex.django import DjangoNinja, DjangoRequest
 
+from ..shared.http.operations import ApprovalOperation
 from ..shared.siren.service import SirenConfigurationService
 from .errors import (
     ApprovalReason,
@@ -10,7 +11,7 @@ from .errors import (
     SecurityAuthorizationError,
     UnmappedOperationError,
 )
-from .operations import ApprovalOperation
+from .services.facade import SecurityService
 
 
 class SecurityExceptionHandlers:
@@ -39,6 +40,8 @@ class SecurityExceptionHandlers:
         request: HttpRequest,
         error: SecurityApprovalRequiredError,
     ) -> HttpResponse:
+        if error.reason_code == ApprovalReason.SHARED:
+            DjangoRequest.resolve(request, SecurityService).retry_review(error.approval_request_id)
         return DjangoNinja.api().create_response(
             request,
             {

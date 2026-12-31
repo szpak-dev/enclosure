@@ -9,8 +9,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { sirenFixtures } from "../../../stories/SirenFixtures";
-import { diagramPngFixtures } from "../../../stories/DiagramPngFixtures";
+import { sirenFixtures } from "../../../../stories/SirenFixtures";
+import { diagramPngFixtures } from "../../../../stories/DiagramPngFixtures";
 import { DiagramDownload } from "../DiagramDownload";
 import { DiagramListItem } from "../DiagramListItem";
 

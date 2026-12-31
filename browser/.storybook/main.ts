@@ -15,7 +15,7 @@ const config = {
     name: "@storybook/react-vite",
     options: {},
   },
-  stories: ["../src/**/*.stories.@(ts|tsx)"],
+  stories: ["../stories/**/*.stories.@(ts|tsx)"],
   staticDirs: ["./public"],
 } satisfies StorybookConfig;
 

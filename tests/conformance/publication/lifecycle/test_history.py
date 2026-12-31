@@ -2,6 +2,7 @@ from copy import deepcopy
 from http import HTTPStatus
 
 import pytest
+from django.test import Client
 
 from ...fixtures import Project
 
@@ -70,7 +71,7 @@ def test_manifest_contains_universal_types_and_explicit_placements(project: Proj
     assert unit["placements"] == publication["units"][0]["placements"]
 
 
-def test_archived_manifest_survives_approved_diagram_deletion(project: Project) -> None:
+def test_archived_manifest_survives_approved_diagram_deletion(project: Project, reviewer_client: Client) -> None:
     publication = project.publish([project.unit])
     before = project.manifest(publication)
     for diagram in (project.tree, project.classes):
@@ -78,7 +79,10 @@ def test_archived_manifest_survives_approved_diagram_deletion(project: Project) 
         required = project.api.client.delete(url)
         assert required.status_code == HTTPStatus.CONFLICT
         approval_id = required.json()["approval_request_id"]
-        project.api.post(f"/api/security/approval-requests/{approval_id}/approvals", {}, HTTPStatus.OK)
+        assert (
+            reviewer_client.post(f"/api/security/approval-requests/{approval_id}/approvals").status_code
+            == HTTPStatus.OK
+        )
         assert project.api.client.delete(url).status_code == HTTPStatus.NO_CONTENT
     assert project.manifest(publication) == before
 

@@ -1,8 +1,13 @@
 import pytest
 
-from ...fixtures import Documents, Factory
+from ...fixtures import Document, Documents
 
 
-@pytest.fixture
-def callable_factory(factory: Factory) -> Factory:
-    return Factory(factory.api, Documents(vocabulary="v2"))
+@pytest.fixture(scope="module")
+def project_document() -> Document:
+    return Document.CALLABLE_CLASS
+
+
+@pytest.fixture(scope="module")
+def documents() -> Documents:
+    return Documents(vocabulary="v2")

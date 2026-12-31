@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from ...fixtures import Conclusion, Document, Facet, Factory, Finding, Language, Source
+from ...fixtures import Conclusion, Document, Facet, Factory, Finding, Language, Project, Source
 
 pytestmark = [pytest.mark.django_db, pytest.mark.health]
 
@@ -17,9 +17,9 @@ pytestmark = [pytest.mark.django_db, pytest.mark.health]
     ),
 )
 def test_incomplete_or_variable_inputs_cannot_prove_a_fixed_signature(
-    callable_factory: Factory, tmp_path: Path, language: Language, attack: Source
+    factory: Factory, tmp_path: Path, language: Language, attack: Source
 ) -> None:
-    project = callable_factory.project(tmp_path, language, Document.CALLABLE_CLASS, attack)
+    project = factory.project(tmp_path, language, Document.CALLABLE_CLASS, attack)
     project.activate()
     comparison = project.report()["comparison"]
     assert comparison["conclusion"] == Conclusion.UNVERIFIED
@@ -38,12 +38,12 @@ def test_incomplete_or_variable_inputs_cannot_prove_a_fixed_signature(
     )
 
 
-@pytest.mark.parametrize("language", (Language.PYTHON, Language.TYPESCRIPT))
 @pytest.mark.parametrize("attack", (Source.UNKNOWN_INPUTS, Source.UNKNOWN_RESULT, Source.NESTED_CHOICE))
+@pytest.mark.parametrize("project_language", (Language.PYTHON, Language.TYPESCRIPT), scope="module")
 def test_unresolved_children_produce_one_receipt_for_the_asserted_type(
-    callable_factory: Factory, tmp_path: Path, language: Language, attack: Source
+    project: Project, project_language: Language, attack: Source
 ) -> None:
-    project = callable_factory.project(tmp_path, language, Document.CALLABLE_CLASS, attack)
+    project.source(attack, project_language)
     project.activate()
     comparison = project.report()["comparison"]
     assert comparison["conclusion"] == Conclusion.UNVERIFIED
@@ -56,5 +56,5 @@ def test_unresolved_children_produce_one_receipt_for_the_asserted_type(
         assert finding["reason"] == "no_applicable_rule"
         assert finding["provenance"]["source_evidence"] == receipt["provenance"]["source_evidence"]
     assert "String" in {rule["reference"]["target"]["key"] for rule in receipt["provenance"]["rules"]}
-    project.source(Source.ORDERED, language)
+    project.source(Source.ORDERED, project_language)
     assert project.report()["comparison"]["conclusion"] == Conclusion.CONFORMS

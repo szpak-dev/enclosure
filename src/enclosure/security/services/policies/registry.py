@@ -1,7 +1,9 @@
 from dataclasses import dataclass
+from http import HTTPMethod
 
 from wireup import injectable
 
+from ....shared.contracts.actor import ActorPermission
 from ...errors import UnmappedOperationError
 from .model import OperationClassification, OperationPolicy
 
@@ -24,17 +26,20 @@ class OperationPolicyRegistry:
         )
 
     def classification(self, method: str) -> OperationClassification:
-        if method == "GET":
+        if method == HTTPMethod.GET:
             return OperationClassification.READ
-        if method == "DELETE":
+        if method == HTTPMethod.DELETE:
             return OperationClassification.DESTRUCTIVE
-        if method in {"POST", "PUT", "PATCH"}:
+        if method in {HTTPMethod.POST, HTTPMethod.PUT, HTTPMethod.PATCH}:
             return OperationClassification.MUTATION
         raise UnmappedOperationError(method, "unsupported-method")
 
     def required_permission(self, classification: OperationClassification) -> str:
-        if classification == OperationClassification.APPROVAL:
-            return "security.approve_operation"
-        if classification == OperationClassification.AUDIT:
-            return "security.view_audit_event"
-        return f"security.invoke_{classification.value}"
+        return {
+            OperationClassification.PERSONAL: ActorPermission.PERSONAL,
+            OperationClassification.READ: ActorPermission.READ,
+            OperationClassification.MUTATION: ActorPermission.MUTATE,
+            OperationClassification.DESTRUCTIVE: ActorPermission.DESTRUCTIVE,
+            OperationClassification.APPROVAL: ActorPermission.APPROVE,
+            OperationClassification.AUDIT: ActorPermission.AUDIT,
+        }[classification]

@@ -18,7 +18,7 @@ import {
 import { RecordLoader } from "./RecordLoader";
 import { RecordSource } from "./RecordSource";
 import { RecordLink } from "./RecordPrimitives";
-import { RecordReview, ReviewChanges } from "./RecordReview";
+import { RecordReview, ReviewChanges, ReviewMode } from "./RecordReview";
 
 type Snapshot = {
   page: Entity;
@@ -248,7 +248,10 @@ class RecordHistoryView extends Component<
       <Stack>
         {pending.kind === "available" ? (
           <Section title="Review changes">
-            <ReviewChanges review={pending.value.review} />
+            <ReviewChanges
+              state={ReviewMode.Preview}
+              review={pending.value.review}
+            />
             <Group>
               <Button
                 variant="default"

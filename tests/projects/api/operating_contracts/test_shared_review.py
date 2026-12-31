@@ -79,12 +79,13 @@ def test_project_budget_recovery_keeps_others_guidance_and_invalidates_changed_s
     denied = client.put(url, save, content_type=JSON)
     assert denied.status_code == 409
     assert denied.json()["reason_code"] == "shared_authority_approval_required"
-    assert client.post(f"/api/security/approval-requests/{receipt}/approvals").status_code == 409
+    assert client.post(f"/api/security/approval-requests/{receipt}/approvals").status_code == 401
+    assert admin_client.post(f"/api/security/approval-requests/{receipt}/approvals").status_code == 409
     review = f"/api/security/approval-requests/guidance-reviews/{receipt}"
     decision = admin_client.get(review).json()
     assert (
         client.post(review + "/approve", {"scope_digest": decision["scope_digest"]}, content_type=JSON).status_code
-        == 409
+        == 401
     )
     assert admin_client.post(review + "/approve", {"scope_digest": "0" * 64}, content_type=JSON).status_code == 409
     approve_guidance(admin_client, receipt)

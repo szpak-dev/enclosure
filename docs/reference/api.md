@@ -6,6 +6,14 @@ This reference is generated from the OpenAPI contract in the checked-out Enclosu
 Operation IDs relate REST operations, Siren actions, and generated MCP tools when the interface exposes
 that operation.
 
+## Browser session
+
+| Method | Path | Operation ID | Summary |
+| --- | --- | --- | --- |
+| `GET` | `/api/security/session` | `get_session` | Get browser session |
+| `POST` | `/api/security/session/login` | `login` | Sign in |
+| `POST` | `/api/security/session/logout` | `logout` | Sign out |
+
 ## Diagram kinds
 
 | Method | Path | Operation ID | Summary |
@@ -52,6 +60,17 @@ that operation.
 | --- | --- | --- | --- |
 | `GET` | `/api/languages` | `find_languages` | List languages |
 | `GET` | `/api/languages/{language_id}` | `get_language` | Get a language |
+
+## Notifications
+
+| Method | Path | Operation ID | Summary |
+| --- | --- | --- | --- |
+| `GET` | `/api/notifications` | `find_notifications` | List notifications |
+| `GET` | `/api/notifications/item` | `get_notification` | Get a notification |
+| `POST` | `/api/notifications/read` | `mark_notification_read` | Mark read |
+| `POST` | `/api/notifications/read-all` | `mark_all_notifications_read` | Mark all visible items read |
+| `GET` | `/api/notifications/summary` | `get_notification_summary` | Get pending and unread counts |
+| `POST` | `/api/notifications/unread` | `mark_notification_unread` | Mark unread |
 
 ## Projects
 
@@ -174,6 +193,7 @@ that operation.
 | `GET` | `/api/security/approval-requests/{approval_request_id}` | `get_approval_request` | Get an approval request |
 | `POST` | `/api/security/approval-requests/{approval_request_id}/approvals` | `approve_operation` | Approve an operation once |
 | `POST` | `/api/security/approval-requests/{approval_request_id}/rejections` | `reject_operation` | Reject an operation |
+| `GET` | `/api/security/pending-approvals` | `find_pending_approvals` | List pending approvals |
 
 ## Security audit
 
@@ -200,9 +220,12 @@ The OpenAPI components define these named transport schemas:
 - `AffectedRelationship`
 - `AffectedRevision`
 - `AffectedScope`
+- `AnonymousSession`
 - `AnySourceName`
+- `ApiError`
 - `ApplyDiagramCommand`
 - `ApplyDiagramCommandBatch`
+- `ApprovalInspection`
 - `ApprovalRequest`
 - `ArchitectureAssertionDocument`
 - `ArchitectureAssertionReference`
@@ -246,7 +269,10 @@ The OpenAPI components define these named transport schemas:
 - `AssertionStatus`
 - `AuditEvent`
 - `AuditEventPage`
+- `AuthenticatedSession`
+- `AuthenticationFailure`
 - `AuthoringContentPage`
+- `AuthorizationFailure`
 - `BindAuthoringModel`
 - `Category`
 - `CategoryPage`
@@ -272,6 +298,7 @@ The OpenAPI components define these named transport schemas:
 - `CreateDiagramBatch`
 - `CreateDiagramSet`
 - `CreateOperatingContract`
+- `CursorQuery`
 - `DeclarationCoordinate`
 - `DeclarationFamily`
 - `DeclarationIdentity`
@@ -318,6 +345,7 @@ The OpenAPI components define these named transport schemas:
 - `FilesystemScope`
 - `FindAuditEvents`
 - `FindDiagramPage`
+- `FindNotifications`
 - `FindPage`
 - `FindProjectByRoot`
 - `FiniteArity`
@@ -343,12 +371,20 @@ The OpenAPI components define these named transport schemas:
 - `HealthFindingPage`
 - `HealthOutcome`
 - `HealthReportSummary`
+- `InboxFilter`
+- `InboxItem`
+- `InboxPage`
+- `InboxSummary`
+- `Information`
 - `InitializeAuthoringModel`
+- `InlineNotice`
+- `InputIssue`
 - `InsightContentPage`
 - `InsightFinding`
 - `InsightPage`
 - `InsightSection`
 - `InsightsReport`
+- `InvalidInput`
 - `InventoryCompleteness`
 - `InventoryEvidence`
 - `JsonValue`
@@ -359,6 +395,8 @@ The OpenAPI components define these named transport schemas:
 - `LanguageScope`
 - `LatestWorkspaceCheck`
 - `ListedWorkspace`
+- `Login`
+- `LoginLockout`
 - `MemberCoordinate`
 - `MethodAssertion`
 - `MethodAssertionReference`
@@ -369,6 +407,10 @@ The OpenAPI components define these named transport schemas:
 - `NoResultValue`
 - `NominalCorrespondence`
 - `NominalRuleReference`
+- `NoticeKey`
+- `NoticeLink`
+- `NoticeProvider`
+- `NotificationEntry`
 - `ObservationIdentity`
 - `ObservationScope`
 - `OmittedAssertion`
@@ -382,6 +424,8 @@ The OpenAPI components define these named transport schemas:
 - `ParameterContract`
 - `ParameterCoordinate`
 - `ParametersFact`
+- `PendingApproval`
+- `PendingApprovalPage`
 - `ProfileRevision`
 - `Project`
 - `ProjectArchitectureConfiguration`
@@ -404,6 +448,7 @@ The OpenAPI components define these named transport schemas:
 - `ReadHealthFindings`
 - `ReadInsightContent`
 - `ReadInsightPage`
+- `ReadNotice`
 - `ReadRecordCategoryContentSchema`
 - `ReadRecordContent`
 - `ReadRecordResource`
@@ -433,6 +478,8 @@ The OpenAPI components define these named transport schemas:
 - `ReplaceGuidanceScopes`
 - `ReplaceRecord`
 - `ReplaceWorkspaceBinding`
+- `RequestStatus`
+- `RequestWork`
 - `Resource`
 - `ResourceManifest`
 - `ResourceManifestPage`
@@ -457,6 +504,7 @@ The OpenAPI components define these named transport schemas:
 - `ScaffoldingVariableInput`
 - `SearchRecords`
 - `SearchScaffoldings`
+- `SessionStatus`
 - `ShapeHealthFinding`
 - `SnapshotWindow`
 - `SourceCaptureRevision`
@@ -489,6 +537,7 @@ The OpenAPI components define these named transport schemas:
 - `UnconfiguredOperatingContractBinding`
 - `UniversalContractModel`
 - `UnknownSourceVersion`
+- `UnreadNotice`
 - `UnverifiedReason`
 - `UpdateCategory`
 - `UpdateCategoryContentSchema`

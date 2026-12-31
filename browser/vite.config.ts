@@ -37,6 +37,7 @@ export default defineConfig({
     ),
     emptyOutDir: true,
     rollupOptions: {
+      input: resolve(import.meta.dirname, "src/main.tsx"),
       output: {
         assetFileNames: "browser.[ext]",
         chunkFileNames: "chunks/[name]-[hash].js",
@@ -68,6 +69,7 @@ export default defineConfig({
           }),
         ],
         test: {
+          maxWorkers: 2,
           browser: {
             enabled: true,
             headless: true,

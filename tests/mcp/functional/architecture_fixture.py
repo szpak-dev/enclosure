@@ -133,10 +133,10 @@ async def accept_architecture(client: httpx2.AsyncClient, root: Path, project_id
             }
         ],
     }
+    reviewer = await sync_to_async(example_reviewer)()
     preview = await client.post(contract + "/revision-preview", json=payload)
     preview.raise_for_status()
     receipt = preview.json()["receipt"]
-    reviewer = await sync_to_async(example_reviewer)()
     await sync_to_async(approve_guidance)(reviewer, receipt)
     accepted = await client.post(contract + "/revisions", json={**payload, "receipt": receipt})
     accepted.raise_for_status()
