@@ -7,7 +7,7 @@ from django.db.models import F, OuterRef, Q, QuerySet, Subquery, Window
 from django.db.models.functions import RowNumber
 from wireup import injectable
 
-from ...shared.contracts.actions import ActionEvent
+from ...shared.contracts.actions import ActionEvent, AudienceChange
 from ...shared.contracts.notifications import (
     Bulletin,
     Delivery,
@@ -41,14 +41,22 @@ class NotificationsRepository:
             },
         )
         if not created:
-            delivered = frozenset(str(item.recipient_id) for item in stored.deliveries.all())
             if stored.occurred_at != event.occurred_at or stored.content() != event.content:
                 raise ConflictingEvent("An event identity was reused with different content.")
-            if delivered == audience or frozenset(stored.original_recipients) == audience:
+            if audience == frozenset(stored.original_recipients):
                 return
-            # A referenced task may be reassigned only after every original recipient was deleted.
-            if delivered or key.source == NoticeProvider.INFORMATION:
+            if event.audience_change != AudienceChange.REASSIGN or key.source == NoticeProvider.INFORMATION:
                 raise ConflictingEvent("An event identity was reused with different recipients.")
+            cohort = sorted(audience)
+            if cohort in stored.replacement_audiences:
+                return
+            if stored.deliveries.exists() or any(
+                audience.intersection(previous)
+                for previous in [stored.original_recipients, *stored.replacement_audiences]
+            ):
+                raise ConflictingEvent("A replacement requires a new audience and no remaining deliveries.")
+            stored.replacement_audiences.append(cohort)
+            stored.save(update_fields=("replacement_audiences",))
         else:
             stored.save_content(event.content)
         NoticeDelivery.objects.bulk_create(

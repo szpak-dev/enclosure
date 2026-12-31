@@ -1,3 +1,4 @@
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
@@ -11,6 +12,13 @@ class ActorPermission(StrEnum):
     READ = "security.invoke_read"
     DESTRUCTIVE = "security.invoke_destructive"
     AUDIT = "security.view_audit_event"
+
+
+@dataclass(frozen=True)
+class ReviewerPermissions:
+    required: frozenset[ActorPermission] = field(
+        init=False, default=frozenset({ActorPermission.READ, ActorPermission.APPROVE})
+    )
 
 
 class ActorKind(StrEnum):

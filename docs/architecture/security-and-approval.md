@@ -58,17 +58,26 @@ token on session load and refreshes it after login. Authenticated requests send
 the expected account ID in `X-Session-User`. Django checks it against the active
 session before execution. The header grants no access. A stale tab must reload
 its session and the user must explicitly resubmit any interrupted action.
-Axes throttles repeated failed attempts by username and IP address.
+Axes throttles repeated failed attempts by username and IP address. A locked
+login returns HTTP 429 with a generic error and preserves any retry delay.
+If the CSRF token changes before sign-in, the browser refreshes the session
+and waits for the user to submit again. The browser does not queue decisions,
+read changes or sign-out for replay when connectivity returns.
 
 Provision reviewers before accepting new requests. Assignment requires both read
-and approval permissions. Concurrent requests for the same scope share a pending
-request. A matching retry can assign reviewers to an unassigned request, including
+and approval permissions. Approval, rejection and retries take the same lock
+for an exact scope. A retry checks for an approved operation to consume before
+looking for or creating a pending request, all in one transaction.
+A matching retry can assign reviewers to an unassigned request, including
 a guidance receipt whose first submission was blocked.
 
 Assignments stay fixed while any member of the assigned cohort exists. If all
 assigned accounts are deleted, a matching retry can deliver the pending request
-to replacement reviewers. The event retains its original recipient IDs. The
-migration records surviving deliveries and sends no historical notifications.
+to replacement reviewers. Security explicitly requests reassignment with
+`AudienceChange.REASSIGN`. The event retains the original recipient IDs and
+each replacement group. Replaying a recorded assignment never restores deleted
+deliveries. A new group must be disjoint from all earlier groups. The migration
+can recover only replacement recipients whose deliveries still exist.
 
 ## Human review
 
@@ -108,4 +117,5 @@ The [API reference](../reference/api.md) lists the HTTP operations. Use
 from 1 through 100. Follow the advertised next link with its opaque, recipient-scoped
 cursor. New deliveries do not shift page boundaries. Mark actions take the
 item’s source and item ID. Missing and foreign deliveries both return 404.
-Personal inbox operations, session management and decisions are absent from MCP.
+MCP excludes browser-only operations before compiling its tools and links.
+Personal inbox operations, session management and decisions stay in the browser API.

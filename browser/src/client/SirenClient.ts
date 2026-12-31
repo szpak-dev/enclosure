@@ -23,6 +23,7 @@ export { SirenResponseError } from "./SirenError";
 export const SIREN_ACCEPT = "application/vnd.siren+json, application/json";
 export type ClientScope =
   | { kind: ClientKind.Public }
+  | { kind: ClientKind.SignIn; signal: AbortSignal; refresh: () => void }
   | {
       kind: ClientKind.Session;
       user: string;
@@ -105,17 +106,16 @@ export class SirenClient {
   }
 
   private checkSession(response: Response): void {
-    if (this.scope.kind === ClientKind.Session) {
-      this.scope.signal.throwIfAborted();
-      const current = response.headers.get(BrowserHeader.Session);
-      if (
-        response.status === HttpStatus.Unauthorized ||
-        response.headers.has(BrowserHeader.CsrfRefresh) ||
-        (current !== null && current !== this.scope.user)
-      ) {
-        this.scope.refresh();
-        throw new Error("Session changed. Please review and try again.");
-      }
+    if (this.scope.kind === ClientKind.Public) return;
+    this.scope.signal.throwIfAborted();
+    const current = response.headers.get(BrowserHeader.Session);
+    const changed =
+      this.scope.kind === ClientKind.Session &&
+      (response.status === HttpStatus.Unauthorized ||
+        (current !== null && current !== this.scope.user));
+    if (changed || response.headers.has(BrowserHeader.CsrfRefresh)) {
+      this.scope.refresh();
+      throw new Error("Session changed. Please review and try again.");
     }
   }
 
@@ -163,7 +163,7 @@ export class SirenClient {
       requestHeaders.set(BrowserHeader.Session, this.scope.user);
     const signals: AbortSignal[] = [];
     if (signal) signals.push(signal);
-    if (this.scope.kind === ClientKind.Session) signals.push(this.scope.signal);
+    if (this.scope.kind !== ClientKind.Public) signals.push(this.scope.signal);
     return {
       headers: requestHeaders,
       credentials: "same-origin",

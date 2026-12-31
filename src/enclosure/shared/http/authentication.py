@@ -5,7 +5,7 @@ from django.contrib.auth import authenticate, login, logout
 from django.http import HttpRequest
 from wireup import injectable
 
-from ..contracts.actor import Actor, ActorPermission
+from ..contracts.actor import Actor, ReviewerPermissions
 from ..contracts.session import AnonymousSession, AuthenticatedSession, LoginCredentials, SessionBackend
 
 
@@ -33,9 +33,7 @@ class DjangoSessionBackend(SessionBackend):
         user = self.request.user
         if not user.is_authenticated or not user.is_active:
             return AnonymousSession()
-        return AuthenticatedSession(
-            str(user.pk), user.get_username(), user.has_perms((ActorPermission.READ, ActorPermission.APPROVE))
-        )
+        return AuthenticatedSession(str(user.pk), user.get_username(), user.has_perms(ReviewerPermissions().required))
 
     def authenticate(self, credentials: LoginCredentials) -> AnonymousSession | AuthenticatedSession:
         user = authenticate(self.request, username=credentials.username, password=credentials.password)

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from django.core.exceptions import ObjectDoesNotExist
 from wireup import injectable
 
-from ....shared.contracts.actor import ActorPermission
+from ....shared.contracts.actor import ActorPermission, ReviewerPermissions
 from ...errors import SecurityAuthenticationError
 from ...operations import SessionReason
 from ..actors import Actor
@@ -20,8 +20,7 @@ class DecisionPolicy:
 
     def can_review(self, actor: Actor) -> bool:
         return self.is_session(actor) and (
-            ActorPermission.ALL in actor.permissions
-            or {ActorPermission.APPROVE, ActorPermission.READ}.issubset(actor.permissions)
+            ActorPermission.ALL in actor.permissions or ReviewerPermissions().required.issubset(actor.permissions)
         )
 
     def require_session(self, actor: Actor) -> None:

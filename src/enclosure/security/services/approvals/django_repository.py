@@ -7,7 +7,7 @@ from django.db.models import Case, CharField, Exists, F, OuterRef, Q, QuerySet, 
 from django.utils import timezone
 from wireup import injectable
 
-from ....shared.contracts.actor import ActorPermission
+from ....shared.contracts.actor import ReviewerPermissions
 from ....shared.contracts.guidance import GuidanceProposal
 from ....shared.contracts.notifications import ReviewSummary
 from ...errors import ApprovalReason, ApprovalResolutionError, SecurityApprovalRequiredError
@@ -21,7 +21,6 @@ from .repository import ApprovalRepository
 @dataclass(frozen=True)
 class DjangoApprovalRepository(ApprovalRepository):
     def lock_scope(self, scope: ApprovalScope) -> None:
-        # A first request has no row to lock. Serialize creation until the outer transaction commits.
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [scope.model_dump_json()])
 
@@ -30,16 +29,12 @@ class DjangoApprovalRepository(ApprovalRepository):
         request = ApprovalRequest.objects.select_for_update().get(pk=request_id)
         if request.assignments.exists() or self.state(request_id) != ApprovalState.PENDING:
             return ()
-        recipients = tuple(
-            str(user.pk)
-            for user in User.objects.with_perm(
-                ActorPermission.APPROVE, backend=AuthenticationBackend.PERMISSIONS, is_active=True
-            ).filter(
-                pk__in=User.objects.with_perm(
-                    ActorPermission.READ, backend=AuthenticationBackend.PERMISSIONS, is_active=True
-                )
+        eligible = User.objects.filter(is_active=True)
+        for permission in ReviewerPermissions().required:
+            eligible = eligible.filter(
+                pk__in=User.objects.with_perm(permission, backend=AuthenticationBackend.PERMISSIONS)
             )
-        )
+        recipients = tuple(str(pk) for pk in eligible.values_list("pk", flat=True))
         ReviewerAssignment.objects.bulk_create(
             [ReviewerAssignment(request_id=request_id, recipient_id=uid) for uid in recipients]
         )
@@ -138,6 +133,7 @@ class DjangoApprovalRepository(ApprovalRepository):
         decider_actor_id: str,
         decided_at: datetime,
     ) -> ApprovalResolution:
+        self.lock_scope(ApprovalScope.model_validate(self.get(request_id), from_attributes=True))
         requests = tuple(
             ApprovalRequest.objects.select_for_update(of=("self",)).filter(
                 pk=request_id,

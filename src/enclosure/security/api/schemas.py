@@ -4,6 +4,11 @@ from ninja import Field, Schema
 
 from ...shared.contracts.guidance import GuidancePreview
 from ...shared.contracts.session import AnonymousSession, AuthenticatedSession
+from ...shared.schemas import ApiError
+
+
+class LoginLockout(ApiError):
+    reason_code: str = Field(..., description="Stable machine-readable reason for login throttling.")
 
 
 class SessionStatus(Schema):

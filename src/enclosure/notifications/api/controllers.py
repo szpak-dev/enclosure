@@ -1,3 +1,4 @@
+from http import HTTPStatus
 from typing import Annotated
 
 from django.http import HttpRequest
@@ -11,6 +12,7 @@ from ...shared.contracts.notifications import NoticeKey, NoticeProvider
 from ...shared.http.authentication import RequestIdentity
 from ...shared.http.operations import InboxOperation, OperationAudience
 from ...shared.http.permissions import PersonalPermission
+from ...shared.schemas import ApiError
 from ..services.facade import InboxFilter, InboxItem, InboxPage, InboxQuery, InboxSummary, NotificationsService
 from . import schemas
 
@@ -30,7 +32,7 @@ class NotificationsController(ControllerBase):
             "limit": SirenSourceInput(location="query", name="limit"),
         },
         item_follow_ups={},
-        status=200,
+        status=HTTPStatus.OK,
         operation_id=InboxOperation.FIND.value,
         description="Read a filtered page of current personal deliveries.",
         summary="List notifications",
@@ -71,7 +73,7 @@ class NotificationsController(ControllerBase):
 
     @route.get(
         "/item",
-        response=InboxItem,
+        response={HTTPStatus.OK: InboxItem, HTTPStatus.NOT_FOUND: ApiError},
         operation_id=InboxOperation.GET.value,
         description="Read one accessible delivery without recording a read transition.",
         summary="Get a notification",
@@ -87,7 +89,7 @@ class NotificationsController(ControllerBase):
 
     @route.post(
         "/read",
-        response=InboxItem,
+        response={HTTPStatus.OK: InboxItem, HTTPStatus.NOT_FOUND: ApiError},
         operation_id=InboxOperation.READ.value,
         description="Record a read time for this recipient if unread.",
         summary="Mark read",
@@ -102,7 +104,7 @@ class NotificationsController(ControllerBase):
 
     @route.post(
         "/unread",
-        response=InboxItem,
+        response={HTTPStatus.OK: InboxItem, HTTPStatus.NOT_FOUND: ApiError},
         operation_id=InboxOperation.UNREAD.value,
         description="Make a notification unread without removing read history.",
         summary="Mark unread",

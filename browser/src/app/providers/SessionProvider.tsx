@@ -146,7 +146,14 @@ class SessionGateway {
       [this.shell.csrfHeader]: decodeURIComponent(token.slice(prefix.length)),
     };
     if (session.kind === SessionKind.Anonymous) {
-      const login = new SirenClient({ headers });
+      const login = new SirenClient(
+        { headers },
+        {
+          kind: ClientKind.SignIn,
+          signal: this.lifetime.signal,
+          refresh,
+        },
+      );
       return {
         kind: session.kind,
         signIn: async (username: string, password: string): Promise<void> => {

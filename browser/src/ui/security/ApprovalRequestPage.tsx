@@ -16,6 +16,7 @@ import {
   ApprovalState,
   BrowserContract,
   Decision,
+  MutationNetwork,
   QueryScope,
   Relation,
 } from "../../client/BrowserContract";
@@ -61,6 +62,7 @@ export function DecisionPanel({
     link.rel.includes(Relation.Item),
   );
   const change = useMutation({
+    networkMode: MutationNetwork.Immediate,
     retry: false,
     mutationFn: async (decision: Decision) => {
       if (execution.kind !== "available")
@@ -72,7 +74,6 @@ export function DecisionPanel({
       if (decision === Decision.Reject && guidance) {
         const inspection = contract.inspection.parse(owner.properties);
         if (
-          !inspection.can_decide ||
           inspection.request.state !== ApprovalState.Pending ||
           inspection.request.id !== request.id ||
           inspection.request.payload_digest !== data.scope_digest

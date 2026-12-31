@@ -1,3 +1,4 @@
+from http import HTTPStatus
 from typing import Annotated
 
 from django.http import HttpRequest
@@ -10,6 +11,7 @@ from ...shared.contracts.session import AnonymousSession, AuthenticatedSession, 
 from ...shared.http.authentication import RequestIdentity
 from ...shared.http.operations import ApprovalOperation, OperationAudience, SessionOperation
 from ...shared.http.permissions import ApprovalPermission, AuditPermission
+from ...shared.schemas import ApiError
 from ..services.facade import SecurityService
 from . import schemas
 
@@ -34,7 +36,7 @@ class SessionController(ControllerBase):
 
     @route.post(
         "/login",
-        response=AuthenticatedSession,
+        response={HTTPStatus.OK: AuthenticatedSession, HTTPStatus.TOO_MANY_REQUESTS: schemas.LoginLockout},
         operation_id=SessionOperation.LOGIN.value,
         url_name=SessionOperation.LOGIN.value,
         description="Authenticate this browser with a username and password.",
@@ -120,7 +122,11 @@ class ApprovalController(ControllerBase):
 
     @route.post(
         "/guidance-reviews/{approval_request_id}/approve",
-        response=schemas.ApprovalRequest,
+        response={
+            HTTPStatus.OK: schemas.ApprovalRequest,
+            HTTPStatus.NOT_FOUND: ApiError,
+            HTTPStatus.CONFLICT: ApiError,
+        },
         operation_id=ApprovalOperation.CONFIRM.value,
         summary="Confirm a reviewed guidance scope",
         description="Only a signed-in human may approve this exact change and its affected projects.",
@@ -141,7 +147,11 @@ class ApprovalController(ControllerBase):
 
     @route.post(
         "/{approval_request_id}/approvals",
-        response=schemas.ApprovalRequest,
+        response={
+            HTTPStatus.OK: schemas.ApprovalRequest,
+            HTTPStatus.NOT_FOUND: ApiError,
+            HTTPStatus.CONFLICT: ApiError,
+        },
         operation_id=ApprovalOperation.APPROVE.value,
         summary="Approve an operation once",
         description="Approve one exact pending destructive operation for one-time consumption before expiry.",
@@ -160,7 +170,11 @@ class ApprovalController(ControllerBase):
 
     @route.post(
         "/{approval_request_id}/rejections",
-        response=schemas.ApprovalRequest,
+        response={
+            HTTPStatus.OK: schemas.ApprovalRequest,
+            HTTPStatus.NOT_FOUND: ApiError,
+            HTTPStatus.CONFLICT: ApiError,
+        },
         operation_id=ApprovalOperation.REJECT.value,
         summary="Reject an operation",
         description="Reject one exact pending destructive operation before expiry.",

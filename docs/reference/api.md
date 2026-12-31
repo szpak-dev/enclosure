@@ -221,6 +221,7 @@ The OpenAPI components define these named transport schemas:
 - `AffectedScope`
 - `AnonymousSession`
 - `AnySourceName`
+- `ApiError`
 - `ApplyDiagramCommand`
 - `ApplyDiagramCommandBatch`
 - `ApprovalInspection`
@@ -373,11 +374,13 @@ The OpenAPI components define these named transport schemas:
 - `Information`
 - `InitializeAuthoringModel`
 - `InlineNotice`
+- `InputIssue`
 - `InsightContentPage`
 - `InsightFinding`
 - `InsightPage`
 - `InsightSection`
 - `InsightsReport`
+- `InvalidInput`
 - `InventoryCompleteness`
 - `InventoryEvidence`
 - `JsonValue`
@@ -389,6 +392,7 @@ The OpenAPI components define these named transport schemas:
 - `LatestWorkspaceCheck`
 - `ListedWorkspace`
 - `Login`
+- `LoginLockout`
 - `MemberCoordinate`
 - `MethodAssertion`
 - `MethodAssertionReference`

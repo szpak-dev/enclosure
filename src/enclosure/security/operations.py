@@ -13,6 +13,7 @@ class SecurityOrigin(StrEnum):
 
 class SessionReason(StrEnum):
     REQUIRED = "session_required"
+    LOCKED = "login_locked"
     LOGIN_FAILED = "login_failed"
     PERSONAL = "personal_session"
     INSPECTION = "scoped_inspection"

@@ -14,7 +14,6 @@ import {
   SegmentedControl,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
@@ -38,6 +37,7 @@ import {
   InboxFilter,
   InboxOperation,
   InboxParameter,
+  MutationNetwork,
   QueryScope,
   Receipt,
   Refresh,
@@ -84,6 +84,7 @@ class InboxClient {
 export function UserMenu(): ReactElement {
   const account = useAccount();
   const logout = useMutation({
+    networkMode: MutationNetwork.Immediate,
     mutationFn: account.signOut,
     retry: false,
     onError: () =>
@@ -217,6 +218,7 @@ function NotificationDrawer({
     },
   });
   const change = useMutation({
+    networkMode: MutationNetwork.Immediate,
     mutationFn: (update: Update) => api.update(update),
     retry: false,
     onSuccess: () =>
@@ -238,11 +240,8 @@ function NotificationDrawer({
         close();
       }}
       closeButtonProps={{ "aria-label": "Close notifications" }}
-      title={
-        <Title order={2} size="h3">
-          Notifications
-        </Title>
-      }
+      title="Notifications"
+      styles={{ title: theme.headings.sizes.h3 }}
       size={narrow ? "100%" : "md"}
       position="right"
       returnFocus

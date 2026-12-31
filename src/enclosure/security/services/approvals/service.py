@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 from wireup import injectable
 
+from ....shared.contracts.actions import AudienceChange
 from ....shared.contracts.guidance import (
     GuidanceChange,
     GuidanceImpact,
@@ -38,9 +39,11 @@ class ApprovalService:
     audience: ReviewAudience
     decisions: DecisionPolicy
 
+    @transaction.atomic
     def authorize(self, actor: Actor, intent: OperationIntent) -> AuthorizationDecision:
-        now = timezone.now()
         scope = self.scope(actor, intent)
+        self.repository.lock_scope(scope)
+        now = timezone.now()
         if self.repository.consume_approved(scope, intent.execution_id, now):
             return AuthorizedExecution(
                 execution_id=intent.execution_id,
@@ -54,14 +57,12 @@ class ApprovalService:
             expires_at=requirement.expires_at,
         )
 
-    @transaction.atomic
     def requirement(self, intent: OperationIntent, scope: ApprovalScope) -> ApprovalRequirement:
-        self.repository.lock_scope(scope)
         now = timezone.now()
         pending = self.repository.pending(scope, now)
         if pending:
             request = pending[0]
-            self.audience.assign(request.id, request.requested_at, False)
+            self.audience.assign(request.id, request.requested_at, False, AudienceChange.REASSIGN)
             return ApprovalRequirement(request_id=request.id, expires_at=request.expires_at)
         expires_at = now + timedelta(seconds=settings.SECURITY_APPROVAL_TTL_SECONDS)
         request = self.repository.create_request(
@@ -70,7 +71,7 @@ class ApprovalService:
             requested_at=now,
             expires_at=expires_at,
         )
-        self.audience.assign(request.id, request.requested_at, False)
+        self.audience.assign(request.id, request.requested_at, False, AudienceChange.ORIGINAL)
         return ApprovalRequirement(request_id=request.id, expires_at=request.expires_at)
 
     def approve(self, request_id: str, actor: Actor) -> ApprovalView:
@@ -136,7 +137,7 @@ class ApprovalService:
             if existing:
                 request = existing[0]
                 if requires_approval:
-                    self.audience.assign(request.id, request.requested_at, True)
+                    self.audience.assign(request.id, request.requested_at, True, AudienceChange.REASSIGN)
                 return ApprovalRequirement(request_id=request.id, expires_at=request.expires_at)
         request = self.repository.create_request(
             scope,
@@ -154,7 +155,7 @@ class ApprovalService:
             ),
         )
         if requires_approval:
-            self.audience.assign(request.id, request.requested_at, True)
+            self.audience.assign(request.id, request.requested_at, True, AudienceChange.ORIGINAL)
         return ApprovalRequirement(request_id=request.id, expires_at=request.expires_at)
 
     def requires_review(self, change: GuidanceChange, impact: GuidanceImpact) -> bool:

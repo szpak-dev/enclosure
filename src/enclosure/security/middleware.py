@@ -76,6 +76,14 @@ class BrowserSessionMiddleware(CsrfViewMiddleware):
     def process_response(self, request: HttpRequest, response: HttpResponse) -> HttpResponse:
         match = request.resolver_match
         if match is not None and match.namespace == DjangoNinja.api().urls_namespace:
+            if match.url_name == SessionOperation.LOGIN and response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+                locked = JsonResponse(
+                    {"detail": "Too many sign-in attempts. Try again later.", "reason_code": SessionReason.LOCKED},
+                    status=HTTPStatus.TOO_MANY_REQUESTS,
+                )
+                if SessionHeader.RETRY_AFTER in response.headers:
+                    locked[SessionHeader.RETRY_AFTER.value] = response.headers[SessionHeader.RETRY_AFTER]
+                response = locked
             patch_cache_control(response, private=True, no_store=True)
             if request.user.is_authenticated:
                 response[SessionHeader.USER.value] = str(request.user.pk)

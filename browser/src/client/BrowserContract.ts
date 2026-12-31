@@ -93,7 +93,11 @@ export enum Relation {
   Item = "item",
   Next = "next",
 }
+export enum MutationNetwork {
+  Immediate = "always",
+}
 export enum ClientKind {
+  SignIn = "sign-in",
   Public = "public",
   Session = "session",
 }

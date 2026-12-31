@@ -6,7 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 from wireup import injectable
 
-from ....shared.contracts.actions import ActionEvent, ActionOrigin
+from ....shared.contracts.actions import ActionEvent, ActionOrigin, AudienceChange
 from ....shared.contracts.notifications import (
     NoticeKey,
     NoticeLink,
@@ -38,10 +38,10 @@ class ReviewAudience:
 
     def retry_review(self, request_id: str) -> None:
         request = self.repository.get(request_id)
-        self.assign(request_id, request.requested_at, True)
+        self.assign(request_id, request.requested_at, True, AudienceChange.REASSIGN)
 
     @transaction.atomic
-    def assign(self, request_id: str, requested_at: datetime, guidance: bool) -> None:
+    def assign(self, request_id: str, requested_at: datetime, guidance: bool, audience_change: AudienceChange) -> None:
         recipients = self.repository.assign_reviewers(request_id)
         if not recipients:
             return
@@ -52,6 +52,7 @@ class ReviewAudience:
             requested_at,
             recipients,
             NoticeKey(NoticeProvider.APPROVALS, request_id),
+            audience_change,
         ).emit()
 
     def summary(self, actor: Actor, unread_ids: tuple[str, ...]) -> ReviewSummary:

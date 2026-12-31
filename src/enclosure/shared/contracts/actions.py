@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import ClassVar
 
 from django.dispatch import Signal
@@ -16,6 +17,11 @@ class ActionOrigin:
         return action in self.stored_actions
 
 
+class AudienceChange(StrEnum):
+    ORIGINAL = "original"
+    REASSIGN = "reassign"
+
+
 @dataclass(frozen=True)
 class ActionEvent:
     origin: ActionOrigin
@@ -24,6 +30,7 @@ class ActionEvent:
     occurred_at: datetime
     recipients: tuple[str, ...]
     content: BulletinContent | NoticeKey
+    audience_change: AudienceChange = AudienceChange.ORIGINAL
     occurred: ClassVar[Signal] = Signal()
 
     def emit(self) -> None:

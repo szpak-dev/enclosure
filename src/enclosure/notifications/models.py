@@ -20,6 +20,7 @@ class StoredEvent(ShortUUIDModel):
     action = models.CharField(max_length=128)
     event_id = models.CharField(max_length=255)
     original_recipients = models.JSONField(default=list, editable=False)
+    replacement_audiences = models.JSONField(default=list, editable=False)
     occurred_at = models.DateTimeField()
     source = models.CharField(max_length=100)
     item_id = models.CharField(max_length=255)

@@ -15,6 +15,6 @@ class McpConfig(AppConfig):
             routes.middleware.append(self.mount)
 
     def mount(self, application: ASGIApp) -> ASGIApp:
-        from .application import McpApplication, RoutingApplication
+        from .application import RoutingApplication
 
-        return RoutingApplication(django=application, mcp=McpApplication().build())
+        return RoutingApplication(django=application)
