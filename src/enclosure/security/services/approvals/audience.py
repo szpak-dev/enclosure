@@ -22,7 +22,15 @@ from ....shared.siren.service import SirenConfigurationService
 from ...operations import ReviewAction, SecurityOrigin
 from ..actors import Actor
 from .decisions import DecisionPolicy
-from .model import ApprovalState
+from .model import (
+    AfterApproval,
+    ApprovalLimit,
+    ApprovalStart,
+    ApprovalState,
+    AssignedReview,
+    PendingApproval,
+    PendingApprovalPage,
+)
 from .repository import ApprovalRepository
 
 
@@ -56,6 +64,31 @@ class ReviewAudience:
             audience_change,
         ).emit()
 
+    def find_pending(self, actor: Actor, cursor: ApprovalStart | AfterApproval) -> PendingApprovalPage:
+        self.decisions.require_reviewer(actor)
+        reviews = self.repository.pending_assignments(actor.id, cursor, timezone.now())
+        items = tuple(
+            PendingApproval(
+                id=review.request.id,
+                actor_id=review.request.actor_id,
+                actor_kind=review.request.actor_kind,
+                operation_id=review.request.operation_id,
+                target=review.request.target,
+                requested_at=review.request.requested_at,
+                expires_at=review.request.expires_at,
+                browser=self.destination(review),
+            )
+            for review in reviews[: ApprovalLimit.PAGE]
+        )
+        more = len(reviews) > ApprovalLimit.PAGE
+        return PendingApprovalPage(items, more, items[-1].id if more else ApprovalStart.FIRST)
+
+    def destination(self, review: AssignedReview) -> str:
+        return self.navigation.browser_target(
+            ApprovalOperation.READ if review.guidance else ApprovalOperation.REQUEST,
+            approval_request_id=review.request.id,
+        )
+
     def summary(self, actor: Actor, window: ReviewWindow) -> ReviewSummary:
         if not self.decisions.can_review(actor):
             return ReviewSummary(0, 0)
@@ -68,9 +101,6 @@ class ReviewAudience:
         result: list[NotificationEntry] = []
         for review in self.repository.assigned(actor.id, tuple(key.item_id for key in keys), timezone.now()):
             request = review.request
-            destination = self.navigation.browser_target(
-                ApprovalOperation.READ if review.guidance else ApprovalOperation.REQUEST, approval_request_id=request.id
-            )
             result.append(
                 NotificationEntry(
                     NoticeKey(NoticeProvider.APPROVALS, request.id),
@@ -81,7 +111,7 @@ class ReviewAudience:
                         RequestStatus.PENDING if request.state == ApprovalState.PENDING else RequestStatus.CLOSED,
                         request.expires_at,
                     ),
-                    NoticeLink(destination),
+                    NoticeLink(self.destination(review)),
                 )
             )
         return tuple(result)

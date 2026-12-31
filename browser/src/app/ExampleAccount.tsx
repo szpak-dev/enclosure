@@ -11,6 +11,9 @@ export function ExampleAccount({ children }: { children: ReactElement }) {
     inbox: new URL("/siren/notifications", window.location.origin).href,
     pageLimit: 25,
     client: new SirenClient(),
+    showCollection(target) {
+      return target !== this.inbox;
+    },
     signOut: async () => {},
   }));
   return <AccountProvider value={account}>{children}</AccountProvider>;

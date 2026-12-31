@@ -9,13 +9,16 @@ from wireup import injectable
 
 from ...shared.contracts.actions import ActionEvent, AudienceChange
 from ...shared.contracts.notifications import (
+    AfterReviewItem,
     Bulletin,
     Delivery,
     NoticeKey,
+    NoticeLimit,
     NoticeProvider,
     NoticeWindow,
     ReadTransition,
     ReviewWindow,
+    SummaryStart,
 )
 from ..errors import ConflictingEvent, NotificationUnavailable
 from ..models import BulletinMessage, NoticeDelivery, NoticeTransition, StoredEvent
@@ -90,12 +93,12 @@ class NotificationsRepository:
         )
 
     def review_window(
-        self, recipient_id: str, source: NoticeProvider, window: NoticeWindow, as_of: datetime
+        self, recipient_id: str, source: NoticeProvider, cursor: SummaryStart | AfterReviewItem, as_of: datetime
     ) -> ReviewWindow:
         deliveries = self.with_receipts(recipient_id, source)
-        if window.after:
-            deliveries = deliveries.filter(item_id__gt=window.after)
-        rows = deliveries.order_by("item_id").values_list("item_id", "last_read")[: window.limit]
+        if cursor != SummaryStart.FIRST:
+            deliveries = deliveries.filter(item_id__gt=cursor.item_id)
+        rows = deliveries.order_by("item_id").values_list("item_id", "last_read")[: NoticeLimit.MAXIMUM]
         return ReviewWindow(tuple(key for key, _ in rows), tuple(key for key, read in rows if not read), as_of)
 
     def require_delivery(self, recipient_id: str, key: NoticeKey) -> None:

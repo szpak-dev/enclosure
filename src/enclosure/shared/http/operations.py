@@ -24,6 +24,7 @@ class InboxOperation(StrEnum):
 
 
 class ApprovalOperation(StrEnum):
+    FIND = "find_pending_approvals"
     REQUEST = "get_approval_request"
     READ = "get_guidance_review"
     APPROVE = "approve_operation"

@@ -113,6 +113,7 @@ export const browserShell = z.object({
   logoutTarget: z.string().min(1),
   summaryTarget: z.string().min(1),
   inboxTarget: z.string().min(1),
+  approvalsTarget: z.string().min(1),
   pageLimit: z.coerce.number().int().positive(),
   csrfCookie: z.string().min(1),
   csrfHeader: z.string().min(1),
@@ -135,6 +136,14 @@ export class BrowserContract {
     pending_count: z.int().nonnegative(),
     unread_count: z.int().nonnegative(),
   });
+  readonly browserTarget = z
+    .string()
+    .refine(
+      (value) =>
+        value.startsWith("#/") &&
+        !value.startsWith("#//") &&
+        !value.includes("\\"),
+    );
   readonly item = z.object({
     entry: z.object({
       key: z.object({
@@ -156,14 +165,7 @@ export class BrowserContract {
         z.object({ kind: z.literal(Destination.Inline) }),
         z.object({
           kind: z.literal(Destination.Link),
-          href: z
-            .string()
-            .refine(
-              (value) =>
-                value.startsWith("#/") &&
-                !value.startsWith("#//") &&
-                !value.includes("\\"),
-            ),
+          href: this.browserTarget,
         }),
       ]),
     }),
@@ -180,14 +182,20 @@ export class BrowserContract {
     has_more: z.boolean(),
     next_cursor: z.string(),
   });
-  readonly approval = z.object({
+  readonly requestIdentity = z.object({
     id: z.string().min(1),
     actor_kind: z.enum(ActorKind),
     actor_id: z.string(),
     operation_id: z.string(),
     target: z.string(),
-    payload_digest: z.string().regex(/^[a-f0-9]{64}$/),
     expires_at: z.iso.datetime({ offset: true }),
+  });
+  readonly pendingApproval = this.requestIdentity.extend({
+    requested_at: z.iso.datetime({ offset: true }),
+    browser: this.browserTarget,
+  });
+  readonly approval = this.requestIdentity.extend({
+    payload_digest: z.string().regex(/^[a-f0-9]{64}$/),
     state: z.enum(ApprovalState),
   });
   readonly inspection = this.approval
@@ -223,4 +231,5 @@ export class BrowserContract {
   }
 }
 export type Notice = z.infer<BrowserContract["item"]>;
+export type PendingApproval = z.infer<BrowserContract["pendingApproval"]>;
 export type Approval = z.infer<BrowserContract["approval"]>;

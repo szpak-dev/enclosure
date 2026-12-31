@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from ninja import Field, Schema
+from pydantic import ConfigDict
 
 from ...shared.contracts.guidance import GuidancePreview
 from ...shared.contracts.session import AnonymousSession, AuthenticatedSession
@@ -18,6 +19,10 @@ class SessionStatus(Schema):
 class Login(Schema):
     username: str = Field(min_length=1, max_length=150, description="Account name.")
     password: str = Field(min_length=1, max_length=4096, repr=False, description="Account password.")
+
+
+class FindPendingApprovals(Schema):
+    after: str = Field(default_factory=str, description="Cursor from the preceding approvals page.")
 
 
 class ApprovalRequest(Schema):
@@ -40,6 +45,7 @@ class GuidanceDecision(GuidancePreview):
 
 
 class ApprovalInspection(ApprovalRequest):
+    model_config = ConfigDict(title="Approvals")
     can_decide: bool
 
 

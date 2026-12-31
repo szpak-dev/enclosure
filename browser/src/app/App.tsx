@@ -29,12 +29,12 @@ export function App({ rootTarget }: AppProps): ReactElement {
       navigationGroups(
         rootTarget,
         state.root.kind === "ready"
-          ? state.root.entity.links.filter(
-              (link) => link.href.toString() !== account.inbox,
+          ? state.root.entity.links.filter((link) =>
+              account.showCollection(link.href.toString()),
             )
           : [],
       ),
-    [rootTarget, state.root, account.inbox],
+    [rootTarget, state.root, account],
   );
   const follow = (target: Target) => {
     state.follow(target);

@@ -5,14 +5,14 @@ from django.http import HttpRequest
 from modwire_hex.django import DjangoRequest
 from ninja import Path, Query
 from ninja_extra import ControllerBase, api_controller, http_get, route
-from sirenity import SirenFollowUp, SirenScope, siren_follow_ups
+from sirenity import SirenFollowUp, SirenScope, siren_follow_ups, siren_pagination
 
 from ...shared.contracts.session import AnonymousSession, AuthenticatedSession, LoginCredentials
 from ...shared.http.authentication import RequestIdentity
 from ...shared.http.operations import ApprovalOperation, OperationAudience, ResourceReadErrors, SessionOperation
 from ...shared.http.permissions import ApprovalPermission, AuditPermission
 from ...shared.schemas import ApiError, AuthenticationFailure, AuthorizationFailure, InvalidInput
-from ..services.facade import SecurityService
+from ..services.facade import AfterApproval, ApprovalStart, PendingApprovalPage, SecurityService
 from . import schemas
 
 
@@ -81,6 +81,30 @@ class SessionController(ControllerBase):
     permissions=[ApprovalPermission],
 )
 class ApprovalController(ControllerBase):
+    @siren_pagination(
+        http_get,
+        "",
+        response=PendingApprovalPage,
+        operation_id=ApprovalOperation.FIND.value,
+        continuation={"after": "next_cursor"},
+        source_inputs={},
+        item_follow_ups={},
+        status=HTTPStatus.OK,
+        summary="List pending approvals",
+        description="List pending requests assigned to the signed-in reviewer, earliest expiry first.",
+    )
+    @OperationAudience.BROWSER.mark
+    @ResourceReadErrors().declare
+    def find(
+        self,
+        request: HttpRequest,
+        query: Query[schemas.FindPendingApprovals],
+    ) -> PendingApprovalPage:
+        return DjangoRequest.resolve(request, SecurityService).find_pending_approvals(
+            DjangoRequest.resolve(request, RequestIdentity).bound_actor(request),
+            ApprovalStart.FIRST if query.after == ApprovalStart.FIRST else AfterApproval(query.after),
+        )
+
     @route.get(
         "/{approval_request_id}",
         response=schemas.ApprovalInspection,

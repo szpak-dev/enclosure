@@ -2,6 +2,7 @@ import { PreviewPage, type PreviewProps } from "./RecordsPreviewTypes";
 import { Alert, Button, Stack } from "@mantine/core";
 import type { Action, Entity, Target } from "@siren-js/client";
 import { Component, type ReactNode } from "react";
+import { ExampleAccount } from "../../app/ExampleAccount";
 import { SirenClient } from "../../client/SirenClient";
 import { SirenActionExecutionProvider } from "../siren/SirenActionExecution";
 import { SirenPage } from "../siren/SirenPage";
@@ -41,7 +42,7 @@ export class RecordsPreview extends Component<PreviewProps, PreviewSession> {
     }
   }
   render(): ReactNode {
-    return (
+    const content = (
       <SirenActionExecutionProvider
         execute={(action, values) => this.client.execute(action, values)}
       >
@@ -93,6 +94,11 @@ export class RecordsPreview extends Component<PreviewProps, PreviewSession> {
           )}
         </Stack>
       </SirenActionExecutionProvider>
+    );
+    return this.props.initial === PreviewPage.Review ? (
+      <ExampleAccount>{content}</ExampleAccount>
+    ) : (
+      content
     );
   }
 }

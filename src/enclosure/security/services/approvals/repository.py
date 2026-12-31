@@ -4,7 +4,7 @@ from datetime import datetime
 from ....shared.contracts.guidance import GuidanceProposal
 from ....shared.contracts.notifications import ReviewSummary, ReviewWindow
 from ...models import ApprovalRequest, ApprovalResolution
-from .model import ApprovalDecisionKind, ApprovalScope, ApprovalState, AssignedReview
+from .model import AfterApproval, ApprovalDecisionKind, ApprovalScope, ApprovalStart, ApprovalState, AssignedReview
 
 
 class ApprovalRepository(ABC):
@@ -18,6 +18,12 @@ class ApprovalRepository(ABC):
 
     @abstractmethod
     def assign_reviewers(self, request_id: str) -> tuple[str, ...]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def pending_assignments(
+        self, recipient_id: str, cursor: ApprovalStart | AfterApproval, now: datetime
+    ) -> tuple[AssignedReview, ...]:
         raise NotImplementedError
 
     @abstractmethod

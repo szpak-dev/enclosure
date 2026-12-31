@@ -36,6 +36,7 @@ export type Account = {
   inbox: string;
   pageLimit: number;
   client: SirenClient;
+  showCollection: (target: string) => boolean;
   signOut: () => Promise<void>;
 };
 
@@ -177,12 +178,19 @@ class SessionGateway {
       },
     );
 
+    const inbox = new URL(this.shell.inboxTarget, window.location.origin).href;
+    const approvals = new URL(
+      this.shell.approvalsTarget,
+      window.location.origin,
+    ).href;
     const account: Account = {
       id: session.user_id,
       username: session.username,
       client,
       summary: this.shell.summaryTarget,
-      inbox: new URL(this.shell.inboxTarget, window.location.origin).href,
+      inbox,
+      showCollection: (target) =>
+        target !== inbox && (session.can_approve || target !== approvals),
       pageLimit: this.shell.pageLimit,
       signOut: async (): Promise<void> => {
         await client.session(this.shell.logoutTarget, {});

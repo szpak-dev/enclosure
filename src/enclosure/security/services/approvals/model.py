@@ -1,5 +1,6 @@
+from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
@@ -57,3 +58,35 @@ class AssignedReview(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     request: ApprovalView
     guidance: bool
+
+
+class ApprovalLimit(IntEnum):
+    PAGE = 25
+
+
+class ApprovalStart(StrEnum):
+    FIRST = ""
+
+
+@dataclass(frozen=True)
+class AfterApproval:
+    request_id: str
+
+
+@dataclass(frozen=True)
+class PendingApproval:
+    id: str
+    actor_id: str
+    actor_kind: str
+    operation_id: str
+    target: str
+    requested_at: datetime
+    expires_at: datetime
+    browser: str
+
+
+@dataclass(frozen=True)
+class PendingApprovalPage:
+    items: tuple[PendingApproval, ...]
+    has_more: bool
+    next_cursor: str

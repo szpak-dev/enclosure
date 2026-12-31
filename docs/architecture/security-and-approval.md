@@ -81,10 +81,16 @@ can recover only replacement recipients whose deliveries still exist.
 
 ## Human review
 
-Security owns reviewer assignments and approval decisions. The browser currently
-opens an individual approval from its review link. It has no separate list of
-assigned approvals. A reviewer can use the link returned to the requester even
-when the source app disables notification storage.
+Sign in as a reviewer and open **Security → Approvals** in the sidebar. On a
+narrow screen, open the navigation menu first. Select **Review** to inspect an
+operation or guidance change. **Refresh** reloads the current page.
+
+Security lists pending assignments in order of expiry, 25 per page. The
+browser-only `find_pending_approvals` operation checks the signed-in reviewer
+and reads assignments directly. Its cursor belongs to that reviewer. Follow the
+next link to continue. Closing, consuming or expiring a request removes it
+from the next listing. The list works even when notification storage is disabled.
+Opening a request here leaves notification read history unchanged.
 
 The bell beside the account menu opens Notifications. Its **Pending** filter
 shows delivered notifications for all kinds of outstanding requests. Select
@@ -94,8 +100,8 @@ and **All** filters also show informational notices.
 The bell counts visible pending requests. Notifications sends Security bounded
 groups of delivered IDs and the unread IDs in each group. Security checks
 assignments and returns counts using one expiry cutoff for the whole poll.
-Opening the drawer leaves read state
-unchanged. Opening one item records a read transition with the server time.
+Opening the drawer leaves read state unchanged. Opening one item records a
+read transition with the server time.
 Marking it unread preserves the earlier transition. A decision or expiry clears
 the pending count for all reviewers without changing anyone’s read history.
 

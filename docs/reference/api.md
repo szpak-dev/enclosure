@@ -188,6 +188,7 @@ that operation.
 
 | Method | Path | Operation ID | Summary |
 | --- | --- | --- | --- |
+| `GET` | `/api/security/approval-requests` | `find_pending_approvals` | List pending approvals |
 | `GET` | `/api/security/approval-requests/guidance-reviews/{approval_request_id}` | `get_guidance_review` | Inspect the proposed guidance change |
 | `POST` | `/api/security/approval-requests/guidance-reviews/{approval_request_id}/approve` | `approve_guidance_review` | Confirm a reviewed guidance scope |
 | `GET` | `/api/security/approval-requests/{approval_request_id}` | `get_approval_request` | Get an approval request |
@@ -345,6 +346,7 @@ The OpenAPI components define these named transport schemas:
 - `FindDiagramPage`
 - `FindNotifications`
 - `FindPage`
+- `FindPendingApprovals`
 - `FindProjectByRoot`
 - `FiniteArity`
 - `FlowHealthFinding`
@@ -422,6 +424,8 @@ The OpenAPI components define these named transport schemas:
 - `ParameterContract`
 - `ParameterCoordinate`
 - `ParametersFact`
+- `PendingApproval`
+- `PendingApprovalPage`
 - `ProfileRevision`
 - `Project`
 - `ProjectArchitectureConfiguration`

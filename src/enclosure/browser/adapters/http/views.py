@@ -4,7 +4,7 @@ from django.views.generic import TemplateView
 from modwire_hex.django import DjangoNinja, DjangoRequest
 
 from ....shared.contracts.notifications import NoticeLimit
-from ....shared.http.operations import InboxOperation, SessionOperation
+from ....shared.http.operations import ApprovalOperation, InboxOperation, SessionOperation
 from ....shared.siren.service import SirenConfigurationService
 
 
@@ -15,6 +15,7 @@ class BrowserIndexView(TemplateView):
         context = super().get_context_data(**kwargs)
         namespace = DjangoNinja.api().urls_namespace
         navigation = DjangoRequest.resolve(self.request, SirenConfigurationService)
+        context["approvals_target"] = navigation.browser_target(ApprovalOperation.FIND).removeprefix("#")
         context["inbox_target"] = navigation.browser_target(InboxOperation.FIND).removeprefix("#")
         context["page_limit"] = NoticeLimit.DEFAULT
         context["csrf_cookie"] = settings.CSRF_COOKIE_NAME

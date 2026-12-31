@@ -105,6 +105,15 @@ class Delivery:
     key: NoticeKey
 
 
+class SummaryStart(StrEnum):
+    FIRST = "first"
+
+
+@dataclass(frozen=True)
+class AfterReviewItem:
+    item_id: str
+
+
 @dataclass(frozen=True)
 class ReviewWindow:
     item_ids: tuple[str, ...]

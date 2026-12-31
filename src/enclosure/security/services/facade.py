@@ -8,7 +8,7 @@ from ...shared.contracts.session import AnonymousSession, AuthenticatedSession, 
 from .actors import Actor
 from .approvals import ApprovalRequirement, ApprovalView
 from .approvals.audience import ReviewAudience
-from .approvals.model import ApprovalAccess
+from .approvals.model import AfterApproval, ApprovalAccess, ApprovalStart, PendingApprovalPage
 from .approvals.service import ApprovalService
 from .audit.model import AuditEventPage, ExecutionOutcome
 from .audit.service import AuditService
@@ -17,7 +17,7 @@ from .enforcement.service import EnforcementService
 from .policies import OperationIntent
 from .sessions.service import BrowserSessionService
 
-__all__ = ["SecurityService"]
+__all__ = ["SecurityService", "AfterApproval", "ApprovalStart", "PendingApprovalPage"]
 
 
 @injectable
@@ -37,6 +37,9 @@ class SecurityService:
 
     def logout(self, session: SessionBackend) -> AnonymousSession:
         return self.sessions.logout(session)
+
+    def find_pending_approvals(self, actor: Actor, cursor: ApprovalStart | AfterApproval) -> PendingApprovalPage:
+        return self.audience.find_pending(actor, cursor)
 
     def retry_review(self, request_id: str) -> None:
         self.audience.retry_review(request_id)

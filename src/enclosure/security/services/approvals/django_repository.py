@@ -13,7 +13,16 @@ from ....shared.contracts.notifications import ReviewSummary, ReviewWindow
 from ...errors import ApprovalReason, ApprovalResolutionError, SecurityApprovalRequiredError
 from ...models import ApprovalConsumption, ApprovalRequest, ApprovalResolution, GuidanceReview, ReviewerAssignment
 from ...operations import AuthenticationBackend
-from .model import ApprovalDecisionKind, ApprovalScope, ApprovalState, ApprovalView, AssignedReview
+from .model import (
+    AfterApproval,
+    ApprovalDecisionKind,
+    ApprovalLimit,
+    ApprovalScope,
+    ApprovalStart,
+    ApprovalState,
+    ApprovalView,
+    AssignedReview,
+)
 from .repository import ApprovalRepository
 
 
@@ -51,8 +60,23 @@ class DjangoApprovalRepository(ApprovalRepository):
         )
         return ReviewSummary(counts["pending"], counts["unread"])
 
+    def pending_assignments(
+        self, recipient_id: str, cursor: ApprovalStart | AfterApproval, now: datetime
+    ) -> tuple[AssignedReview, ...]:
+        assigned = self.reviews(now).filter(assignments__recipient_id=recipient_id)
+        if cursor != ApprovalStart.FIRST:
+            anchor = assigned.get(pk=cursor.request_id)
+            assigned = assigned.filter(
+                Q(expires_at__gt=anchor.expires_at) | Q(expires_at=anchor.expires_at, pk__gt=anchor.pk)
+            )
+        rows = assigned.filter(state=ApprovalState.PENDING).order_by("expires_at", "pk")[: ApprovalLimit.PAGE + 1]
+        return self.review_rows(rows)
+
     def assigned(self, recipient_id: str, request_ids: tuple[str, ...], now: datetime) -> tuple[AssignedReview, ...]:
         rows = self.reviews(now).filter(assignments__recipient_id=recipient_id, pk__in=request_ids)
+        return self.review_rows(rows)
+
+    def review_rows(self, rows: QuerySet[ApprovalRequest]) -> tuple[AssignedReview, ...]:
         return tuple(
             AssignedReview(request=ApprovalView.model_validate(row, from_attributes=True), guidance=row.guidance)
             for row in rows
